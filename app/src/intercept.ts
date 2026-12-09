@@ -3,6 +3,7 @@
 // The unlock wait is timed by the backend; the countdown here is only a display.
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { mountEarlyEnd } from "./early-end-ui";
 import { type DayRule, describeDay } from "./hours-editor";
 
 type UnlockLevel = "lenient" | "standard" | "strict";
@@ -21,6 +22,8 @@ type InterceptView = {
   roundsToday: number;
   unlockLevel: UnlockLevel;
   canStartFocus: boolean;
+  /** A focus round is running or paused right now. */
+  inFocus: boolean;
 };
 type UnlockTicket = { level: UnlockLevel; waitMs: number };
 type UnlockFailure =
@@ -50,10 +53,37 @@ function reasonText(v: InterceptView): string {
 let view: InterceptView | null = null;
 let countdown: number | undefined;
 let deadline = 0;
+let stopEarly: (() => void) | null = null;
 
 function stopCountdown() {
   if (countdown !== undefined) clearInterval(countdown);
   countdown = undefined;
+  stopEarly?.();
+  stopEarly = null;
+}
+
+/** Ending the focus round early, the same flow as the main window's 結束. */
+function beginEarlyEnd() {
+  const box = $("early");
+  $("early-start").hidden = true;
+  box.hidden = false;
+  stopEarly = mountEarlyEnd(
+    box,
+    (message) => {
+      stopEarly = null;
+      box.hidden = true;
+      const done = $("done");
+      done.textContent = view?.hours
+        ? `${message}不過現在仍不在它的開放時段。`
+        : `${message}可以重新開啟程式了。`;
+      done.hidden = false;
+    },
+    () => {
+      stopEarly = null;
+      box.hidden = true;
+      $("early-start").hidden = false;
+    },
+  );
 }
 
 function render(v: InterceptView) {
@@ -87,6 +117,8 @@ function render(v: InterceptView) {
   // An unlock lifts only the open-hours rule, so it is not offered while
   // a focus round also blocks the program.
   $("unlock-start").hidden = !(v.hours && !v.focus && v.serviceId !== null);
+  $("early-start").hidden = !(v.focus && v.inFocus);
+  $("early").hidden = true;
   $("unlock").hidden = true;
   $("done").hidden = true;
   $("view").hidden = false;
@@ -168,6 +200,7 @@ $("start-focus").addEventListener("click", async () => {
   void invoke("intercept_hide");
 });
 $("unlock-start").addEventListener("click", () => void beginUnlock());
+$("early-start").addEventListener("click", beginEarlyEnd);
 $("unlock-go").addEventListener("click", () => void finishUnlock());
 $("unlock-reason").addEventListener("input", tick);
 

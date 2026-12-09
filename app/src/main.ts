@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { type Profile, type TimerConfig, errorText, initProfiles, setPickerLocked } from "./profiles-ui";
+import { mountEarlyEnd } from "./early-end-ui";
 import { type Cue, loadPrefs, play, savePrefs, unlock } from "./sound";
 
 type Phase = "focus" | "shortBreak" | "longBreak";
@@ -71,7 +72,30 @@ function frame() {
   requestAnimationFrame(frame);
 }
 
+/** Focus is running or paused (only focus can be paused). */
+const inFocus = (s: Snapshot | null) =>
+  !!s && (s.state === "paused" || (s.state === "running" && s.phase === "focus"));
+let snap: Snapshot | null = null;
+
+// Ending focus early goes through the cooldown and code; ending a break
+// or the wait for the next round does not.
+let stopEarlyEnd: (() => void) | null = null;
+function closeEarlyEnd() {
+  stopEarlyEnd?.();
+  stopEarlyEnd = null;
+  const d = $<HTMLDialogElement>("early-end");
+  if (d.open) d.close();
+}
+function stopTimer() {
+  if (!inFocus(snap)) return void call("timer_stop");
+  $("error").textContent = "";
+  stopEarlyEnd = mountEarlyEnd($("early-end-box"), closeEarlyEnd, closeEarlyEnd);
+  $<HTMLDialogElement>("early-end").showModal();
+}
+
 function render(s: Snapshot) {
+  snap = s;
+  if (!inFocus(s) && stopEarlyEnd) closeEarlyEnd();
   const view = s.state === "paused" ? "paused" : s.state === "running" ? s.phase! : s.state;
   root.dataset.phase = view;
 
@@ -188,7 +212,12 @@ window.addEventListener("DOMContentLoaded", async () => {
   $("btn-pause").addEventListener("click", () => call("timer_pause"));
   $("btn-resume").addEventListener("click", () => call("timer_resume"));
   $("btn-skip").addEventListener("click", () => call("timer_skip_break"));
-  $("btn-stop").addEventListener("click", () => call("timer_stop"));
+  $("btn-stop").addEventListener("click", stopTimer);
+  // Esc closes the dialog: treat it like 取消.
+  $("early-end").addEventListener("cancel", () => {
+    void invoke("focus_end_cancel");
+    closeEarlyEnd();
+  });
   $("overlay-stop").addEventListener("click", () => call("timer_stop"));
   $<HTMLFormElement>("settings-form").addEventListener("submit", saveSettings);
   $("btn-settings").addEventListener("click", () => {

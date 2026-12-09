@@ -119,3 +119,22 @@ button.small { font-size: 13px; padding: 4px 12px; }
 .services-box button.manage { margin-top: 8px; width: 100%; }
 button.danger { color: var(--accent); }
 .today { margin: -8px 0 0; font-size: 12px; color: var(--muted); }
+
+/* Ending focus early (main window dialog and intercept window) */
+.early-end { display: grid; gap: 10px; max-width: 340px; }
+.early-end p { margin: 0; }
+.early-intro { color: var(--muted); line-height: 1.6; }
+.early-wait { font-variant-numeric: tabular-nums; }
+/* Not selectable, so it has to be typed rather than copied. */
+.early-code {
+  user-select: none; -webkit-user-select: none;
+  font-family: Consolas, "Cascadia Mono", monospace; font-size: 20px; letter-spacing: 0.2em;
+  padding: 6px 10px; border-radius: 6px; background: var(--card); text-align: center;
+}
+.early-input {
+  font: inherit; font-family: Consolas, "Cascadia Mono", monospace; letter-spacing: 0.1em; padding: 6px 8px;
+  border-radius: 6px; border: 1px solid var(--track); background: var(--card); color: var(--fg);
+}
+.early-error { color: var(--accent); font-size: 13px; }
+.early-error:empty { display: none; }
+.early-actions { display: flex; gap: 8px; justify-content: flex-end; }

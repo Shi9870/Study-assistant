@@ -17,7 +17,7 @@ use crate::open_hours::{self, UnlockError, UnlockLevel};
 use crate::services::{OpenHours, Service};
 use crate::storage::Db;
 use crate::timer::{Millis, State as TimerState};
-use crate::{AppTimer, block_log, now_ms, service_store, sessions};
+use crate::{AppTimer, block_log, early_end, now_ms, service_store, sessions};
 
 const LABEL: &str = "intercept";
 
@@ -64,6 +64,8 @@ pub struct InterceptView {
     pub unlock_level: UnlockLevel,
     /// "開始一輪專注" is possible (timer idle or waiting to start).
     pub can_start_focus: bool,
+    /// A focus round is running or paused right now.
+    pub in_focus: bool,
 }
 
 fn today(now: Millis) -> chrono::NaiveDate {
@@ -84,10 +86,8 @@ pub fn intercept_current(
         .as_ref()
         .and_then(|h| open_hours::next_open_start(h, block_log::to_local(now)))
         .map(block_log::to_ms);
-    let can_start_focus = {
-        let t = timer.0.lock().unwrap_or_else(|e| e.into_inner());
-        matches!(t.state(), TimerState::Idle | TimerState::AwaitingStart)
-    };
+    let state = timer.0.lock().unwrap_or_else(|e| e.into_inner()).state();
+    let can_start_focus = matches!(state, TimerState::Idle | TimerState::AwaitingStart);
     Some(InterceptView {
         rounds_today: sessions::focus_completed_on(&db, &sessions::local_date(now)).unwrap_or(0),
         unlock_level: blocking_prefs::current(&db, today(now)).unlock_level,
@@ -95,6 +95,7 @@ pub fn intercept_current(
         open_hours: hours,
         next_open_ms,
         can_start_focus,
+        in_focus: early_end::in_focus(state),
     })
 }
 
@@ -327,6 +328,7 @@ mod tests {
             rounds_today: 0,
             unlock_level: UnlockLevel::Lenient,
             can_start_focus: true,
+            in_focus: false,
         };
         let v = serde_json::to_value(&view).unwrap();
         assert_eq!(v["hours"], serde_json::json!(true));

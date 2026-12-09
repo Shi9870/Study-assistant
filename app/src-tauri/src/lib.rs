@@ -4,6 +4,7 @@ mod blocking_prefs;
 mod blocking_window;
 mod consent;
 pub mod domains;
+mod early_end;
 mod intercept;
 mod loosening;
 mod monitor;
@@ -41,6 +42,7 @@ fn now_ms() -> Millis {
 fn publish(app: &AppHandle, events: &[Event], snap: &Snapshot) {
     if !events.is_empty() {
         let _ = sessions::record(&app.state::<Db>(), events);
+        app.state::<early_end::EarlyEnd>().on_events(events);
         let _ = app.emit("timer:events", events);
         attention::on_events(app, events);
     }
@@ -90,9 +92,61 @@ fn timer_skip_break(app: AppHandle, timer: State<AppTimer>) -> Result<Snapshot, 
     act(&app, &timer, Timer::skip_break)
 }
 
+/// Ends a break or the wait for the next round. Focus is ended only
+/// through `focus_end_finish`, behind the cooldown and code.
 #[tauri::command]
 fn timer_stop(app: AppHandle, timer: State<AppTimer>) -> Result<Snapshot, TimerError> {
-    act(&app, &timer, Timer::stop)
+    act(&app, &timer, |t, now| {
+        if early_end::in_focus(t.state()) {
+            Err(TimerError::InvalidTransition { action: "stop" })
+        } else {
+            t.stop(now)
+        }
+    })
+}
+
+/// "結束" during focus: starts (or reports) the cooldown.
+#[tauri::command]
+fn focus_end_begin(
+    timer: State<AppTimer>,
+    early: State<early_end::EarlyEnd>,
+) -> Result<early_end::Status, early_end::EarlyEndError> {
+    let focus = early_end::in_focus(timer.0.lock().unwrap_or_else(|e| e.into_inner()).state());
+    if !focus {
+        return Err(early_end::EarlyEndError::NotInFocus);
+    }
+    Ok(early.begin(now_ms()))
+}
+
+#[tauri::command]
+fn focus_end_status(early: State<early_end::EarlyEnd>) -> Option<early_end::Status> {
+    early.status(now_ms())
+}
+
+/// Cancelling drops the request; the next try waits the full cooldown.
+#[tauri::command]
+fn focus_end_cancel(early: State<early_end::EarlyEnd>) {
+    early.clear();
+}
+
+/// Ends the focus round once the cooldown is over and the code matches.
+#[tauri::command]
+fn focus_end_finish(
+    app: AppHandle,
+    timer: State<AppTimer>,
+    early: State<early_end::EarlyEnd>,
+    code: String,
+) -> Result<Snapshot, early_end::EarlyEndError> {
+    early.check(&code, now_ms())?;
+    let ended = act(&app, &timer, |t, now| {
+        if early_end::in_focus(t.state()) {
+            t.stop(now)
+        } else {
+            Err(TimerError::InvalidTransition { action: "stop" })
+        }
+    });
+    early.clear();
+    ended.map_err(|_| early_end::EarlyEndError::NotInFocus)
 }
 
 /// Set when the database could not be opened; the app then runs on an
@@ -163,6 +217,7 @@ pub fn run() {
         .manage(attention::AlertPrefs::default())
         .manage(intercept::LastIntercept::default())
         .manage(intercept::UnlockWaits::default())
+        .manage(early_end::EarlyEnd::default())
         .setup(|app| {
             let (db, error) = open_db(app);
             let _ = profiles::seed_builtins(&db);
@@ -195,6 +250,10 @@ pub fn run() {
             timer_resume,
             timer_skip_break,
             timer_stop,
+            focus_end_begin,
+            focus_end_status,
+            focus_end_cancel,
+            focus_end_finish,
             storage_status,
             focus_completed_today,
             profile_commands::profiles_list,
