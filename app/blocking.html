@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="stylesheet" href="/src/styles.css" />
+    <link rel="stylesheet" href="/src/blocking.css" />
+    <title>封鎖設定</title>
+    <script type="module" src="/src/blocking.ts"></script>
+  </head>
+  <body class="blocking">
+    <aside class="svc-side">
+      <h1>服務</h1>
+      <ul id="svc-list" class="svc-list"></ul>
+      <button id="svc-new" class="small" type="button">＋ 新增服務</button>
+    </aside>
+
+    <main class="svc-main">
+      <p class="hint left">封鎖功能尚未啟用，目前只會儲存清單。</p>
+      <div id="svc-pending" class="svc-pending" hidden>
+        <span id="svc-pending-text"></span>
+        <button id="svc-pending-cancel" class="small" type="button">取消這個修改</button>
+      </div>
+
+      <form id="svc-form" class="svc-form">
+        <label class="row">名稱<input name="name" type="text" maxlength="30" required /></label>
+
+        <section>
+          <h2>程式</h2>
+          <ul id="svc-apps" class="svc-apps"></ul>
+          <p id="svc-apps-empty" class="hint left">沒有程式：這個服務只會在瀏覽器中封鎖。</p>
+        </section>
+
+        <section class="svc-cols">
+          <label class="stack">封鎖的網域（一行一個，包含所有子網域）
+            <textarea name="domains" rows="4" spellcheck="false" placeholder="youtube.com"></textarea>
+          </label>
+          <label class="stack">例外網域（一行一個，不封鎖）
+            <textarea name="exceptions" rows="4" spellcheck="false" placeholder="music.youtube.com"></textarea>
+          </label>
+        </section>
+
+        <section>
+          <h2>預覽</h2>
+          <p id="svc-preview-msg" class="hint warn"></p>
+          <div id="svc-preview" class="svc-preview"></div>
+        </section>
+
+        <p id="svc-msg" class="hint warn" role="status"></p>
+        <div class="dialog-actions">
+          <button id="svc-delete" class="ghost danger" type="button">刪除</button>
+          <button id="svc-restore" class="ghost" type="button">還原預設</button>
+          <span class="spacer"></span>
+          <button class="primary" type="submit">儲存</button>
+        </div>
+      </form>
+    </main>
+  </body>
+</html>

@@ -1,0 +1,288 @@
+// The blocking-settings window: edit the service library.
+// Everything typed by the user is shown with textContent, never as HTML.
+import { invoke } from "@tauri-apps/api/core";
+
+type AppMatcher =
+  | { kind: "win32"; exe: string; path: string | null; publisher: string | null }
+  | { kind: "store"; packageFamilyName: string; publisher: string };
+type TimeWindow = { startMin: number; endMin: number };
+type DayRule = { kind: "unrestricted" } | { kind: "windows"; windows: TimeWindow[] };
+type OpenHours = { weekday: DayRule; weekend: DayRule };
+export type Service = {
+  id: number | null;
+  name: string;
+  templateKey: string | null;
+  apps: AppMatcher[];
+  domains: string[];
+  exceptions: string[];
+  hours: OpenHours;
+};
+type Pending = { from: string; service: Service | null };
+type Entry = Service & { pending: Pending | null };
+type Outcome = { type: "applied"; service: Service | null } | { type: "scheduled"; from: string };
+type PreviewGroup = { domain: string; lines: { host: string; blocked: boolean }[] };
+type ServiceError = { type: string; value?: string; reason?: string; domain?: string; exe?: string };
+
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const form = () => $<HTMLFormElement>("svc-form").elements as unknown as Record<string, HTMLInputElement>;
+const lines = (text: string) => text.split("\n").map((s) => s.trim()).filter(Boolean);
+
+const DOMAIN_REASONS: Record<string, string> = {
+  empty: "是空的",
+  wildcard: "不需要加 *，填 example.com 就已包含所有子網域",
+  ipAddress: "不支援 IP 位址，請填網域",
+  missingTld: "缺少頂層網域，例如 .com",
+  invalidCharacters: "含有網域不允許的字元",
+  tooLong: "太長了",
+};
+
+function errorText(err: unknown): string {
+  const e = err as ServiceError;
+  switch (e?.type) {
+    case "invalidName": return "名稱需要 1 到 30 個字";
+    case "invalidDomain": return `「${e.value}」${DOMAIN_REASONS[e.reason ?? ""] ?? "不是有效的網域"}`;
+    case "blockedAndAllowed": return `${e.domain} 不能同時在封鎖與例外清單裡`;
+    case "invalidApp": return `程式「${e.exe}」的辨識資訊不完整`;
+    case "protectedApp": return `「${e.exe}」是系統程式或本程式，不能加入`;
+    case "invalidHours": return "開放時段的時間不正確";
+    case "nameTaken": return "已經有同名的服務";
+    case "notFound": return "找不到這個服務，可能已被刪除";
+    case "noTemplate": return "這個服務不是內建範本，沒有預設值可以還原";
+    case "locked": return "專注中或休息中不能修改服務";
+    default: return "儲存失敗，請再試一次";
+  }
+}
+
+const emptyService = (): Service => ({
+  id: null,
+  name: "",
+  templateKey: null,
+  apps: [],
+  domains: [],
+  exceptions: [],
+  hours: { weekday: { kind: "unrestricted" }, weekend: { kind: "unrestricted" } },
+});
+
+let entries: Entry[] = [];
+/** The service being edited; `id: null` for a new one. */
+let draft: Service = emptyService();
+
+function current(): Entry | undefined {
+  return entries.find((e) => e.id === draft.id);
+}
+
+function renderList() {
+  $("svc-list").replaceChildren(
+    ...entries.map((e) => {
+      const li = document.createElement("li");
+      const b = document.createElement("button");
+      b.type = "button";
+      b.setAttribute("aria-current", String(e.id === draft.id));
+      const name = document.createElement("span");
+      name.textContent = e.name;
+      b.append(name);
+      if (e.pending) {
+        const badge = document.createElement("span");
+        badge.className = "svc-badge";
+        badge.textContent = e.pending.service ? "明天起修改" : "明天起刪除";
+        b.append(badge);
+      }
+      b.addEventListener("click", () => select(e));
+      li.append(b);
+      return li;
+    }),
+  );
+}
+
+function appText(a: AppMatcher): [string, string] {
+  if (a.kind === "store") return ["Microsoft Store 版", `${a.packageFamilyName}`];
+  const where = a.path ?? "任何資料夾";
+  const signer = a.publisher ? `簽章：${a.publisher}` : "沒有簽章，以完整路徑辨識";
+  return [a.exe, `${signer}；位置：${where}`];
+}
+
+function renderApps() {
+  $("svc-apps").replaceChildren(
+    ...draft.apps.map((a, i) => {
+      const li = document.createElement("li");
+      const text = document.createElement("span");
+      const [title, detail] = appText(a);
+      const small = document.createElement("span");
+      small.className = "detail";
+      small.textContent = detail;
+      text.append(document.createTextNode(title), small);
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "ghost small";
+      remove.textContent = "移除";
+      remove.addEventListener("click", () => {
+        draft.apps = draft.apps.filter((_, j) => j !== i);
+        renderApps();
+      });
+      li.append(text, remove);
+      return li;
+    }),
+  );
+  $("svc-apps-empty").hidden = draft.apps.length > 0;
+}
+
+function renderPending() {
+  const p = current()?.pending;
+  $("svc-pending").hidden = !p;
+  if (p) {
+    $("svc-pending-text").textContent = p.service
+      ? `下面顯示的是放寬後的版本，${p.from} 起生效；在那之前照原本的設定。`
+      : `這個服務將在 ${p.from} 起刪除；在那之前照原本的設定。`;
+  }
+}
+
+async function updatePreview() {
+  const f = form();
+  const msg = $("svc-preview-msg");
+  const box = $("svc-preview");
+  try {
+    const groups = await invoke<PreviewGroup[]>("service_preview", {
+      domains: lines(f.domains.value),
+      exceptions: lines(f.exceptions.value),
+    });
+    msg.textContent = groups.length ? "" : "沒有封鎖的網域。";
+    box.replaceChildren(
+      ...groups.map((g) => {
+        const ul = document.createElement("ul");
+        for (const l of g.lines) {
+          const li = document.createElement("li");
+          const host = document.createElement("span");
+          host.className = "host";
+          host.textContent = l.host;
+          const verdict = document.createElement("span");
+          verdict.className = l.blocked ? "blocked" : "open";
+          verdict.textContent = l.blocked ? "會擋" : "不擋";
+          li.append(host, verdict);
+          ul.append(li);
+        }
+        return ul;
+      }),
+    );
+  } catch (err) {
+    msg.textContent = errorText(err);
+    box.replaceChildren();
+  }
+}
+
+function fill(s: Service) {
+  draft = structuredClone(s);
+  const f = form();
+  f.name.value = s.name;
+  f.domains.value = s.domains.join("\n");
+  f.exceptions.value = s.exceptions.join("\n");
+  $<HTMLButtonElement>("svc-delete").hidden = s.id === null;
+  $<HTMLButtonElement>("svc-restore").hidden = s.templateKey === null;
+  $("svc-msg").textContent = "";
+  renderList();
+  renderApps();
+  renderPending();
+  void updatePreview();
+}
+
+/** Shows the pending version if there is one, so editing continues from it. */
+function select(e: Entry) {
+  const { pending, ...service } = e;
+  fill(pending?.service ?? service);
+}
+
+function readForm(): Service {
+  const f = form();
+  return {
+    ...draft,
+    name: f.name.value,
+    domains: lines(f.domains.value),
+    exceptions: lines(f.exceptions.value),
+  };
+}
+
+async function reload(selectId: number | null) {
+  entries = await invoke<Entry[]>("services_list");
+  const e = entries.find((x) => x.id === selectId) ?? entries[0];
+  if (e) select(e);
+  else fill(emptyService());
+}
+
+function report(out: Outcome, what: string) {
+  $("svc-msg").textContent =
+    out.type === "scheduled" ? `這是放寬的修改，${out.from} 起生效。` : `已${what}。`;
+}
+
+async function init() {
+  await reload(null);
+
+  let typing: number | undefined;
+  for (const name of ["domains", "exceptions"]) {
+    form()[name].addEventListener("input", () => {
+      clearTimeout(typing);
+      typing = window.setTimeout(updatePreview, 300);
+    });
+  }
+
+  $("svc-new").addEventListener("click", () => {
+    fill(emptyService());
+    form().name.focus();
+  });
+
+  $<HTMLFormElement>("svc-form").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    try {
+      const out = await invoke<Outcome>("service_save", { service: readForm() });
+      const id = out.type === "applied" ? (out.service?.id ?? null) : draft.id;
+      await reload(id);
+      report(out, "儲存");
+    } catch (err) {
+      $("svc-msg").textContent = errorText(err);
+    }
+  });
+
+  // Two-step delete: the first click arms the button, the second deletes.
+  const del = $<HTMLButtonElement>("svc-delete");
+  del.addEventListener("click", async () => {
+    if (!del.dataset.armed) {
+      del.dataset.armed = "1";
+      del.textContent = "再按一次確認刪除";
+      return;
+    }
+    del.dataset.armed = "";
+    del.textContent = "刪除";
+    try {
+      const id = draft.id;
+      const out = await invoke<Outcome>("service_delete", { id });
+      await reload(out.type === "scheduled" ? id : null);
+      report(out, "刪除");
+    } catch (err) {
+      $("svc-msg").textContent = errorText(err);
+    }
+  });
+  $<HTMLFormElement>("svc-form").addEventListener("input", () => {
+    del.dataset.armed = "";
+    del.textContent = "刪除";
+  });
+
+  $("svc-restore").addEventListener("click", async () => {
+    try {
+      const out = await invoke<Outcome>("service_restore", { id: draft.id });
+      await reload(draft.id);
+      report(out, "還原預設");
+    } catch (err) {
+      $("svc-msg").textContent = errorText(err);
+    }
+  });
+
+  $("svc-pending-cancel").addEventListener("click", async () => {
+    try {
+      await invoke("service_cancel_pending", { id: draft.id });
+      await reload(draft.id);
+      $("svc-msg").textContent = "已取消，維持原本的設定。";
+    } catch (err) {
+      $("svc-msg").textContent = errorText(err);
+    }
+  });
+}
+
+void init();

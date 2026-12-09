@@ -1,4 +1,5 @@
 mod attention;
+mod blocking_window;
 pub mod domains;
 mod loosening;
 pub mod open_hours;
@@ -195,6 +196,8 @@ pub fn run() {
             service_store::service_delete,
             service_store::service_restore,
             service_store::service_cancel_pending,
+            blocking_window::open_blocking_window,
+            blocking_window::service_preview,
             attention::set_alert_prefs,
         ])
         .run(tauri::generate_context!())

@@ -184,6 +184,11 @@ export async function initProfiles(ctx: Ctx) {
     }
   });
   $("profile-services").addEventListener("change", updateAiWarning);
+  $("profile-manage-services").addEventListener("click", () => {
+    invoke("open_blocking_window").catch(() => {
+      $("profile-msg").textContent = "無法開啟封鎖設定視窗";
+    });
+  });
   let typing: number | undefined;
   form().otherDomains.addEventListener("input", () => {
     clearTimeout(typing);
