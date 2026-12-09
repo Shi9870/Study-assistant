@@ -13,7 +13,6 @@ use std::time::Duration;
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
-use tauri_plugin_notification::NotificationExt;
 
 use crate::consent::{self, Capability};
 use crate::open_hours::{self, Context, Verdict};
@@ -21,7 +20,7 @@ use crate::processes::{self, CloseResult, SignerCache};
 use crate::services::{self, AppMatcher, Service};
 use crate::storage::Db;
 use crate::timer::{Millis, Phase, State as TimerState};
-use crate::{AppTimer, block_log, now_ms, profile_commands, service_store, sessions};
+use crate::{AppTimer, block_log, intercept, now_ms, profile_commands, service_store, sessions};
 
 const TICK: Duration = Duration::from_millis(500);
 /// One notice per service within this window, however many of its
@@ -121,22 +120,11 @@ fn check(app: &AppHandle, db: &Db, service: &Service, now: Millis) -> Verdict {
     )
 }
 
+/// Tells the UI, and shows the intercept window, which explains why and
+/// offers the ways forward.
 fn notify(app: &AppHandle, i: &Intercepted) {
     let _ = app.emit("blocking:intercepted", i);
-    let why = if i.focus {
-        "專注中，這個程式已封鎖。"
-    } else {
-        "現在不在開放時段。"
-    };
-    let (title, body) = if i.access_denied {
-        (
-            format!("無法關閉「{}」", i.service_name),
-            format!("{why}它以系統管理員權限執行，本程式無法關閉它。"),
-        )
-    } else {
-        (format!("已關閉「{}」", i.service_name), why.to_string())
-    };
-    let _ = app.notification().builder().title(title).body(body).show();
+    intercept::show(app, i);
 }
 
 fn handle_launch(

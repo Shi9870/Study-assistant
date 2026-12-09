@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="stylesheet" href="/src/styles.css" />
+    <link rel="stylesheet" href="/src/intercept.css" />
+    <title>已攔截</title>
+    <script type="module" src="/src/intercept.ts"></script>
+  </head>
+  <body class="intercept">
+    <main id="view" hidden>
+      <h1 id="title"></h1>
+      <p id="reason" class="reason"></p>
+      <p id="denied" class="note" hidden>
+        它以系統管理員權限執行，本程式無法關閉它，請自行關掉。
+      </p>
+
+      <dl class="facts"></dl>
+
+      <section id="unlock" class="unlock" hidden>
+        <p id="unlock-wait" class="wait"></p>
+        <label id="unlock-reason-label" hidden>
+          為什麼現在需要開啟？
+          <textarea id="unlock-reason" rows="2" maxlength="200"></textarea>
+        </label>
+        <p id="unlock-error" class="note" role="alert"></p>
+        <button id="unlock-go" class="primary" type="button" disabled>繼續</button>
+      </section>
+
+      <p id="done" class="done" role="status" hidden></p>
+
+      <div class="actions">
+        <button id="start-focus" class="primary" type="button" hidden>開始一輪專注</button>
+        <button id="unlock-start" type="button" hidden>仍要開啟…</button>
+        <button id="close" class="ghost" type="button">關閉</button>
+      </div>
+    </main>
+  </body>
+</html>

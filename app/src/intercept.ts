@@ -1,0 +1,175 @@
+// The intercept window: why a program was stopped, and the ways forward.
+// Service names come from the user, so everything is shown with textContent.
+// The unlock wait is timed by the backend; the countdown here is only a display.
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import { type DayRule, describeDay } from "./hours-editor";
+
+type UnlockLevel = "lenient" | "standard" | "strict";
+type InterceptView = {
+  at: number;
+  serviceId: number | null;
+  serviceName: string;
+  /** Blocked because a focus round is running. */
+  focus: boolean;
+  /** Blocked because it is outside the service's open hours. */
+  hours: boolean;
+  /** Windows refused to close it (it runs as administrator). */
+  accessDenied: boolean;
+  openHours: { weekday: DayRule; weekend: DayRule } | null;
+  nextOpenMs: number | null;
+  roundsToday: number;
+  unlockLevel: UnlockLevel;
+  canStartFocus: boolean;
+};
+type UnlockTicket = { level: UnlockLevel; waitMs: number };
+type UnlockFailure =
+  | { type: "notStarted" | "reasonRequired" | "notFound" | "storage" }
+  | { type: "tooSoon"; remainingMs: number };
+
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const pad = (n: number) => String(n).padStart(2, "0");
+const clock = (d: Date) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+
+/** "今天 18:00", "明天 18:00", or "1/6（週一）18:00". */
+function when(ms: number): string {
+  const d = new Date(ms);
+  const day = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const days = Math.round((day(d) - day(new Date())) / 86_400_000);
+  if (days === 0) return `今天 ${clock(d)}`;
+  if (days === 1) return `明天 ${clock(d)}`;
+  return `${d.getMonth() + 1}/${d.getDate()}（週${"日一二三四五六"[d.getDay()]}）${clock(d)}`;
+}
+
+function reasonText(v: InterceptView): string {
+  if (v.focus && v.hours) return "專注中，而且現在不在它的開放時段。";
+  if (v.focus) return "專注中，這個程式已封鎖。這一輪結束後就能開啟。";
+  return "現在不在它的開放時段。";
+}
+
+let view: InterceptView | null = null;
+let countdown: number | undefined;
+let deadline = 0;
+
+function stopCountdown() {
+  if (countdown !== undefined) clearInterval(countdown);
+  countdown = undefined;
+}
+
+function render(v: InterceptView) {
+  view = v;
+  stopCountdown();
+  $("title").textContent = v.accessDenied ? `無法關閉「${v.serviceName}」` : `已關閉「${v.serviceName}」`;
+  $("reason").textContent = reasonText(v);
+  $("denied").hidden = !v.accessDenied;
+
+  const now = new Date();
+  const weekend = now.getDay() === 0 || now.getDay() === 6;
+  const today = v.openHours ? (weekend ? v.openHours.weekend : v.openHours.weekday) : null;
+  const facts: [string, string][] = [["現在", clock(now)]];
+  if (today) facts.push([weekend ? "假日開放時段" : "平日開放時段", describeDay(today)]);
+  if (v.hours) {
+    facts.push(["下次開放", v.nextOpenMs === null ? "目前的設定沒有開放時段" : when(v.nextOpenMs)]);
+  }
+  facts.push(["今天完成的專注", `${v.roundsToday} 輪`]);
+  const dl = document.querySelector<HTMLDListElement>(".facts")!;
+  dl.replaceChildren(
+    ...facts.flatMap(([k, val]) => {
+      const dt = document.createElement("dt");
+      dt.textContent = k;
+      const dd = document.createElement("dd");
+      dd.textContent = val;
+      return [dt, dd];
+    }),
+  );
+
+  $("start-focus").hidden = !(v.canStartFocus && !v.focus);
+  // An unlock lifts only the open-hours rule, so it is not offered while
+  // a focus round also blocks the program.
+  $("unlock-start").hidden = !(v.hours && !v.focus && v.serviceId !== null);
+  $("unlock").hidden = true;
+  $("done").hidden = true;
+  $("view").hidden = false;
+}
+
+function tick() {
+  const left = Math.max(0, deadline - Date.now());
+  const s = Math.ceil(left / 1000);
+  $("unlock-wait").textContent =
+    left > 0 ? `請等 ${s >= 60 ? `${Math.floor(s / 60)}:${pad(s % 60)}` : `${s} 秒`}後再繼續。` : "可以繼續了。";
+  const needsReason = view?.unlockLevel === "strict";
+  const reasonOk = !needsReason || $<HTMLTextAreaElement>("unlock-reason").value.trim() !== "";
+  $<HTMLButtonElement>("unlock-go").disabled = left > 0 || !reasonOk;
+  if (left <= 0) stopCountdown();
+}
+
+function startCountdown(ms: number) {
+  stopCountdown();
+  deadline = Date.now() + ms;
+  tick();
+  countdown = window.setInterval(tick, 250);
+}
+
+async function beginUnlock() {
+  if (!view?.serviceId) return;
+  const ticket = await invoke<UnlockTicket>("unlock_begin", { serviceId: view.serviceId });
+  view.unlockLevel = ticket.level;
+  $("unlock-start").hidden = true;
+  $("unlock").hidden = false;
+  $("unlock-error").textContent = "";
+  $("unlock-reason-label").hidden = ticket.level !== "strict";
+  $<HTMLTextAreaElement>("unlock-reason").value = "";
+  startCountdown(ticket.waitMs);
+}
+
+async function finishUnlock() {
+  if (!view?.serviceId) return;
+  const reason = $<HTMLTextAreaElement>("unlock-reason").value;
+  try {
+    const until = await invoke<number>("unlock_finish", { serviceId: view.serviceId, reason });
+    stopCountdown();
+    $("unlock").hidden = true;
+    $("start-focus").hidden = true;
+    const done = $("done");
+    done.textContent = view.accessDenied
+      ? `已解鎖到${when(until)}。`
+      : `已解鎖到${when(until)}，請重新開啟程式。`;
+    done.hidden = false;
+  } catch (e) {
+    const f = e as UnlockFailure;
+    const err = $("unlock-error");
+    if (f.type === "tooSoon") {
+      err.textContent = "還沒等完。";
+      startCountdown(f.remainingMs);
+    } else if (f.type === "reasonRequired") {
+      err.textContent = "請寫下理由。";
+    } else if (f.type === "notStarted") {
+      err.textContent = "等待已失效，請重新按「仍要開啟」。";
+      $("unlock").hidden = true;
+      $("unlock-start").hidden = false;
+    } else {
+      err.textContent = "解鎖失敗，請稍後再試。";
+    }
+  }
+}
+
+async function refresh() {
+  const v = await invoke<InterceptView | null>("intercept_current");
+  if (v) render(v);
+}
+
+$("close").addEventListener("click", () => {
+  stopCountdown();
+  void invoke("intercept_hide");
+});
+$("start-focus").addEventListener("click", async () => {
+  await invoke("timer_start").catch(() => undefined);
+  stopCountdown();
+  void invoke("intercept_hide");
+});
+$("unlock-start").addEventListener("click", () => void beginUnlock());
+$("unlock-go").addEventListener("click", () => void finishUnlock());
+$("unlock-reason").addEventListener("input", tick);
+
+void listen("intercept:show", () => void refresh());
+void refresh();

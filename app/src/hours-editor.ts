@@ -38,6 +38,16 @@ function timePicker(min: number, allow24: boolean, onChange: (min: number) => vo
   return span;
 }
 
+/** "18:00–24:00、12:00–13:00", or a whole-day phrase. */
+export function describeDay(rule: DayRule): string {
+  if (rule.kind === "unrestricted") return "不限時段";
+  if (!rule.windows.length) return "整天不開放";
+  const at = (m: number) => `${pad(Math.floor(m / 60))}:${pad(m % 60)}`;
+  return rule.windows
+    .map((w) => `${at(w.startMin)}–${at(w.endMin)}${w.endMin <= w.startMin ? "（到隔天）" : ""}`)
+    .join("、");
+}
+
 type Mode = "unrestricted" | "windows" | "closed";
 
 function modeOf(rule: DayRule): Mode {

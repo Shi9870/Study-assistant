@@ -4,6 +4,7 @@ mod blocking_prefs;
 mod blocking_window;
 mod consent;
 pub mod domains;
+mod intercept;
 mod loosening;
 mod monitor;
 pub mod open_hours;
@@ -160,6 +161,8 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_dialog::init())
         .manage(attention::AlertPrefs::default())
+        .manage(intercept::LastIntercept::default())
+        .manage(intercept::UnlockWaits::default())
         .setup(|app| {
             let (db, error) = open_db(app);
             let _ = profiles::seed_builtins(&db);
@@ -213,6 +216,10 @@ pub fn run() {
             blocking_prefs::blocking_prefs_get,
             blocking_prefs::blocking_prefs_save,
             blocking_prefs::blocking_prefs_cancel,
+            intercept::intercept_current,
+            intercept::intercept_hide,
+            intercept::unlock_begin,
+            intercept::unlock_finish,
             attention::set_alert_prefs,
         ])
         .run(tauri::generate_context!())
