@@ -1,5 +1,6 @@
 mod attention;
 pub mod timer;
+mod tray;
 
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -24,6 +25,7 @@ fn publish(app: &AppHandle, events: &[Event], snap: &Snapshot) {
         attention::on_events(app, events);
     }
     let _ = app.emit("timer:snapshot", snap);
+    tray::update(app, snap);
 }
 
 /// Runs one timer action under the lock, then publishes the result.
@@ -123,8 +125,17 @@ pub fn run() {
         .manage(AppTimer(Mutex::new(timer)))
         .manage(attention::BringToFront::default())
         .setup(|app| {
+            tray::setup(app)?;
             spawn_tick_loop(app.handle().clone());
             Ok(())
+        })
+        // Closing the window hides it to the tray; the timer keeps running.
+        // Quit from the tray menu.
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                api.prevent_close();
+                let _ = window.hide();
+            }
         })
         .invoke_handler(tauri::generate_handler![
             timer_snapshot,
