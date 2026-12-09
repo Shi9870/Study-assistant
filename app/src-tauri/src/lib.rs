@@ -1,7 +1,12 @@
+pub mod timer;
+
 /// Phase 0 smoke test: confirms the WebView <-> Rust IPC path works.
 #[tauri::command]
 fn ping() -> String {
-    format!("pong from Rust (study-assistant v{})", env!("CARGO_PKG_VERSION"))
+    format!(
+        "pong from Rust (study-assistant v{})",
+        env!("CARGO_PKG_VERSION")
+    )
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
