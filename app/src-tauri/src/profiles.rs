@@ -78,8 +78,6 @@ pub enum ProfileError {
     NameTaken,
     NotFound,
     BuiltinUndeletable,
-    /// The active profile cannot be deleted; switch to another one first.
-    InUse,
     /// Profiles cannot be switched while focus is running or paused.
     Locked,
     Storage {

@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { type Profile, type TimerConfig, errorText, initProfiles, setPickerLocked } from "./profiles-ui";
 import { type Cue, loadPrefs, play, savePrefs, unlock } from "./sound";
 
 type Phase = "focus" | "shortBreak" | "longBreak";
@@ -12,25 +13,6 @@ type Snapshot = {
   longBreakEvery: number;
 };
 type TimerEvent = { type: string; phase?: Phase };
-type TimerConfig = {
-  focusMs: number;
-  shortBreakMs: number;
-  longBreakMs: number;
-  longBreakEvery: number;
-  autoStartFocus: boolean;
-};
-type Profile = {
-  id: number | null;
-  name: string;
-  builtin: boolean;
-  timer: TimerConfig;
-  siteBlock: string[];
-  siteAllow: string[];
-  appBlock: unknown[];
-  appAllow: unknown[];
-  aiWait: string;
-};
-type ProfileList = { profiles: Profile[]; activeId: number | null };
 
 const MIN = 60_000;
 const RING = 2 * Math.PI * 90;
@@ -119,6 +101,7 @@ function render(s: Snapshot) {
   };
   for (const [id, visible] of Object.entries(show)) $(id).hidden = !visible;
   $("overlay").hidden = s.state !== "awaitingStart";
+  setPickerLocked(s.state !== "idle" && s.state !== "awaitingStart");
 }
 
 async function call(cmd: string) {
@@ -182,15 +165,20 @@ async function saveSettings(e: SubmitEvent) {
     $("settings-msg").textContent = "";
     $<HTMLDialogElement>("settings").close();
     render(await invoke<Snapshot>("timer_snapshot"));
-  } catch {
-    $("settings-msg").textContent = "時間格式是 分:秒，範圍 0:05 到 240:00";
+  } catch (err) {
+    // parseDuration throws a plain Error; the backend returns a typed ProfileError.
+    $("settings-msg").textContent =
+      err instanceof Error ? "時間格式是 分:秒，範圍 0:05 到 240:00" : errorText(err);
   }
 }
 
 window.addEventListener("DOMContentLoaded", async () => {
   $("ring-progress").setAttribute("stroke-dasharray", String(RING));
-  const list = await invoke<ProfileList>("profiles_list");
-  active = list.profiles.find((p) => p.id === list.activeId) ?? list.profiles[0];
+  await initProfiles({
+    get: () => active,
+    set: (p) => (active = p),
+    refresh: async () => render(await invoke<Snapshot>("timer_snapshot")),
+  });
   await saveAlerts(loadAlerts());
   const storageError = await invoke<string | null>("storage_status");
   if (storageError) $("error").textContent = "無法開啟本機資料庫，這次的變更不會被保存";

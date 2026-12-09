@@ -9,6 +9,10 @@
   </head>
   <body>
     <main class="timer" data-phase="idle">
+      <div class="profile-bar">
+        <select id="profile-select" aria-label="專注設定檔" title="專注設定檔"></select>
+        <button id="btn-profile-edit" class="icon-inline" type="button" aria-label="編輯設定檔" title="編輯設定檔">✎</button>
+      </div>
       <button id="btn-settings" class="icon" type="button" aria-label="計時設定" title="計時設定">⚙</button>
       <p id="phase-label" class="phase-label">準備開始</p>
 
@@ -47,6 +51,36 @@
         <span id="settings-msg" class="hint"></span>
         <div class="dialog-actions">
           <button id="settings-cancel" class="ghost" type="button">取消</button>
+          <button class="primary" type="submit">儲存</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="profile-dialog" class="settings">
+      <form id="profile-form">
+        <h2>編輯設定檔</h2>
+        <label>名稱<input name="name" type="text" maxlength="30" required /></label>
+        <label class="stack">封鎖的網站（一行一個）
+          <textarea name="siteBlock" rows="3" spellcheck="false" placeholder="youtube.com"></textarea>
+        </label>
+        <label class="stack">一律允許的網站（一行一個）
+          <textarea name="siteAllow" rows="2" spellcheck="false"></textarea>
+        </label>
+        <div class="stack">程式清單<span id="profile-apps" class="hint left"></span></div>
+        <label>等 AI 時顯示
+          <select name="aiWait">
+            <option value="predict">先寫下預測</option>
+            <option value="reviewCards">複習卡</option>
+            <option value="countdown">倒數畫面</option>
+          </select>
+        </label>
+        <p class="hint left">目前會先保存清單；網站與程式封鎖在 F3、F4 完成後生效。</p>
+        <span id="profile-msg" class="hint warn"></span>
+        <div class="dialog-actions wrap">
+          <button id="profile-delete" class="ghost danger" type="button">刪除</button>
+          <button id="profile-copy" class="ghost" type="button">另存新設定檔</button>
+          <span class="spacer"></span>
+          <button id="profile-cancel" class="ghost" type="button">取消</button>
           <button class="primary" type="submit">儲存</button>
         </div>
       </form>

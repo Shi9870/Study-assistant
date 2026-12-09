@@ -85,12 +85,33 @@ pub fn profile_save(
     Ok(saved)
 }
 
+/// Deletes a custom profile. Deleting the active one switches to the first
+/// built-in first (only allowed when no focus is running, like switching).
+/// Returns the profile that is active afterwards.
 #[tauri::command]
-pub fn profile_delete(db: State<Db>, id: i64) -> Result<(), ProfileError> {
-    if active(&db)?.id == Some(id) {
-        return Err(ProfileError::InUse);
+pub fn profile_delete(
+    db: State<Db>,
+    timer: State<AppTimer>,
+    id: i64,
+) -> Result<Profile, ProfileError> {
+    if profiles::get(&db, id)?.builtin {
+        return Err(ProfileError::BuiltinUndeletable);
     }
-    profiles::delete(&db, id)
+    if active(&db)?.id == Some(id) {
+        if !timer_is_idle(&timer) {
+            return Err(ProfileError::Locked);
+        }
+        let fallback = profiles::list(&db)?
+            .into_iter()
+            .find(|p| p.builtin)
+            .ok_or(ProfileError::NotFound)?;
+        db.set_setting(ACTIVE_KEY, &fallback.id.unwrap_or_default().to_string())?;
+        let mut t = timer.0.lock().unwrap_or_else(|e| e.into_inner());
+        t.set_config(fallback.data.timer.clone())
+            .map_err(|_| ProfileError::InvalidTimer)?;
+    }
+    profiles::delete(&db, id)?;
+    active(&db)
 }
 
 #[cfg(test)]
