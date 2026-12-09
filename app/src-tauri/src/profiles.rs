@@ -140,31 +140,9 @@ pub fn builtin_templates() -> Vec<Profile> {
     ]
 }
 
-/// `"https://www.YouTube.com/watch?v=1"` -> `"youtube.com"`. Rejects anything
-/// that is not a plain host name with at least two labels.
+/// See [`crate::domains::normalize`].
 pub fn normalize_domain(input: &str) -> Option<String> {
-    let mut s = input.trim().to_ascii_lowercase();
-    for scheme in ["https://", "http://"] {
-        if let Some(rest) = s.strip_prefix(scheme) {
-            s = rest.to_string();
-        }
-    }
-    let host = s.split(['/', '?', '#']).next()?.trim_end_matches('.');
-    let host = host.strip_prefix("www.").unwrap_or(host);
-    let labels: Vec<&str> = host.split('.').collect();
-    let label_ok = |l: &&str| {
-        !l.is_empty()
-            && l.len() <= 63
-            && !l.starts_with('-')
-            && !l.ends_with('-')
-            && l.bytes()
-                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
-    };
-    let tld_ok = labels
-        .last()
-        .is_some_and(|t| t.len() >= 2 && t.bytes().all(|b| b.is_ascii_lowercase()));
-    (labels.len() >= 2 && host.len() <= 253 && labels.iter().all(label_ok) && tld_ok)
-        .then(|| host.to_string())
+    crate::domains::normalize(input).ok()
 }
 
 fn normalize_list(list: &[String]) -> Result<Vec<String>> {

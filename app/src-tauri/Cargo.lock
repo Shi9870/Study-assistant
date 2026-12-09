@@ -3268,6 +3268,7 @@ name = "study-assistant"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "idna",
  "rusqlite",
  "serde",
  "serde_json",

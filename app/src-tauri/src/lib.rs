@@ -1,4 +1,5 @@
 mod attention;
+pub mod domains;
 mod profile_commands;
 pub mod profiles;
 pub mod sessions;
