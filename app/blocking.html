@@ -13,6 +13,22 @@
       <h1>服務</h1>
       <ul id="svc-list" class="svc-list"></ul>
       <button id="svc-new" class="small" type="button">＋ 新增服務</button>
+
+      <section class="prefs">
+        <h2>開放時段外的「仍要開啟」</h2>
+        <select id="pref-level" aria-label="解鎖門檻">
+          <option value="lenient">寬鬆：等 10 秒</option>
+          <option value="standard">標準：等 1 分鐘</option>
+          <option value="strict">嚴格：等 5 分鐘並寫理由</option>
+        </select>
+        <label class="prefs-early">
+          <input id="pref-early" type="checkbox" />
+          <span>假日完成 <input id="pref-rounds" type="number" min="1" max="24" /> 輪專注就提早開放</span>
+        </label>
+        <button id="pref-save" class="small" type="button">儲存</button>
+        <p id="pref-msg" class="hint warn left"></p>
+        <button id="pref-cancel" class="ghost small" type="button" hidden>取消明天的修改</button>
+      </section>
     </aside>
 
     <main class="svc-main">

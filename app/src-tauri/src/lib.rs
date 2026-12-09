@@ -1,5 +1,6 @@
 mod attention;
 pub mod block_log;
+mod blocking_prefs;
 mod blocking_window;
 mod consent;
 pub mod domains;
@@ -209,6 +210,9 @@ pub fn run() {
             programs::store_apps_list,
             consent::consent_get,
             consent::consent_set,
+            blocking_prefs::blocking_prefs_get,
+            blocking_prefs::blocking_prefs_save,
+            blocking_prefs::blocking_prefs_cancel,
             attention::set_alert_prefs,
         ])
         .run(tauri::generate_context!())

@@ -16,7 +16,7 @@ use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_notification::NotificationExt;
 
 use crate::consent::{self, Capability};
-use crate::open_hours::{self, Context, EarlyOpen, Verdict};
+use crate::open_hours::{self, Context, Verdict};
 use crate::processes::{self, CloseResult, SignerCache};
 use crate::services::{self, AppMatcher, Service};
 use crate::storage::Db;
@@ -115,7 +115,8 @@ fn check(app: &AppHandle, db: &Db, service: &Service, now: Millis) -> Verdict {
             ticked: &ticked,
             unlocks: &unlocks,
             rounds_today: rounds,
-            early_open: EarlyOpen::default(),
+            early_open: crate::blocking_prefs::current(db, block_log::to_local(now).date())
+                .early_open,
         },
     )
 }

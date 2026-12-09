@@ -1,6 +1,6 @@
 /* The blocking-settings window: service list on the left, editor on the right. */
 body.blocking {
-  display: grid; grid-template-columns: 190px 1fr; height: 100vh; font-size: 14px;
+  display: grid; grid-template-columns: 220px 1fr; height: 100vh; font-size: 14px;
   --phase: var(--accent);
 }
 .svc-side {
@@ -14,6 +14,15 @@ body.blocking {
   border: none; background: transparent; display: flex; justify-content: space-between; gap: 6px;
 }
 .svc-list button[aria-current="true"] { background: var(--card); box-shadow: 0 1px 4px #0002; }
+.prefs { margin-top: auto; display: grid; gap: 6px; padding-top: 12px; border-top: 1px solid var(--track); font-size: 13px; }
+.prefs h2 { margin: 0; font-size: 13px; color: var(--muted); font-weight: 600; }
+.prefs select, .prefs input[type="number"] {
+  font: inherit; padding: 3px 6px; border-radius: 6px;
+  border: 1px solid var(--track); background: var(--card); color: var(--fg);
+}
+.prefs input[type="number"] { width: 48px; }
+.prefs-early { display: flex; gap: 6px; align-items: flex-start; line-height: 1.8; }
+.prefs-early input[type="checkbox"] { margin-top: 6px; }
 .svc-badge { font-size: 11px; color: var(--accent); white-space: nowrap; }
 
 .svc-main { overflow: auto; padding: 16px 24px; display: grid; gap: 10px; align-content: start; }

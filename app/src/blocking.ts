@@ -2,6 +2,7 @@
 // Everything typed by the user is shown with textContent, never as HTML.
 import { invoke } from "@tauri-apps/api/core";
 import { type DayRule, renderDay } from "./hours-editor";
+import { initPrefs } from "./prefs-ui";
 
 type AppMatcher =
   | { kind: "win32"; exe: string; path: string | null; publisher: string | null }
@@ -386,6 +387,7 @@ function initConsent() {
 
 async function init() {
   initConsent();
+  initPrefs();
   await reload(null);
 
   let typing: number | undefined;
