@@ -2,6 +2,7 @@ mod attention;
 pub mod domains;
 mod profile_commands;
 pub mod profiles;
+pub mod services;
 pub mod sessions;
 pub mod storage;
 pub mod timer;
