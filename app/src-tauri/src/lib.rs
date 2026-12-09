@@ -217,6 +217,7 @@ pub fn run() {
         .manage(attention::AlertPrefs::default())
         .manage(intercept::LastIntercept::default())
         .manage(intercept::UnlockWaits::default())
+        .manage(intercept::Covering::default())
         .manage(early_end::EarlyEnd::default())
         .setup(|app| {
             let (db, error) = open_db(app);

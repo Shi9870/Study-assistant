@@ -74,6 +74,36 @@ impl NoticeGate {
     }
 }
 
+/// Blocked programs Windows would not let us close (pid -> service id).
+/// While any of them runs and is still blocked, the intercept window
+/// covers the screen.
+#[derive(Default)]
+pub struct Holdouts(HashMap<u32, i64>);
+
+impl Holdouts {
+    pub fn add(&mut self, pid: u32, service_id: i64) {
+        self.0.insert(pid, service_id);
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    pub fn clear(&mut self) {
+        self.0.clear();
+    }
+
+    /// Drops programs that exited or are no longer blocked (an unlock, the
+    /// round ended, open hours began). True if any remain.
+    pub fn refresh(&mut self, alive: &HashSet<u32>, mut blocked: impl FnMut(i64) -> bool) -> bool {
+        let mut verdicts: HashMap<i64, bool> = HashMap::new();
+        self.0.retain(|pid, id| {
+            alive.contains(pid) && *verdicts.entry(*id).or_insert_with(|| blocked(*id))
+        });
+        !self.0.is_empty()
+    }
+}
+
 /// Sent to the UI when a launch was stopped (or could not be).
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -127,13 +157,20 @@ fn notify(app: &AppHandle, i: &Intercepted) {
     intercept::show(app, i);
 }
 
+/// What the monitor remembers between looks.
+#[derive(Default)]
+struct Seen {
+    signers: SignerCache,
+    gate: NoticeGate,
+    holdouts: Holdouts,
+}
+
 fn handle_launch(
     app: &AppHandle,
     db: &Db,
     library: &[Service],
     proc: processes::Proc,
-    signers: &mut SignerCache,
-    gate: &mut NoticeGate,
+    seen: &mut Seen,
     windows_dir: &str,
 ) {
     // Belt and braces: system programs and this app are never closed.
@@ -145,7 +182,7 @@ fn handle_launch(
     if proc.pid == std::process::id() || services::is_protected(&located, windows_dir) {
         return;
     }
-    let matched = processes::services_for(library, &proc, &mut |p| signers.get(p));
+    let matched = processes::services_for(library, &proc, &mut |p| seen.signers.get(p));
     let now = now_ms();
     for s in matched {
         let v = check(app, db, s, now);
@@ -157,8 +194,11 @@ fn handle_launch(
             return;
         }
         let closed = result == CloseResult::Closed;
+        if let (false, Some(id)) = (closed, s.id) {
+            seen.holdouts.add(proc.pid, id);
+        }
         let _ = block_log::record_interception(db, now, s.id, &s.name, &v, closed);
-        if gate.allow(&s.name, now) {
+        if seen.gate.allow(&s.name, now) {
             notify(
                 app,
                 &Intercepted {
@@ -180,19 +220,30 @@ pub fn spawn(app: AppHandle) {
     std::thread::spawn(move || {
         let windows_dir = service_store::windows_dir();
         let mut watcher = LaunchWatcher::default();
-        let mut signers = SignerCache::default();
-        let mut gate = NoticeGate::default();
+        let mut seen = Seen::default();
         loop {
             std::thread::sleep(TICK);
             let db = app.state::<Db>();
             if !consent::granted(&db, Capability::ProcessMonitor).unwrap_or(false) {
                 watcher.reset();
+                seen.holdouts.clear();
+                intercept::set_cover(&app, false);
                 continue;
             }
             let Ok(names) = processes::list_names() else {
                 continue;
             };
             let pids: Vec<u32> = names.iter().map(|(pid, _)| *pid).collect();
+            if !seen.holdouts.is_empty() {
+                let alive: HashSet<u32> = pids.iter().copied().collect();
+                let now = now_ms();
+                let covering = seen.holdouts.refresh(&alive, |id| {
+                    service_store::get(&db, id)
+                        .map(|s| check(&app, &db, &s, now).blocked())
+                        .unwrap_or(false)
+                });
+                intercept::set_cover(&app, covering);
+            }
             let fresh: HashSet<u32> = watcher.new_pids(&pids).into_iter().collect();
             if fresh.is_empty() {
                 continue;
@@ -216,15 +267,10 @@ pub fn spawn(app: AppHandle) {
                     continue;
                 }
                 let proc = processes::details(pid, exe);
-                handle_launch(
-                    &app,
-                    &db,
-                    &library,
-                    proc,
-                    &mut signers,
-                    &mut gate,
-                    &windows_dir,
-                );
+                handle_launch(&app, &db, &library, proc, &mut seen, &windows_dir);
+            }
+            if !seen.holdouts.is_empty() {
+                intercept::set_cover(&app, true);
             }
         }
     });
@@ -252,6 +298,29 @@ mod tests {
         w.reset();
         assert!(w.new_pids(&[1, 2]).is_empty());
         assert_eq!(w.new_pids(&[1, 2, 5]), [5]);
+    }
+
+    #[test]
+    fn holdouts_last_while_running_and_blocked() {
+        let mut h = Holdouts::default();
+        h.add(10, 1);
+        h.add(11, 1);
+        h.add(20, 2);
+        let mut asked = Vec::new();
+        let alive: HashSet<u32> = [10, 11, 20].into();
+        assert!(h.refresh(&alive, |id| {
+            asked.push(id);
+            true
+        }));
+        // One verdict per service, however many of its processes remain.
+        asked.sort();
+        assert_eq!(asked, [1, 2]);
+        // Service 2 got unlocked; one process of service 1 exited.
+        let alive: HashSet<u32> = [11, 20].into();
+        assert!(h.refresh(&alive, |id| id == 1));
+        // The last one exits.
+        assert!(!h.refresh(&HashSet::new(), |_| true));
+        assert!(h.is_empty());
     }
 
     #[test]

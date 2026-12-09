@@ -24,6 +24,8 @@ type InterceptView = {
   canStartFocus: boolean;
   /** A focus round is running or paused right now. */
   inFocus: boolean;
+  /** Covers the screen while a program that could not be closed runs. */
+  covering: boolean;
 };
 type UnlockTicket = { level: UnlockLevel; waitMs: number };
 type UnlockFailure =
@@ -86,6 +88,13 @@ function beginEarlyEnd() {
   );
 }
 
+/** While covering there is no 關閉: it ends when the program exits or is no longer blocked. */
+function setCover(on: boolean) {
+  document.body.classList.toggle("cover", on);
+  $("close").hidden = on;
+  $("cover-note").hidden = !on;
+}
+
 function render(v: InterceptView) {
   view = v;
   stopCountdown();
@@ -117,6 +126,7 @@ function render(v: InterceptView) {
   // An unlock lifts only the open-hours rule, so it is not offered while
   // a focus round also blocks the program.
   $("unlock-start").hidden = !(v.hours && !v.focus && v.serviceId !== null);
+  setCover(v.covering);
   $("early-start").hidden = !(v.focus && v.inFocus);
   $("early").hidden = true;
   $("unlock").hidden = true;
@@ -205,4 +215,5 @@ $("unlock-go").addEventListener("click", () => void finishUnlock());
 $("unlock-reason").addEventListener("input", tick);
 
 void listen("intercept:show", () => void refresh());
+void listen<boolean>("intercept:cover", (e) => setCover(e.payload));
 void refresh();

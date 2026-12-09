@@ -7,9 +7,10 @@
 
 use std::collections::HashMap;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 use crate::blocking_prefs;
 use crate::monitor::Intercepted;
@@ -29,6 +30,29 @@ pub struct LastIntercept(Mutex<Option<Intercepted>>);
 #[derive(Default)]
 pub struct UnlockWaits(Mutex<HashMap<i64, (Millis, UnlockLevel)>>);
 
+/// The window covers the screen: a blocked program that could not be
+/// closed is still running.
+#[derive(Default)]
+pub struct Covering(AtomicBool);
+
+fn build(app: &AppHandle) -> Option<WebviewWindow> {
+    WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("intercept.html".into()))
+        .title("已攔截")
+        .inner_size(460.0, 440.0)
+        .resizable(false)
+        .always_on_top(true)
+        .center()
+        .focused(true)
+        .build()
+        .ok()
+}
+
+fn raise(w: &WebviewWindow) {
+    let _ = w.unminimize();
+    let _ = w.show();
+    let _ = w.set_focus();
+}
+
 /// Shows the window for `i` (reusing it if already open).
 pub fn show(app: &AppHandle, i: &Intercepted) {
     *app.state::<LastIntercept>()
@@ -37,19 +61,37 @@ pub fn show(app: &AppHandle, i: &Intercepted) {
         .unwrap_or_else(|e| e.into_inner()) = Some(i.clone());
     if let Some(w) = app.get_webview_window(LABEL) {
         let _ = app.emit_to(LABEL, "intercept:show", ());
-        let _ = w.unminimize();
-        let _ = w.show();
-        let _ = w.set_focus();
+        raise(&w);
         return;
     }
-    let _ = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("intercept.html".into()))
-        .title("已攔截")
-        .inner_size(460.0, 440.0)
-        .resizable(false)
-        .always_on_top(true)
-        .center()
-        .focused(true)
-        .build();
+    build(app);
+}
+
+/// Covers the screen while `on`, and brings the window back if it was
+/// closed, minimized or left behind. Called on every monitor tick while a
+/// program that could not be closed runs; leaving does nothing when not
+/// covering.
+pub fn set_cover(app: &AppHandle, on: bool) {
+    let was = app.state::<Covering>().0.swap(on, Ordering::SeqCst);
+    if !on {
+        if was && let Some(w) = app.get_webview_window(LABEL) {
+            let _ = w.set_fullscreen(false);
+            let _ = w.center();
+            let _ = app.emit_to(LABEL, "intercept:cover", false);
+        }
+        return;
+    }
+    let Some(w) = app.get_webview_window(LABEL).or_else(|| build(app)) else {
+        return;
+    };
+    if !was {
+        let _ = w.set_fullscreen(true);
+        let _ = app.emit_to(LABEL, "intercept:cover", true);
+    }
+    let shown = w.is_visible().unwrap_or(false) && !w.is_minimized().unwrap_or(true);
+    if !was || !shown || !w.is_focused().unwrap_or(false) {
+        raise(&w);
+    }
 }
 
 #[derive(Serialize)]
@@ -66,6 +108,8 @@ pub struct InterceptView {
     pub can_start_focus: bool,
     /// A focus round is running or paused right now.
     pub in_focus: bool,
+    /// The window covers the screen (see `set_cover`).
+    pub covering: bool,
 }
 
 fn today(now: Millis) -> chrono::NaiveDate {
@@ -77,6 +121,7 @@ pub fn intercept_current(
     db: State<Db>,
     timer: State<AppTimer>,
     last: State<LastIntercept>,
+    covering: State<Covering>,
 ) -> Option<InterceptView> {
     let i = last.0.lock().unwrap_or_else(|e| e.into_inner()).clone()?;
     let now = now_ms();
@@ -96,13 +141,17 @@ pub fn intercept_current(
         next_open_ms,
         can_start_focus,
         in_focus: early_end::in_focus(state),
+        covering: covering.0.load(Ordering::SeqCst),
     })
 }
 
-/// Hides the window; it is reused for the next interception.
+/// Hides the window; it is reused for the next interception. Not while it
+/// covers the screen.
 #[tauri::command]
-pub fn intercept_hide(window: tauri::WebviewWindow) {
-    let _ = window.hide();
+pub fn intercept_hide(window: WebviewWindow, covering: State<Covering>) {
+    if !covering.0.load(Ordering::SeqCst) {
+        let _ = window.hide();
+    }
 }
 
 #[derive(Serialize)]
@@ -329,6 +378,7 @@ mod tests {
             unlock_level: UnlockLevel::Lenient,
             can_start_focus: true,
             in_focus: false,
+            covering: false,
         };
         let v = serde_json::to_value(&view).unwrap();
         assert_eq!(v["hours"], serde_json::json!(true));

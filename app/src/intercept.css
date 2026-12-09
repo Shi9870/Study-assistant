@@ -24,3 +24,9 @@ body.intercept { --phase: var(--accent); font-size: 14px; }
 
 .done { margin: 0; color: var(--rest); font-weight: 600; }
 .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* Covering the screen: same content, centred on a solid background. */
+body.cover { display: grid; place-items: center; min-height: 100vh; }
+body.cover main { width: min(520px, 90vw); font-size: 15px; }
+body.cover h1 { font-size: 24px; }
+.cover-note { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.6; }
