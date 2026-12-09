@@ -24,6 +24,8 @@ type Entry = Service & { pending: Pending | null };
 type Outcome = { type: "applied"; service: Service | null } | { type: "scheduled"; from: string };
 type PreviewGroup = { domain: string; lines: { host: string; blocked: boolean }[] };
 type ServiceError = { type: string; value?: string; reason?: string; domain?: string; exe?: string };
+type PickedProgram = { matcher: AppMatcher; requiresAdmin: boolean; protected: boolean };
+type StoreApp = { name: string; matcher: AppMatcher };
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const form = () => $<HTMLFormElement>("svc-form").elements as unknown as Record<string, HTMLInputElement>;
@@ -102,6 +104,96 @@ function appText(a: AppMatcher): [string, string] {
   const where = a.path ?? "任何資料夾";
   const signer = a.publisher ? `簽章：${a.publisher}` : "沒有簽章，以完整路徑辨識";
   return [a.exe, `${signer}；位置：${where}`];
+}
+
+function sameApp(a: AppMatcher, b: AppMatcher): boolean {
+  if (a.kind === "store" && b.kind === "store") return a.packageFamilyName === b.packageFamilyName;
+  if (a.kind === "win32" && b.kind === "win32") {
+    return (
+      a.exe.toLowerCase() === b.exe.toLowerCase() &&
+      (a.path ?? "").toLowerCase() === (b.path ?? "").toLowerCase() &&
+      a.publisher === b.publisher
+    );
+  }
+  return false;
+}
+
+/** Adds a program to the draft; false if it is already listed. */
+function addApp(m: AppMatcher): boolean {
+  if (draft.apps.some((a) => sameApp(a, m))) {
+    $("svc-apps-msg").textContent = "這個程式已經在清單中。";
+    return false;
+  }
+  draft.apps.push(m);
+  renderApps();
+  applyKind();
+  return true;
+}
+
+async function pickExe() {
+  const msg = $("svc-apps-msg");
+  msg.textContent = "";
+  try {
+    const picked = await invoke<PickedProgram | null>("pick_program");
+    if (!picked || picked.matcher.kind !== "win32") return;
+    const exe = picked.matcher.exe;
+    if (picked.protected) {
+      msg.textContent = `「${exe}」是系統程式或本程式，不能加入。`;
+      return;
+    }
+    if (!addApp(picked.matcher)) return;
+    const unsigned = picked.matcher.publisher
+      ? ""
+      : "它沒有數位簽章，只能用完整路徑辨識，程式更新後若換了位置需要重新加入。";
+    const admin = picked.requiresAdmin
+      ? `「${exe}」需要系統管理員權限，本程式無法直接關閉它，只能用全螢幕提示攔截；建議同時加入它的啟動器。`
+      : "";
+    msg.textContent = `${admin}${unsigned}` || `已加入「${exe}」，記得按儲存。`;
+  } catch {
+    msg.textContent = "無法讀取這個程式。";
+  }
+}
+
+let storeApps: StoreApp[] | null = null;
+
+function renderStoreList() {
+  const q = $<HTMLInputElement>("store-filter").value.trim().toLowerCase();
+  const shown = (storeApps ?? []).filter((a) => a.name.toLowerCase().includes(q));
+  $("store-msg").textContent = storeApps && !shown.length ? "找不到符合的程式。" : "";
+  $("store-list").replaceChildren(
+    ...shown.map((a) => {
+      const li = document.createElement("li");
+      const b = document.createElement("button");
+      b.type = "button";
+      const detail = document.createElement("span");
+      detail.className = "detail";
+      detail.textContent = a.matcher.kind === "store" ? a.matcher.packageFamilyName : "";
+      b.append(document.createTextNode(a.name), detail); // names come from installed packages
+      b.addEventListener("click", () => {
+        $<HTMLDialogElement>("store-dialog").close();
+        if (addApp(a.matcher)) $("svc-apps-msg").textContent = `已加入「${a.name}」，記得按儲存。`;
+      });
+      li.append(b);
+      return li;
+    }),
+  );
+}
+
+async function pickStore() {
+  $("svc-apps-msg").textContent = "";
+  const dialog = $<HTMLDialogElement>("store-dialog");
+  $<HTMLInputElement>("store-filter").value = "";
+  dialog.showModal();
+  if (!storeApps) {
+    $("store-msg").textContent = "讀取已安裝的程式…";
+    try {
+      storeApps = await invoke<StoreApp[]>("store_apps_list");
+    } catch {
+      $("store-msg").textContent = "無法讀取已安裝的 Microsoft Store 程式。";
+      return;
+    }
+  }
+  renderStoreList();
 }
 
 function renderApps() {
@@ -183,6 +275,7 @@ function fill(s: Service) {
   $<HTMLButtonElement>("svc-delete").hidden = s.id === null;
   $<HTMLButtonElement>("svc-restore").hidden = s.templateKey === null;
   $("svc-msg").textContent = "";
+  $("svc-apps-msg").textContent = "";
   renderList();
   renderApps();
   renderHours();
@@ -258,6 +351,10 @@ async function init() {
   }
 
   for (const radio of kindInput()) radio.addEventListener("change", applyKind);
+  $("svc-add-exe").addEventListener("click", pickExe);
+  $("svc-add-store").addEventListener("click", pickStore);
+  $("store-filter").addEventListener("input", renderStoreList);
+  $("store-cancel").addEventListener("click", () => $<HTMLDialogElement>("store-dialog").close());
 
   $("svc-new").addEventListener("click", () => {
     fill(emptyService());

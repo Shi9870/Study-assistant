@@ -37,6 +37,11 @@
           <h2>程式</h2>
           <ul id="svc-apps" class="svc-apps"></ul>
           <p id="svc-apps-empty" class="hint left">還沒有加入程式。</p>
+          <div class="svc-app-actions">
+            <button id="svc-add-exe" class="small" type="button">＋ 加入程式…</button>
+            <button id="svc-add-store" class="small" type="button">＋ Microsoft Store 版…</button>
+          </div>
+          <p id="svc-apps-msg" class="hint warn"></p>
         </section>
 
         <div id="svc-web-section" class="svc-web">
@@ -73,5 +78,15 @@
         </div>
       </form>
     </main>
+
+    <dialog id="store-dialog" class="store-dialog">
+      <h2>選擇 Microsoft Store 版程式</h2>
+      <input id="store-filter" type="search" placeholder="搜尋名稱" aria-label="搜尋名稱" />
+      <p id="store-msg" class="hint left"></p>
+      <ul id="store-list" class="store-list"></ul>
+      <div class="dialog-actions">
+        <button id="store-cancel" class="ghost" type="button">取消</button>
+      </div>
+    </dialog>
   </body>
 </html>

@@ -5,6 +5,7 @@ mod loosening;
 pub mod open_hours;
 mod profile_commands;
 pub mod profiles;
+mod programs;
 mod service_pending;
 mod service_store;
 pub mod services;
@@ -152,6 +153,7 @@ fn spawn_tick_loop(app: AppHandle) {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_dialog::init())
         .manage(attention::AlertPrefs::default())
         .setup(|app| {
             let (db, error) = open_db(app);
@@ -198,6 +200,8 @@ pub fn run() {
             service_store::service_cancel_pending,
             blocking_window::open_blocking_window,
             blocking_window::service_preview,
+            programs::pick_program,
+            programs::store_apps_list,
             attention::set_alert_prefs,
         ])
         .run(tauri::generate_context!())

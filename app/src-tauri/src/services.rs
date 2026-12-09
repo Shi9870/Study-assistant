@@ -343,13 +343,16 @@ const WINDOWS_SIGNERS: &[&str] = &["Microsoft Windows", "Microsoft Windows Publi
 /// `windows_dir` is the system's Windows folder (e.g. `C:\Windows`), passed
 /// in so this stays testable.
 pub fn is_protected(app: &AppMatcher, windows_dir: &str) -> bool {
-    let AppMatcher::Win32 {
-        exe,
-        path,
-        publisher,
-    } = app
-    else {
-        return false;
+    let (exe, path, publisher) = match app {
+        AppMatcher::Win32 {
+            exe,
+            path,
+            publisher,
+        } => (exe, path, publisher),
+        // Windows components shipped as packages are published by Windows.
+        AppMatcher::Store { publisher, .. } => {
+            return publisher.starts_with("CN=Microsoft Windows");
+        }
     };
     let exe = exe.to_lowercase();
     if exe == SELF_EXE || SYSTEM_EXES.contains(&exe.as_str()) {

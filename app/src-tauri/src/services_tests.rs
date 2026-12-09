@@ -323,3 +323,19 @@ fn kind_is_inferred_from_contents() {
     assert_eq!(ServiceKind::infer(&app, &web), ServiceKind::Both);
     assert_eq!(ServiceKind::infer(&[], &[]), ServiceKind::Web);
 }
+
+#[test]
+fn windows_packages_from_the_store_are_protected() {
+    let pkg = |publisher: &str| AppMatcher::Store {
+        package_family_name: "Microsoft.Windows.Photos_8wekyb3d8bbwe".into(),
+        publisher: publisher.into(),
+    };
+    assert!(is_protected(
+        &pkg("CN=Microsoft Windows, O=Microsoft Corporation, L=Redmond, S=Washington, C=US"),
+        WIN
+    ));
+    assert!(!is_protected(
+        &pkg("CN=453637B3-4E12-4CDF-B0D3-2A3C863BF6EF"),
+        WIN
+    ));
+}
