@@ -1,8 +1,10 @@
 mod attention;
 pub mod domains;
+mod loosening;
 pub mod open_hours;
 mod profile_commands;
 pub mod profiles;
+mod service_pending;
 mod service_store;
 pub mod services;
 pub mod sessions;
@@ -192,6 +194,7 @@ pub fn run() {
             service_store::service_save,
             service_store::service_delete,
             service_store::service_restore,
+            service_store::service_cancel_pending,
             attention::set_alert_prefs,
         ])
         .run(tauri::generate_context!())

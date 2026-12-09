@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use tauri::State;
 
 use crate::AppTimer;
+use crate::service_pending::{self, Entry, Outcome};
 use crate::services::{self, AppMatcher, OpenHours, Service, ServiceError};
 use crate::storage::{Db, StorageError};
 
@@ -149,15 +150,15 @@ pub fn delete(db: &Db, id: i64) -> Result<()> {
     Ok(())
 }
 
-/// Puts a template-based service back to its built-in contents.
-pub fn restore(db: &Db, id: i64) -> Result<Service> {
-    let current = get(db, id)?;
-    let restored = services::restore_default(&current).ok_or(ServiceError::NoTemplate)?;
-    save(db, restored, &windows_dir())?;
-    get(db, id)
+/// The built-in contents of a template-based service ("還原預設"), with its
+/// id; saved like any other edit.
+pub fn template_of(db: &Db, id: i64) -> Result<Service> {
+    services::restore_default(&get(db, id)?).ok_or(ServiceError::NoTemplate)
 }
 
 // ---- IPC ---------------------------------------------------------------
+// Edits go through `service_pending`, so loosening a time-limited service
+// waits until tomorrow.
 
 fn ensure_unlocked(timer: &AppTimer) -> Result<()> {
     if crate::profile_commands::timer_is_idle(timer) {
@@ -167,28 +168,39 @@ fn ensure_unlocked(timer: &AppTimer) -> Result<()> {
     }
 }
 
-#[tauri::command]
-pub fn services_list(db: State<Db>) -> Result<Vec<Service>> {
-    list(&db)
+fn today() -> chrono::NaiveDate {
+    chrono::Local::now().date_naive()
 }
 
 #[tauri::command]
-pub fn service_save(db: State<Db>, timer: State<AppTimer>, service: Service) -> Result<Service> {
-    ensure_unlocked(&timer)?;
-    let id = save(&db, service, &windows_dir())?;
-    get(&db, id)
+pub fn services_list(db: State<Db>) -> Result<Vec<Entry>> {
+    service_pending::apply_due(&db, &windows_dir(), today())?;
+    service_pending::entries(&db)
 }
 
 #[tauri::command]
-pub fn service_delete(db: State<Db>, timer: State<AppTimer>, id: i64) -> Result<()> {
+pub fn service_save(db: State<Db>, timer: State<AppTimer>, service: Service) -> Result<Outcome> {
     ensure_unlocked(&timer)?;
-    delete(&db, id)
+    service_pending::edit(&db, service, &windows_dir(), today())
 }
 
 #[tauri::command]
-pub fn service_restore(db: State<Db>, timer: State<AppTimer>, id: i64) -> Result<Service> {
+pub fn service_delete(db: State<Db>, timer: State<AppTimer>, id: i64) -> Result<Outcome> {
     ensure_unlocked(&timer)?;
-    restore(&db, id)
+    service_pending::remove(&db, id, today())
+}
+
+#[tauri::command]
+pub fn service_restore(db: State<Db>, timer: State<AppTimer>, id: i64) -> Result<Outcome> {
+    ensure_unlocked(&timer)?;
+    let template = template_of(&db, id)?;
+    service_pending::edit(&db, template, &windows_dir(), today())
+}
+
+/// Cancelling only keeps things as strict as they are, so it is always allowed.
+#[tauri::command]
+pub fn service_cancel_pending(db: State<Db>, id: i64) -> Result<()> {
+    service_pending::cancel(&db, id)
 }
 
 #[cfg(test)]
@@ -279,7 +291,7 @@ mod tests {
         assert_eq!(stored.template_key.as_deref(), Some("youtube"));
         assert_eq!(stored.exceptions, vec!["music.youtube.com"]);
 
-        assert_eq!(restore(&db, yt.id.unwrap()).unwrap(), yt);
+        assert_eq!(template_of(&db, yt.id.unwrap()).unwrap(), yt);
     }
 
     #[test]
@@ -295,7 +307,7 @@ mod tests {
             hours: OpenHours::default(),
         };
         let id = save(&db, custom, WIN).unwrap();
-        assert_eq!(restore(&db, id), Err(ServiceError::NoTemplate));
+        assert_eq!(template_of(&db, id), Err(ServiceError::NoTemplate));
     }
 
     #[test]

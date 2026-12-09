@@ -47,6 +47,8 @@ const MIGRATIONS: &[Step] = &[
     Step::Rust(crate::service_store::migrate_v3),
     // v4: profiles tick services instead of listing sites and programs.
     Step::Rust(crate::profiles::migrate_v4),
+    // v5: edits to time-limited services waiting until tomorrow.
+    Step::Sql(crate::service_pending::MIGRATION_V5),
 ];
 
 #[derive(Debug)]
