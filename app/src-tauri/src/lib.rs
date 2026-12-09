@@ -1,8 +1,10 @@
 mod attention;
+pub mod block_log;
 mod blocking_window;
 mod consent;
 pub mod domains;
 mod loosening;
+mod monitor;
 pub mod open_hours;
 pub mod processes;
 mod profile_commands;
@@ -171,6 +173,7 @@ pub fn run() {
             app.manage(StorageStatus(error));
             tray::setup(app)?;
             spawn_tick_loop(app.handle().clone());
+            monitor::spawn(app.handle().clone());
             Ok(())
         })
         // Closing the window hides it to the tray; the timer keeps running.

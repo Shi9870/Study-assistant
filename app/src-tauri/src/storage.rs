@@ -49,6 +49,8 @@ const MIGRATIONS: &[Step] = &[
     Step::Rust(crate::profiles::migrate_v4),
     // v5: edits to time-limited services waiting until tomorrow.
     Step::Sql(crate::service_pending::MIGRATION_V5),
+    // v6: local log of interceptions and unlocks.
+    Step::Sql(crate::block_log::MIGRATION_V6),
 ];
 
 #[derive(Debug)]
