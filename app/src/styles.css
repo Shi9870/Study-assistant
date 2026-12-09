@@ -115,5 +115,7 @@ button.small { font-size: 13px; padding: 4px 12px; }
 .review-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }
 .review-list li { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-family: Consolas, "Cascadia Mono", monospace; font-size: 13px; }
 .dialog-actions .spacer { flex: 1; }
+.settings .link-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.services-box button.manage { margin-top: 8px; width: 100%; }
 button.danger { color: var(--accent); }
 .today { margin: -8px 0 0; font-size: 12px; color: var(--muted); }

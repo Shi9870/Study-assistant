@@ -49,6 +49,7 @@
         <label class="check"><input name="toast" type="checkbox" />時間到時顯示 Windows 通知</label>
         <label class="check"><input name="sound" type="checkbox" />時間到時播放提示音</label>
         <label>音量<span class="row"><input name="volume" type="range" min="0" max="1" step="0.05" /><button id="sound-test" class="small" type="button">試聽</button></span></label>
+        <div class="link-row">封鎖設定<button id="settings-blocking" class="small" type="button">服務與開放時段…</button></div>
         <span id="settings-msg" class="hint"></span>
         <div class="dialog-actions">
           <button id="settings-cancel" class="ghost" type="button">取消</button>
@@ -64,7 +65,7 @@
         <fieldset class="services-box">
           <legend>專注時封鎖的服務</legend>
           <div id="profile-services" class="check-grid"></div>
-          <button id="profile-manage-services" class="ghost small" type="button">管理服務與開放時段…</button>
+          <button id="profile-manage-services" class="small manage" type="button">管理服務與開放時段…</button>
         </fieldset>
         <label class="stack">其他網域（一行一個，只作用在瀏覽器）
           <textarea name="otherDomains" rows="2" spellcheck="false" placeholder="twitch.tv"></textarea>

@@ -197,6 +197,11 @@ window.addEventListener("DOMContentLoaded", async () => {
     $<HTMLDialogElement>("settings").showModal();
   });
   $("settings-cancel").addEventListener("click", () => $<HTMLDialogElement>("settings").close());
+  $("settings-blocking").addEventListener("click", () => {
+    invoke("open_blocking_window").catch(() => {
+      $("settings-msg").textContent = "無法開啟封鎖設定視窗";
+    });
+  });
 
   // Chime only for time-driven transitions, not for the user's own clicks.
   const refreshToday = async () => {
