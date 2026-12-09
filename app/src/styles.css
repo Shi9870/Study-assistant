@@ -110,3 +110,4 @@ button.small { font-size: 13px; padding: 4px 12px; }
 .dialog-actions.wrap { flex-wrap: wrap; }
 .dialog-actions .spacer { flex: 1; }
 button.danger { color: var(--accent); }
+.today { margin: -8px 0 0; font-size: 12px; color: var(--muted); }

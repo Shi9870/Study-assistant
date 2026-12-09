@@ -23,6 +23,15 @@ const MIGRATIONS: &[&str] = &[
          builtin INTEGER NOT NULL DEFAULT 0,
          data    TEXT NOT NULL
      );",
+    // v2: session log (completed / ended early / interrupted / skipped).
+    "CREATE TABLE sessions (
+         id         INTEGER PRIMARY KEY,
+         at_ms      INTEGER NOT NULL,
+         local_date TEXT NOT NULL,
+         kind       TEXT NOT NULL,
+         amount_ms  INTEGER NOT NULL DEFAULT 0
+     );
+     CREATE INDEX sessions_by_date ON sessions (local_date, kind);",
 ];
 
 #[derive(Debug)]
@@ -160,6 +169,26 @@ mod tests {
         assert_eq!(db.get_setting("kept").unwrap().as_deref(), Some("yes"));
         drop(db);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn upgrading_an_older_database_keeps_its_data() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(MIGRATIONS[0]).unwrap();
+        conn.pragma_update(None, "user_version", 1).unwrap();
+        conn.execute(
+            "INSERT INTO settings (key, value) VALUES ('old', 'kept')",
+            [],
+        )
+        .unwrap();
+        migrate(&mut conn).unwrap();
+        assert_eq!(schema_version(&conn).unwrap(), MIGRATIONS.len() as u32);
+        let v: String = conn
+            .query_row("SELECT value FROM settings WHERE key = 'old'", [], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        assert_eq!(v, "kept");
     }
 
     #[test]

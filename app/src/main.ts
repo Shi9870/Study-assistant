@@ -199,7 +199,12 @@ window.addEventListener("DOMContentLoaded", async () => {
   $("settings-cancel").addEventListener("click", () => $<HTMLDialogElement>("settings").close());
 
   // Chime only for time-driven transitions, not for the user's own clicks.
+  const refreshToday = async () => {
+    $("today").textContent = `今天完成 ${await invoke<number>("focus_completed_today")} 輪`;
+  };
+  await refreshToday();
   await listen<TimerEvent[]>("timer:events", (e) => {
+    void refreshToday();
     for (const ev of e.payload) {
       const cue: Cue | null =
         ev.type === "focusInterrupted" ? "interrupted" :

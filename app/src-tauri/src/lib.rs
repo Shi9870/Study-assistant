@@ -1,6 +1,7 @@
 mod attention;
 mod profile_commands;
 pub mod profiles;
+pub mod sessions;
 pub mod storage;
 pub mod timer;
 mod tray;
@@ -25,6 +26,7 @@ fn now_ms() -> Millis {
 /// Pushes the latest snapshot (and any events) to the UI.
 fn publish(app: &AppHandle, events: &[Event], snap: &Snapshot) {
     if !events.is_empty() {
+        let _ = sessions::record(&app.state::<Db>(), events);
         let _ = app.emit("timer:events", events);
         attention::on_events(app, events);
     }
@@ -82,6 +84,12 @@ fn timer_stop(app: AppHandle, timer: State<AppTimer>) -> Result<Snapshot, TimerE
 /// Set when the database could not be opened; the app then runs on an
 /// in-memory database and the UI warns that changes will not be saved.
 struct StorageStatus(Option<String>);
+
+/// Focus sessions completed today (local date).
+#[tauri::command]
+fn focus_completed_today(db: State<Db>) -> u32 {
+    sessions::focus_completed_on(&db, &sessions::local_date(now_ms())).unwrap_or(0)
+}
 
 #[tauri::command]
 fn storage_status(status: State<StorageStatus>) -> Option<String> {
@@ -170,6 +178,7 @@ pub fn run() {
             timer_skip_break,
             timer_stop,
             storage_status,
+            focus_completed_today,
             profile_commands::profiles_list,
             profile_commands::profile_select,
             profile_commands::profile_save,
