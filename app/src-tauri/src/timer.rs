@@ -12,7 +12,7 @@
 //!   A running focus that spans such a gap is "interrupted": back to Idle, not completed.
 //! - Ending focus early and skipping breaks are reported as events so they can be logged.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 /// Wall-clock time in milliseconds since the Unix epoch.
 pub type Millis = i64;
@@ -30,7 +30,7 @@ pub enum Phase {
     LongBreak,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TimerConfig {
     pub focus_ms: Millis,

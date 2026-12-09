@@ -8,11 +8,49 @@
     <script type="module" src="/src/main.ts"></script>
   </head>
   <body>
-    <main class="container">
-      <h1>Study Assistant</h1>
-      <p>階段 0：技術驗證骨架</p>
-      <button id="ping-btn" type="button">測試 IPC</button>
-      <p id="ping-msg" aria-live="polite"></p>
+    <main class="timer" data-phase="idle">
+      <p id="phase-label" class="phase-label">準備開始</p>
+
+      <div class="ring">
+        <svg viewBox="0 0 200 200" aria-hidden="true">
+          <circle class="ring-track" cx="100" cy="100" r="90" />
+          <circle id="ring-progress" class="ring-progress" cx="100" cy="100" r="90" />
+        </svg>
+        <div id="time" class="time" role="timer" aria-live="off">50:00</div>
+      </div>
+
+      <ol id="cycle" class="cycle" aria-label="長休息進度"></ol>
+
+      <div class="actions">
+        <button id="btn-start" class="primary" type="button">開始專注</button>
+        <button id="btn-pause" type="button">暫停</button>
+        <button id="btn-resume" class="primary" type="button">繼續</button>
+        <button id="btn-skip" type="button">跳過休息</button>
+        <button id="btn-stop" class="ghost" type="button">結束</button>
+      </div>
+      <p id="error" class="error" role="alert"></p>
+
+      <details class="settings">
+        <summary>計時設定</summary>
+        <form id="settings-form">
+          <label>專注（分鐘）<input name="focus" type="number" min="1" max="240" required /></label>
+          <label>短休息（分鐘）<input name="short" type="number" min="1" max="120" required /></label>
+          <label>長休息（分鐘）<input name="long" type="number" min="1" max="240" required /></label>
+          <label>每幾輪長休息<input name="every" type="number" min="1" max="12" required /></label>
+          <label class="check"><input name="auto" type="checkbox" />休息結束後自動開始專注</label>
+          <button type="submit">儲存</button>
+          <span id="settings-msg" class="hint"></span>
+        </form>
+      </details>
     </main>
+
+    <div id="overlay" class="overlay" hidden>
+      <div class="overlay-card">
+        <h2>休息結束了</h2>
+        <p>回來繼續吧。</p>
+        <button id="overlay-start" class="primary" type="button">開始專注</button>
+        <button id="overlay-stop" class="ghost" type="button">今天先到這裡</button>
+      </div>
+    </div>
   </body>
 </html>
