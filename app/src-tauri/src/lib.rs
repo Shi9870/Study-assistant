@@ -1,5 +1,6 @@
 mod attention;
 pub mod domains;
+pub mod open_hours;
 mod profile_commands;
 pub mod profiles;
 mod service_store;
