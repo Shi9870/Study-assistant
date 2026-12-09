@@ -50,6 +50,11 @@
         <label class="check"><input name="sound" type="checkbox" />時間到時播放提示音</label>
         <label>音量<span class="row"><input name="volume" type="range" min="0" max="1" step="0.05" /><button id="sound-test" class="small" type="button">試聽</button></span></label>
         <div class="link-row">封鎖設定<button id="settings-blocking" class="small" type="button">服務與開放時段…</button></div>
+        <section class="privacy-box" aria-labelledby="privacy-title">
+          <h3 id="privacy-title">隱私權限</h3>
+          <p class="hint left">開關立即生效，不需要按「儲存」。打開前會先說明會讀取什麼。</p>
+          <div id="privacy-switches" class="privacy-box-list"></div>
+        </section>
         <span id="settings-msg" class="hint"></span>
         <div class="dialog-actions">
           <button id="settings-cancel" class="ghost" type="button">取消</button>

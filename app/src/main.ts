@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { type Profile, type TimerConfig, errorText, initProfiles, setPickerLocked } from "./profiles-ui";
 import { mountEarlyEnd } from "./early-end-ui";
+import { onConsentChanged, renderPrivacySwitches } from "./privacy";
 import { type Cue, loadPrefs, play, savePrefs, unlock } from "./sound";
 
 type Phase = "focus" | "shortBreak" | "longBreak";
@@ -213,6 +214,10 @@ window.addEventListener("DOMContentLoaded", async () => {
   $("btn-resume").addEventListener("click", () => call("timer_resume"));
   $("btn-skip").addEventListener("click", () => call("timer_skip_break"));
   $("btn-stop").addEventListener("click", stopTimer);
+  // Consent changed in another window: keep the open switches in step.
+  onConsentChanged(() => {
+    if ($<HTMLDialogElement>("settings").open) void renderPrivacySwitches($("privacy-switches"));
+  });
   // Esc closes the dialog: treat it like 取消.
   $("early-end").addEventListener("cancel", () => {
     void invoke("focus_end_cancel");
@@ -222,6 +227,7 @@ window.addEventListener("DOMContentLoaded", async () => {
   $<HTMLFormElement>("settings-form").addEventListener("submit", saveSettings);
   $("btn-settings").addEventListener("click", () => {
     fillSettings();
+    void renderPrivacySwitches($("privacy-switches"));
     $("settings-msg").textContent = "變更會在下一段開始時生效";
     $<HTMLDialogElement>("settings").showModal();
   });

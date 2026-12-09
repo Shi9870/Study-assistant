@@ -4,7 +4,7 @@
 //! changes in substance, the version goes up and they are asked again.
 
 use serde::{Deserialize, Serialize};
-use tauri::State;
+use tauri::{AppHandle, Emitter, State};
 
 use crate::storage::{Db, StorageError};
 
@@ -53,9 +53,17 @@ pub fn consent_get(db: State<Db>, capability: Capability) -> Result<bool, String
     granted(&db, capability).map_err(|e| e.to_string())
 }
 
+/// Records the choice and tells every window, so open switches stay in step.
 #[tauri::command]
-pub fn consent_set(db: State<Db>, capability: Capability, agree: bool) -> Result<(), String> {
-    set(&db, capability, agree).map_err(|e| e.to_string())
+pub fn consent_set(
+    app: AppHandle,
+    db: State<Db>,
+    capability: Capability,
+    agree: bool,
+) -> Result<(), String> {
+    set(&db, capability, agree).map_err(|e| e.to_string())?;
+    let _ = app.emit("consent:changed", capability);
+    Ok(())
 }
 
 #[cfg(test)]

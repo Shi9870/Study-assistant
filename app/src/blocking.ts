@@ -3,6 +3,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { type DayRule, renderDay } from "./hours-editor";
 import { initPrefs } from "./prefs-ui";
+import { askConsent, getConsent, onConsentChanged, setConsent } from "./privacy";
 
 type AppMatcher =
   | { kind: "win32"; exe: string; path: string | null; publisher: string | null }
@@ -342,46 +343,24 @@ function report(out: Outcome, what: string) {
 
 // ---- consent to read the running-program list (default: not given) ----
 
-const CAPABILITY = { capability: "processMonitor" };
-
 async function renderConsent() {
-  let on = false;
-  try {
-    on = await invoke<boolean>("consent_get", CAPABILITY);
-  } catch {
-    // Treat an unreadable setting as "not agreed".
-  }
+  const on = await getConsent("processMonitor");
   $("consent-bar").dataset.on = String(on);
   $("consent-state").textContent = on
     ? "程式封鎖：已同意讀取執行中的程式清單。"
     : "程式封鎖：尚未同意讀取執行中的程式清單，目前停用。";
   $("consent-open").textContent = on ? "停用" : "了解並啟用…";
-  return on;
-}
-
-async function setConsent(agree: boolean) {
-  try {
-    await invoke("consent_set", { ...CAPABILITY, agree });
-  } catch {
-    $("svc-msg").textContent = "無法儲存設定，請再試一次。";
-  }
-  await renderConsent();
 }
 
 function initConsent() {
-  const dialog = $<HTMLDialogElement>("consent-dialog");
   $("consent-open").addEventListener("click", async () => {
-    if ($("consent-bar").dataset.on === "true") await setConsent(false);
-    else dialog.showModal();
+    if ($("consent-bar").dataset.on !== "true") await askConsent("processMonitor");
+    else if (!(await setConsent("processMonitor", false))) {
+      $("svc-msg").textContent = "無法儲存設定，請再試一次。";
+    }
+    await renderConsent();
   });
-  $("consent-yes").addEventListener("click", async () => {
-    dialog.close();
-    await setConsent(true);
-  });
-  $("consent-no").addEventListener("click", async () => {
-    dialog.close();
-    await setConsent(false);
-  });
+  onConsentChanged(() => void renderConsent());
   void renderConsent();
 }
 
