@@ -9,6 +9,7 @@
   </head>
   <body>
     <main class="timer" data-phase="idle">
+      <button id="btn-settings" class="icon" type="button" aria-label="計時設定" title="計時設定">⚙</button>
       <p id="phase-label" class="phase-label">準備開始</p>
 
       <div class="ring">
@@ -29,20 +30,23 @@
         <button id="btn-stop" class="ghost" type="button">結束</button>
       </div>
       <p id="error" class="error" role="alert"></p>
-
-      <details class="settings">
-        <summary>計時設定</summary>
-        <form id="settings-form">
-          <label>專注（分鐘）<input name="focus" type="number" min="1" max="240" required /></label>
-          <label>短休息（分鐘）<input name="short" type="number" min="1" max="120" required /></label>
-          <label>長休息（分鐘）<input name="long" type="number" min="1" max="240" required /></label>
-          <label>每幾輪長休息<input name="every" type="number" min="1" max="12" required /></label>
-          <label class="check"><input name="auto" type="checkbox" />休息結束後自動開始專注</label>
-          <button type="submit">儲存</button>
-          <span id="settings-msg" class="hint"></span>
-        </form>
-      </details>
     </main>
+
+    <dialog id="settings" class="settings">
+      <form id="settings-form">
+        <h2>計時設定</h2>
+        <label>專注（分鐘）<input name="focus" type="number" min="1" max="240" required /></label>
+        <label>短休息（分鐘）<input name="short" type="number" min="1" max="120" required /></label>
+        <label>長休息（分鐘）<input name="long" type="number" min="1" max="240" required /></label>
+        <label>每幾輪長休息<input name="every" type="number" min="1" max="12" required /></label>
+        <label class="check"><input name="auto" type="checkbox" />休息結束後自動開始專注</label>
+        <span id="settings-msg" class="hint"></span>
+        <div class="dialog-actions">
+          <button id="settings-cancel" class="ghost" type="button">取消</button>
+          <button class="primary" type="submit">儲存</button>
+        </div>
+      </form>
+    </dialog>
 
     <div id="overlay" class="overlay" hidden>
       <div class="overlay-card">

@@ -103,7 +103,8 @@ async function saveSettings(e: SubmitEvent) {
   try {
     await invoke("timer_set_config", { config: next });
     config = next;
-    $("settings-msg").textContent = "已儲存，下一段開始時生效";
+    $("settings-msg").textContent = "";
+    $<HTMLDialogElement>("settings").close();
     render(await invoke<Snapshot>("timer_snapshot"));
   } catch {
     $("settings-msg").textContent = "設定值不正確";
@@ -113,7 +114,6 @@ async function saveSettings(e: SubmitEvent) {
 window.addEventListener("DOMContentLoaded", async () => {
   $("ring-progress").setAttribute("stroke-dasharray", String(RING));
   config = await invoke<TimerConfig>("timer_get_config");
-  fillSettings();
 
   $("btn-start").addEventListener("click", () => call("timer_start"));
   $("overlay-start").addEventListener("click", () => call("timer_start"));
@@ -123,6 +123,12 @@ window.addEventListener("DOMContentLoaded", async () => {
   $("btn-stop").addEventListener("click", () => call("timer_stop"));
   $("overlay-stop").addEventListener("click", () => call("timer_stop"));
   $<HTMLFormElement>("settings-form").addEventListener("submit", saveSettings);
+  $("btn-settings").addEventListener("click", () => {
+    fillSettings();
+    $("settings-msg").textContent = "變更會在下一段開始時生效";
+    $<HTMLDialogElement>("settings").showModal();
+  });
+  $("settings-cancel").addEventListener("click", () => $<HTMLDialogElement>("settings").close());
 
   await listen<Snapshot>("timer:snapshot", (e) => render(e.payload));
   render(await invoke<Snapshot>("timer_snapshot"));
