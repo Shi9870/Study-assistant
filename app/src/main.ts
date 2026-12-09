@@ -32,6 +32,15 @@ function fmt(ms: number): string {
   return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
 }
 
+/** "25" -> 25 min, "25:30" -> 25 min 30 s. Allowed range 0:05 to 240:00. */
+function parseDuration(text: string): number {
+  const m = /^(\d{1,3})(?::([0-5]\d))?$/.exec(text.trim());
+  if (!m) throw new Error("bad duration");
+  const ms = Number(m[1]) * MIN + Number(m[2] ?? 0) * 1000;
+  if (ms < 5000 || ms > 240 * MIN) throw new Error("duration out of range");
+  return ms;
+}
+
 function phaseTotal(phase: Phase | null): number {
   if (phase === "shortBreak") return config.shortBreakMs;
   if (phase === "longBreak") return config.longBreakMs;
@@ -85,9 +94,9 @@ async function call(cmd: string) {
 
 function fillSettings() {
   const f = $<HTMLFormElement>("settings-form").elements as unknown as Record<string, HTMLInputElement>;
-  f.focus.value = String(config.focusMs / MIN);
-  f.short.value = String(config.shortBreakMs / MIN);
-  f.long.value = String(config.longBreakMs / MIN);
+  f.focus.value = fmt(config.focusMs);
+  f.short.value = fmt(config.shortBreakMs);
+  f.long.value = fmt(config.longBreakMs);
   f.every.value = String(config.longBreakEvery);
   f.auto.checked = config.autoStartFocus;
   const sound = loadPrefs();
@@ -98,14 +107,14 @@ function fillSettings() {
 async function saveSettings(e: SubmitEvent) {
   e.preventDefault();
   const f = (e.target as HTMLFormElement).elements as unknown as Record<string, HTMLInputElement>;
-  const next: TimerConfig = {
-    focusMs: Number(f.focus.value) * MIN,
-    shortBreakMs: Number(f.short.value) * MIN,
-    longBreakMs: Number(f.long.value) * MIN,
-    longBreakEvery: Number(f.every.value),
-    autoStartFocus: f.auto.checked,
-  };
   try {
+    const next: TimerConfig = {
+      focusMs: parseDuration(f.focus.value),
+      shortBreakMs: parseDuration(f.short.value),
+      longBreakMs: parseDuration(f.long.value),
+      longBreakEvery: Number(f.every.value),
+      autoStartFocus: f.auto.checked,
+    };
     await invoke("timer_set_config", { config: next });
     config = next;
     savePrefs({ enabled: f.sound.checked, volume: Number(f.volume.value) });
@@ -113,7 +122,7 @@ async function saveSettings(e: SubmitEvent) {
     $<HTMLDialogElement>("settings").close();
     render(await invoke<Snapshot>("timer_snapshot"));
   } catch {
-    $("settings-msg").textContent = "設定值不正確";
+    $("settings-msg").textContent = "時間格式是 分:秒，範圍 0:05 到 240:00";
   }
 }
 

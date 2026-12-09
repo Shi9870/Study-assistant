@@ -84,18 +84,32 @@ fn timer_set_config(timer: State<AppTimer>, config: TimerConfig) -> Result<(), T
     t.set_config(config)
 }
 
-/// Ticks the timer once a second on a background thread.
+/// Ticks the timer every 200 ms so phase changes land within 0.2 s, but only
+/// pushes a snapshot to the UI when something visible changed (state or the
+/// displayed second), keeping the countdown exact without flooding IPC.
 fn spawn_tick_loop(app: AppHandle) {
     std::thread::spawn(move || {
+        let mut last_shown: Option<(Snapshot, Millis)> = None;
         loop {
-            std::thread::sleep(Duration::from_secs(1));
+            std::thread::sleep(Duration::from_millis(200));
             let timer = app.state::<AppTimer>();
             let now = now_ms();
             let (events, snap) = {
                 let mut t = timer.0.lock().unwrap_or_else(|e| e.into_inner());
                 (t.tick(now), t.snapshot(now))
             };
-            publish(&app, &events, &snap);
+            let second = snap.remaining_ms.map_or(-1, |ms| (ms + 999) / 1000);
+            let shown = (
+                Snapshot {
+                    remaining_ms: None,
+                    ..snap.clone()
+                },
+                second,
+            );
+            if !events.is_empty() || last_shown.as_ref() != Some(&shown) {
+                publish(&app, &events, &snap);
+                last_shown = Some(shown);
+            }
         }
     });
 }
