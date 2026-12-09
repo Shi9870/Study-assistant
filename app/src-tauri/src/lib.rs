@@ -123,7 +123,8 @@ pub fn run() {
     let timer = Timer::new(TimerConfig::default()).expect("default timer config is valid");
     tauri::Builder::default()
         .manage(AppTimer(Mutex::new(timer)))
-        .manage(attention::BringToFront::default())
+        .plugin(tauri_plugin_notification::init())
+        .manage(attention::AlertPrefs::default())
         .setup(|app| {
             tray::setup(app)?;
             spawn_tick_loop(app.handle().clone());
@@ -146,7 +147,7 @@ pub fn run() {
             timer_stop,
             timer_get_config,
             timer_set_config,
-            attention::set_bring_to_front,
+            attention::set_alert_prefs,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
