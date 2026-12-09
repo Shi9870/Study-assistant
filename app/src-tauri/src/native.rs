@@ -150,7 +150,9 @@ pub fn started_by_browser() -> bool {
 /// back, one at a time. Returns the exit code.
 pub fn run_host() -> i32 {
     let mut pipe = None;
-    for _ in 0..10 {
+    // Few, short tries: the extension retries anyway, and while this runs the
+    // exe file is in use (a rebuild in development would fail).
+    for _ in 0..3 {
         match std::fs::OpenOptions::new()
             .read(true)
             .write(true)
@@ -161,7 +163,7 @@ pub fn run_host() -> i32 {
                 break;
             }
             // The app is not running (or is busy): try again shortly.
-            Err(_) => std::thread::sleep(std::time::Duration::from_millis(300)),
+            Err(_) => std::thread::sleep(std::time::Duration::from_millis(200)),
         }
     }
     let Some(mut pipe) = pipe else {

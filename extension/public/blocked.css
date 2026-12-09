@@ -1,0 +1,15 @@
+:root {
+  --bg: #f6f5f2; --fg: #22252a; --muted: #6b7078; --accent: #c8553d; --card: #ffffff;
+  font-family: "Segoe UI", "Microsoft JhengHei", system-ui, sans-serif;
+  color: var(--fg); background: var(--bg);
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #1a1c1f; --fg: #e8e6e1; --muted: #9a9ea5; --card: #24272b; }
+}
+body { margin: 0; min-height: 100vh; display: grid; place-items: center; }
+main { width: min(480px, 90vw); display: grid; gap: 12px; padding: 24px; border-radius: 12px; background: var(--card); }
+h1 { margin: 0; font-size: 22px; }
+p { margin: 0; line-height: 1.6; }
+#reason { color: var(--accent); }
+.domain { font-family: Consolas, "Cascadia Mono", monospace; color: var(--muted); }
+.hint { font-size: 13px; color: var(--muted); }

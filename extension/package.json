@@ -6,7 +6,8 @@
   "scripts": {
     "build": "node copy-static.mjs && tsc -p .",
     "watch": "node copy-static.mjs && tsc -p . --watch",
-    "typecheck": "tsc -p . --noEmit"
+    "typecheck": "tsc -p . --noEmit",
+    "test": "node --test tests/"
   },
   "devDependencies": {
     "@types/chrome": "^0.1.0",

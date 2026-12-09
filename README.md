@@ -48,6 +48,7 @@ scripts/            專案內虛擬環境（setup / activate）
 npm run dev                  # 啟動 Tauri 主程式（開發模式）
 npm run ext:build            # 建置擴充功能到 extension/build/
 npm run typecheck            # 型別檢查
+npm test                     # 前端與擴充功能的測試
 deactivate                   # 離開環境
 ```
 
@@ -56,3 +57,11 @@ deactivate                   # 離開環境
 ### 載入擴充功能
 
 Chrome／Edge →「擴充功能」→ 開啟開發人員模式 →「載入未封裝項目」→ 選 `extension/build/`。
+
+擴充功能的 ID 由 manifest 的 `key` 固定為 `jcijflkamabmflejppadihfbikhmecie`，桌面程式只接受這個 ID 連線。
+
+啟用網站封鎖：
+
+1. `npm run ext:build`，在 Chrome 載入 `extension/build/`。
+2. 執行桌面程式，到 ⚙ 設定 → 隱私權限，打開「Chrome 擴充功能連線」並同意。這會在 `HKCU\Software\Google\Chrome\NativeMessagingHosts` 登記桌面程式；關閉開關會移除登記。
+3. 擴充功能約 30 秒內會連上（或在 `chrome://extensions` 重新載入擴充功能讓它立刻連線）。桌面程式沒在執行時，擴充功能不封鎖任何網站。

@@ -15,6 +15,7 @@
     "build": "npm run build -w extension && npm run tauri build -w app",
     "ext:build": "npm run build -w extension",
     "ext:watch": "npm run watch -w extension",
-    "typecheck": "npm run typecheck --workspaces --if-present"
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present"
   }
 }

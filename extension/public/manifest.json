@@ -1,16 +1,25 @@
 {
   "manifest_version": 3,
   "name": "Study Assistant",
-  "version": "0.1.0",
-  "description": "Blocks distracting sites during focus sessions. Talks only to the local Study Assistant app.",
+  "version": "0.2.0",
+  "description": "Blocks distracting sites during focus and outside open hours. Talks only to the local Study Assistant app.",
   "minimum_chrome_version": "120",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAsrrIRREIfHP0BSGV+iRvoI+g8TvWl3aaHB6ZrCHtgGgIR7pd0KN57SpVzpwVUEs42oVFQ6pfxsA+kiezt0WHrQfj8puRvdpd8fEZNRp18STSki5bfiFmUQXckepgh3BYFo1DwfVhXkED+hF4y0TUZaMaf1OqqJDWlH0u1vPtr3Omq235MAOmzF8UNyWY9HFxNSF5hCicLs280/9/HSdwBzO2NNX2aa9BTTkRsCF4iDH82f56U0P5+T1l79MU3iFOqXXkoxoObZUz1S+P/mTHokEqky0TXvjZI5UbKa1im9f6gNFgfwgblPRfdv8G1rO1m9fUF+zuTfY6SswtP2Mo8QIDAQAB",
   "background": {
     "service_worker": "background.js",
     "type": "module"
   },
   "permissions": [
     "declarativeNetRequest",
-    "nativeMessaging"
+    "nativeMessaging",
+    "alarms"
+  ],
+  "host_permissions": ["<all_urls>"],
+  "web_accessible_resources": [
+    {
+      "resources": ["blocked.html"],
+      "matches": ["<all_urls>"]
+    }
   ],
   "externally_connectable": {
     "ids": [],
