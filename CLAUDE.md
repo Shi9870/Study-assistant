@@ -10,7 +10,8 @@
 
 ## 工作方式
 
-- 小 commit：每完成一個功能或段落就 commit 並 push，一次控制在幾百行以內，方便退版。
+- 小 commit：每完成一個功能或段落就在本機 commit，一次控制在幾百行以內，方便退版。等使用者自己測試、確認沒問題後才 push。
+- 每一段開始前，先說明打算做什麼，等使用者同意再動手。
 - 遇到需求不明確或需要取捨的地方，先停下來問，不要自行決定。
 - 每個 commit 附測試；提交前跑 `npm run typecheck`、`npm test`、`cargo fmt`、`cargo clippy --all-targets`、`cargo test --lib`。
 - 介面上不出現 F3、F4 這類內部編號。
