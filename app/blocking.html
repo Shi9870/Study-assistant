@@ -16,6 +16,10 @@
     </aside>
 
     <main class="svc-main">
+      <div id="consent-bar" class="consent-bar">
+        <span id="consent-state"></span>
+        <button id="consent-open" class="small" type="button"></button>
+      </div>
       <p class="hint left">封鎖功能尚未啟用，目前只會儲存清單。</p>
       <div id="svc-pending" class="svc-pending" hidden>
         <span id="svc-pending-text"></span>
@@ -78,6 +82,21 @@
         </div>
       </form>
     </main>
+
+    <dialog id="consent-dialog" class="store-dialog consent-dialog">
+      <h2>程式封鎖需要你的同意</h2>
+      <div class="consent-text">
+        <p>啟用後，本程式會每半秒讀取一次<strong>目前執行中的程式清單</strong>，用來比對服務庫裡的程式，在受限制的程式啟動當下把它關閉。</p>
+        <p>會讀取：程式的檔案名稱與位置、數位簽章發行者、Microsoft Store 套件名稱。</p>
+        <p>不會做的事：不記錄你開過哪些程式、不讀取程式或視窗的內容、不注入或修改其他程式、不連網、不上傳任何資料。</p>
+        <p>只會記錄：每次攔截與解鎖的時間和服務名稱，存在這台電腦上，用於週統計。</p>
+        <p>你可以隨時在這裡停用。不同意的話，程式封鎖不會啟用，其他功能照常使用。</p>
+      </div>
+      <div class="dialog-actions">
+        <button id="consent-no" class="ghost" type="button">不同意</button>
+        <button id="consent-yes" class="primary" type="button">同意並啟用</button>
+      </div>
+    </dialog>
 
     <dialog id="store-dialog" class="store-dialog">
       <h2>選擇 Microsoft Store 版程式</h2>

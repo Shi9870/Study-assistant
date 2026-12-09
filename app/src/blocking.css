@@ -52,6 +52,15 @@ body.blocking {
 .svc-window .next-day { font-size: 12px; color: var(--muted); }
 .svc-form select { padding: 3px 4px; }
 
+.consent-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 8px 12px; border-radius: 8px; background: var(--card);
+}
+.consent-bar[data-on="false"] { background: color-mix(in srgb, var(--accent) 12%, var(--card)); }
+.consent-dialog[open] { grid-template-rows: auto 1fr auto; }
+.consent-text { overflow: auto; font-size: 13px; line-height: 1.6; }
+.consent-text p { margin: 0 0 8px; }
+
 .svc-app-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 
 .store-dialog {

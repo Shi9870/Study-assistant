@@ -1,5 +1,6 @@
 mod attention;
 mod blocking_window;
+mod consent;
 pub mod domains;
 mod loosening;
 pub mod open_hours;
@@ -202,6 +203,8 @@ pub fn run() {
             blocking_window::service_preview,
             programs::pick_program,
             programs::store_apps_list,
+            consent::consent_get,
+            consent::consent_set,
             attention::set_alert_prefs,
         ])
         .run(tauri::generate_context!())
