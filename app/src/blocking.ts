@@ -1,12 +1,11 @@
 // The blocking-settings window: edit the service library.
 // Everything typed by the user is shown with textContent, never as HTML.
 import { invoke } from "@tauri-apps/api/core";
+import { type DayRule, renderDay } from "./hours-editor";
 
 type AppMatcher =
   | { kind: "win32"; exe: string; path: string | null; publisher: string | null }
   | { kind: "store"; packageFamilyName: string; publisher: string };
-type TimeWindow = { startMin: number; endMin: number };
-type DayRule = { kind: "unrestricted" } | { kind: "windows"; windows: TimeWindow[] };
 type OpenHours = { weekday: DayRule; weekend: DayRule };
 export type Service = {
   id: number | null;
@@ -180,8 +179,18 @@ function fill(s: Service) {
   $("svc-msg").textContent = "";
   renderList();
   renderApps();
+  renderHours();
   renderPending();
   void updatePreview();
+}
+
+function renderHours() {
+  renderDay($("hours-weekday"), "平日（週一到週五）", () => draft.hours.weekday, (r) => {
+    draft.hours.weekday = r;
+  });
+  renderDay($("hours-weekend"), "假日（週六、週日）", () => draft.hours.weekend, (r) => {
+    draft.hours.weekend = r;
+  });
 }
 
 /** Shows the pending version if there is one, so editing continues from it. */
