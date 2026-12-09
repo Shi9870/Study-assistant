@@ -1,0 +1,172 @@
+//! Local SQLite database in the user's app data folder (never leaves the machine).
+//!
+//! The schema is versioned with `PRAGMA user_version`. Migrations only ever get
+//! appended: each runs once, in its own transaction, so an upgrade never loses
+//! data. A database written by a newer app version is refused rather than
+//! guessed at, so downgrading the app cannot corrupt it.
+
+use std::path::Path;
+use std::sync::Mutex;
+
+use rusqlite::{Connection, OptionalExtension, params};
+
+/// Append only. Index + 1 is the schema version after the migration runs.
+const MIGRATIONS: &[&str] = &[
+    // v1: key/value settings and focus profiles (profile body stored as JSON).
+    "CREATE TABLE settings (
+         key   TEXT PRIMARY KEY,
+         value TEXT NOT NULL
+     );
+     CREATE TABLE profiles (
+         id      INTEGER PRIMARY KEY,
+         name    TEXT NOT NULL UNIQUE,
+         builtin INTEGER NOT NULL DEFAULT 0,
+         data    TEXT NOT NULL
+     );",
+];
+
+#[derive(Debug)]
+pub enum StorageError {
+    Sqlite(rusqlite::Error),
+    /// The file was written by a newer version of the app.
+    TooNew {
+        found: u32,
+        supported: u32,
+    },
+}
+
+impl std::fmt::Display for StorageError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Sqlite(e) => write!(f, "database error: {e}"),
+            Self::TooNew { found, supported } => write!(
+                f,
+                "database version {found} is newer than this app supports ({supported}); please update the app"
+            ),
+        }
+    }
+}
+
+impl std::error::Error for StorageError {}
+
+impl From<rusqlite::Error> for StorageError {
+    fn from(e: rusqlite::Error) -> Self {
+        Self::Sqlite(e)
+    }
+}
+
+pub type Result<T> = std::result::Result<T, StorageError>;
+
+pub struct Db(Mutex<Connection>);
+
+impl Db {
+    pub fn open(path: &Path) -> Result<Self> {
+        if let Some(dir) = path.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        let conn = Connection::open(path)?;
+        conn.pragma_update(None, "journal_mode", "WAL")?;
+        Self::init(conn)
+    }
+
+    pub fn open_in_memory() -> Result<Self> {
+        Self::init(Connection::open_in_memory()?)
+    }
+
+    fn init(mut conn: Connection) -> Result<Self> {
+        conn.pragma_update(None, "foreign_keys", "ON")?;
+        migrate(&mut conn)?;
+        Ok(Self(Mutex::new(conn)))
+    }
+
+    /// Runs `f` with exclusive access to the connection.
+    pub fn with<T>(&self, f: impl FnOnce(&mut Connection) -> Result<T>) -> Result<T> {
+        let mut conn = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        f(&mut conn)
+    }
+
+    pub fn get_setting(&self, key: &str) -> Result<Option<String>> {
+        self.with(|c| {
+            Ok(
+                c.query_row("SELECT value FROM settings WHERE key = ?1", [key], |r| {
+                    r.get(0)
+                })
+                .optional()?,
+            )
+        })
+    }
+
+    pub fn set_setting(&self, key: &str, value: &str) -> Result<()> {
+        self.with(|c| {
+            c.execute(
+                "INSERT INTO settings (key, value) VALUES (?1, ?2)
+                 ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                params![key, value],
+            )?;
+            Ok(())
+        })
+    }
+}
+
+pub fn schema_version(conn: &Connection) -> Result<u32> {
+    Ok(conn.pragma_query_value(None, "user_version", |r| r.get(0))?)
+}
+
+fn migrate(conn: &mut Connection) -> Result<()> {
+    let supported = MIGRATIONS.len() as u32;
+    let found = schema_version(conn)?;
+    if found > supported {
+        return Err(StorageError::TooNew { found, supported });
+    }
+    for (i, sql) in MIGRATIONS.iter().enumerate().skip(found as usize) {
+        let tx = conn.transaction()?;
+        tx.execute_batch(sql)?;
+        tx.pragma_update(None, "user_version", i as u32 + 1)?;
+        tx.commit()?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fresh_database_is_migrated_to_latest() {
+        let db = Db::open_in_memory().unwrap();
+        let v = db.with(|c| schema_version(c)).unwrap();
+        assert_eq!(v, MIGRATIONS.len() as u32);
+    }
+
+    #[test]
+    fn settings_round_trip_and_overwrite() {
+        let db = Db::open_in_memory().unwrap();
+        assert_eq!(db.get_setting("x").unwrap(), None);
+        db.set_setting("x", "1").unwrap();
+        db.set_setting("x", "2").unwrap();
+        assert_eq!(db.get_setting("x").unwrap().as_deref(), Some("2"));
+    }
+
+    #[test]
+    fn reopening_keeps_data_and_does_not_rerun_migrations() {
+        let dir = std::env::temp_dir().join(format!("sa-test-{}", std::process::id()));
+        let path = dir.join("reopen.db");
+        let _ = std::fs::remove_dir_all(&dir);
+        {
+            let db = Db::open(&path).unwrap();
+            db.set_setting("kept", "yes").unwrap();
+        }
+        let db = Db::open(&path).unwrap();
+        assert_eq!(db.get_setting("kept").unwrap().as_deref(), Some("yes"));
+        drop(db);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn refuses_a_database_from_a_newer_app_version() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        conn.pragma_update(None, "user_version", 999).unwrap();
+        let err = migrate(&mut conn).unwrap_err();
+        assert!(matches!(err, StorageError::TooNew { found: 999, .. }));
+    }
+}
