@@ -86,3 +86,6 @@ button:hover { filter: brightness(0.96); }
 .overlay-card h2 { margin: 0; }
 .overlay-card p { margin: 0 0 8px; color: var(--muted); }
 .overlay-card .primary { background: var(--rest); border-color: var(--rest); }
+.settings .row { display: flex; align-items: center; gap: 8px; }
+.settings input[type="range"] { width: 120px; accent-color: var(--accent); }
+button.small { font-size: 13px; padding: 4px 12px; }

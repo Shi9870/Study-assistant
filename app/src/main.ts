@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { type Cue, loadPrefs, play, savePrefs, unlock } from "./sound";
 
 type Phase = "focus" | "shortBreak" | "longBreak";
 type Snapshot = {
@@ -9,6 +10,7 @@ type Snapshot = {
   cyclePosition: number;
   longBreakEvery: number;
 };
+type TimerEvent = { type: string; phase?: Phase };
 type TimerConfig = {
   focusMs: number;
   shortBreakMs: number;
@@ -88,6 +90,9 @@ function fillSettings() {
   f.long.value = String(config.longBreakMs / MIN);
   f.every.value = String(config.longBreakEvery);
   f.auto.checked = config.autoStartFocus;
+  const sound = loadPrefs();
+  f.sound.checked = sound.enabled;
+  f.volume.value = String(sound.volume);
 }
 
 async function saveSettings(e: SubmitEvent) {
@@ -103,6 +108,7 @@ async function saveSettings(e: SubmitEvent) {
   try {
     await invoke("timer_set_config", { config: next });
     config = next;
+    savePrefs({ enabled: f.sound.checked, volume: Number(f.volume.value) });
     $("settings-msg").textContent = "";
     $<HTMLDialogElement>("settings").close();
     render(await invoke<Snapshot>("timer_snapshot"));
@@ -129,6 +135,22 @@ window.addEventListener("DOMContentLoaded", async () => {
     $<HTMLDialogElement>("settings").showModal();
   });
   $("settings-cancel").addEventListener("click", () => $<HTMLDialogElement>("settings").close());
+
+  // Chime only for time-driven transitions, not for the user's own clicks.
+  await listen<TimerEvent[]>("timer:events", (e) => {
+    for (const ev of e.payload) {
+      const cue: Cue | null =
+        ev.type === "focusInterrupted" ? "interrupted" :
+        ev.type !== "phaseCompleted" ? null :
+        ev.phase === "focus" ? "focusEnd" : "breakEnd";
+      if (cue) play(cue);
+    }
+  });
+  document.addEventListener("pointerdown", unlock);
+  $("sound-test").addEventListener("click", () => {
+    const f = $<HTMLFormElement>("settings-form").elements as unknown as Record<string, HTMLInputElement>;
+    play("breakEnd", { enabled: true, volume: Number(f.volume.value) });
+  });
 
   await listen<Snapshot>("timer:snapshot", (e) => render(e.payload));
   render(await invoke<Snapshot>("timer_snapshot"));
