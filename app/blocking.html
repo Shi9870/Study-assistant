@@ -25,12 +25,21 @@
       <form id="svc-form" class="svc-form">
         <label class="row">名稱<input name="name" type="text" maxlength="30" required /></label>
 
-        <section>
+        <div class="svc-kind" role="radiogroup" aria-label="類型">
+          類型
+          <label><input type="radio" name="kind" value="app" />程式</label>
+          <label><input type="radio" name="kind" value="web" />網站</label>
+          <label><input type="radio" name="kind" value="both" />兩者</label>
+        </div>
+        <p id="svc-kind-warn" class="hint warn" hidden></p>
+
+        <section id="svc-apps-section">
           <h2>程式</h2>
           <ul id="svc-apps" class="svc-apps"></ul>
-          <p id="svc-apps-empty" class="hint left">沒有程式：這個服務只會在瀏覽器中封鎖。</p>
+          <p id="svc-apps-empty" class="hint left">還沒有加入程式。</p>
         </section>
 
+        <div id="svc-web-section" class="svc-web">
         <section class="svc-cols">
           <label class="stack">封鎖的網域（一行一個，包含所有子網域）
             <textarea name="domains" rows="4" spellcheck="false" placeholder="youtube.com"></textarea>
@@ -39,6 +48,12 @@
             <textarea name="exceptions" rows="4" spellcheck="false" placeholder="music.youtube.com"></textarea>
           </label>
         </section>
+        <section>
+          <h2>預覽</h2>
+          <p id="svc-preview-msg" class="hint warn"></p>
+          <div id="svc-preview" class="svc-preview"></div>
+        </section>
+        </div>
 
         <section>
           <h2>開放時段</h2>
@@ -47,12 +62,6 @@
             <div id="hours-weekend" class="svc-day"></div>
           </div>
           <p class="hint left">結束時間早於開始時間代表跨過午夜，例如 18:00 到 02:00，跨過午夜的部分算在開始的那一天。開放時段外啟動會被攔截；專注中則一律照設定檔封鎖。</p>
-        </section>
-
-        <section>
-          <h2>預覽</h2>
-          <p id="svc-preview-msg" class="hint warn"></p>
-          <div id="svc-preview" class="svc-preview"></div>
         </section>
 
         <p id="svc-msg" class="hint warn" role="status"></p>

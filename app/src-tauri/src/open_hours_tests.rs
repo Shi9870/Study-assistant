@@ -30,6 +30,7 @@ fn game(hours: OpenHours) -> Service {
         id: Some(1),
         name: "遊戲".into(),
         template_key: None,
+        kind: crate::services::ServiceKind::Both,
         apps: vec![],
         domains: vec![],
         exceptions: vec![],

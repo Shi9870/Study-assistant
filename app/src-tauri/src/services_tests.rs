@@ -7,6 +7,7 @@ fn named(name: &str) -> Service {
         id: None,
         name: name.into(),
         template_key: None,
+        kind: crate::services::ServiceKind::Both,
         apps: vec![],
         domains: vec![],
         exceptions: vec![],
@@ -257,4 +258,68 @@ fn service_json_round_trips() {
         let json = serde_json::to_string(&s).unwrap();
         assert_eq!(serde_json::from_str::<Service>(&json).unwrap(), s);
     }
+}
+
+#[test]
+fn templates_get_the_kind_that_fits_their_contents() {
+    let kind = |key: &str| {
+        builtin_templates()
+            .into_iter()
+            .find(|s| s.template_key.as_deref() == Some(key))
+            .unwrap()
+            .kind
+    };
+    for key in ["youtube", "instagram", "threads"] {
+        assert_eq!(kind(key), ServiceKind::Web, "{key}");
+    }
+    for key in ["genshin", "steam"] {
+        assert_eq!(kind(key), ServiceKind::App, "{key}");
+    }
+    for key in ["whatsapp", "discord", "spotify"] {
+        assert_eq!(kind(key), ServiceKind::Both, "{key}");
+    }
+}
+
+#[test]
+fn lists_the_kind_does_not_show_are_dropped_on_save() {
+    let discord = builtin_templates()
+        .into_iter()
+        .find(|s| s.template_key.as_deref() == Some("discord"))
+        .unwrap();
+    let app_only = validate(
+        Service {
+            kind: ServiceKind::App,
+            exceptions: vec!["status.discord.com".into()],
+            ..discord.clone()
+        },
+        WIN,
+    )
+    .unwrap();
+    assert!(app_only.domains.is_empty() && app_only.exceptions.is_empty());
+    assert_eq!(app_only.apps, discord.apps);
+
+    let web_only = validate(
+        Service {
+            kind: ServiceKind::Web,
+            ..discord.clone()
+        },
+        WIN,
+    )
+    .unwrap();
+    assert!(web_only.apps.is_empty());
+    assert_eq!(web_only.domains, discord.domains);
+}
+
+#[test]
+fn kind_is_inferred_from_contents() {
+    let app = vec![AppMatcher::Win32 {
+        exe: "a.exe".into(),
+        path: None,
+        publisher: Some("A".into()),
+    }];
+    let web = vec!["a.com".to_string()];
+    assert_eq!(ServiceKind::infer(&app, &[]), ServiceKind::App);
+    assert_eq!(ServiceKind::infer(&[], &web), ServiceKind::Web);
+    assert_eq!(ServiceKind::infer(&app, &web), ServiceKind::Both);
+    assert_eq!(ServiceKind::infer(&[], &[]), ServiceKind::Web);
 }

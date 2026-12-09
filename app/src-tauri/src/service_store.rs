@@ -10,7 +10,7 @@ use tauri::State;
 
 use crate::AppTimer;
 use crate::service_pending::{self, Entry, Outcome};
-use crate::services::{self, AppMatcher, OpenHours, Service, ServiceError};
+use crate::services::{self, AppMatcher, OpenHours, Service, ServiceError, ServiceKind};
 use crate::storage::{Db, StorageError};
 
 type Result<T> = std::result::Result<T, ServiceError>;
@@ -20,6 +20,8 @@ type Result<T> = std::result::Result<T, ServiceError>;
 #[derive(Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 struct Body {
+    /// Missing in rows saved before kinds existed: inferred on read.
+    kind: Option<ServiceKind>,
     apps: Vec<AppMatcher>,
     domains: Vec<String>,
     exceptions: Vec<String>,
@@ -28,6 +30,7 @@ struct Body {
 
 fn body_json(s: &Service) -> String {
     let body = Body {
+        kind: Some(s.kind),
         apps: s.apps.clone(),
         domains: s.domains.clone(),
         exceptions: s.exceptions.clone(),
@@ -45,6 +48,9 @@ fn from_row(r: &rusqlite::Row) -> rusqlite::Result<Service> {
         id: Some(r.get(0)?),
         name: r.get(1)?,
         template_key: r.get(2)?,
+        kind: body
+            .kind
+            .unwrap_or_else(|| ServiceKind::infer(&body.apps, &body.domains)),
         apps: body.apps,
         domains: body.domains,
         exceptions: body.exceptions,
@@ -239,6 +245,7 @@ mod tests {
             id: None,
             name: "Minecraft".into(),
             template_key: Some("youtube".into()), // ignored for new services
+            kind: ServiceKind::Both,
             apps: vec![AppMatcher::Win32 {
                 exe: "Minecraft.exe".into(),
                 path: None,
@@ -282,6 +289,7 @@ mod tests {
         let yt = by_key(&db, "youtube");
         let edited = Service {
             template_key: None,
+            kind: crate::services::ServiceKind::Both,
             domains: vec!["youtube.com".into()],
             exceptions: vec!["music.youtube.com".into()],
             ..yt.clone()
@@ -301,6 +309,7 @@ mod tests {
             id: None,
             name: "自訂".into(),
             template_key: None,
+            kind: crate::services::ServiceKind::Both,
             apps: vec![],
             domains: vec!["example.com".into()],
             exceptions: vec![],
@@ -343,6 +352,25 @@ mod tests {
         assert_eq!(study().data.blocked_services, vec![yt]);
         delete(&db, yt).unwrap();
         assert!(study().data.blocked_services.is_empty());
+    }
+
+    #[test]
+    fn rows_saved_before_kinds_existed_get_an_inferred_kind() {
+        let db = db();
+        db.with(|c| {
+            c.execute(
+                "INSERT INTO services (name, data) VALUES ('舊', '{\"domains\":[\"a.com\"]}')",
+                [],
+            )?;
+            Ok(())
+        })
+        .unwrap();
+        let old = list(&db)
+            .unwrap()
+            .into_iter()
+            .find(|s| s.name == "舊")
+            .unwrap();
+        assert_eq!(old.kind, ServiceKind::Web);
     }
 
     #[test]

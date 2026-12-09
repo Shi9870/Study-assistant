@@ -180,6 +180,7 @@ mod tests {
             id: Some(999),
             name: "Google".into(),
             template_key: None,
+            kind: crate::services::ServiceKind::Both,
             apps: vec![],
             domains: vec!["google.com".into()],
             exceptions: vec![],

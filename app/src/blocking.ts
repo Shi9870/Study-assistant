@@ -7,10 +7,13 @@ type AppMatcher =
   | { kind: "win32"; exe: string; path: string | null; publisher: string | null }
   | { kind: "store"; packageFamilyName: string; publisher: string };
 type OpenHours = { weekday: DayRule; weekend: DayRule };
+/** Programs only, domains only, or both. */
+type Kind = "app" | "web" | "both";
 export type Service = {
   id: number | null;
   name: string;
   templateKey: string | null;
+  kind: Kind;
   apps: AppMatcher[];
   domains: string[];
   exceptions: string[];
@@ -56,6 +59,7 @@ const emptyService = (): Service => ({
   id: null,
   name: "",
   templateKey: null,
+  kind: "app",
   apps: [],
   domains: [],
   exceptions: [],
@@ -172,8 +176,10 @@ function fill(s: Service) {
   draft = structuredClone(s);
   const f = form();
   f.name.value = s.name;
+  kindInput().value = s.kind;
   f.domains.value = s.domains.join("\n");
   f.exceptions.value = s.exceptions.join("\n");
+  applyKind();
   $<HTMLButtonElement>("svc-delete").hidden = s.id === null;
   $<HTMLButtonElement>("svc-restore").hidden = s.templateKey === null;
   $("svc-msg").textContent = "";
@@ -199,11 +205,30 @@ function select(e: Entry) {
   fill(pending?.service ?? service);
 }
 
+function kindInput(): RadioNodeList {
+  return $<HTMLFormElement>("svc-form").elements.namedItem("kind") as RadioNodeList;
+}
+
+/** Shows only the lists the kind uses, and warns before hidden lists are dropped. */
+function applyKind() {
+  const kind = kindInput().value as Kind;
+  $("svc-apps-section").hidden = kind === "web";
+  $("svc-web-section").hidden = kind === "app";
+  const lost: string[] = [];
+  if (kind === "web" && draft.apps.length) lost.push("程式");
+  const f = form();
+  if (kind === "app" && lines(f.domains.value + "\n" + f.exceptions.value).length) lost.push("網域");
+  const warn = $("svc-kind-warn");
+  warn.hidden = lost.length === 0;
+  warn.textContent = `儲存後會移除這個服務的${lost.join("和")}。`;
+}
+
 function readForm(): Service {
   const f = form();
   return {
     ...draft,
     name: f.name.value,
+    kind: kindInput().value as Kind,
     domains: lines(f.domains.value),
     exceptions: lines(f.exceptions.value),
   };
@@ -231,6 +256,8 @@ async function init() {
       typing = window.setTimeout(updatePreview, 300);
     });
   }
+
+  for (const radio of kindInput()) radio.addEventListener("change", applyKind);
 
   $("svc-new").addEventListener("click", () => {
     fill(emptyService());

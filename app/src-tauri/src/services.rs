@@ -66,6 +66,39 @@ pub struct OpenHours {
     pub weekend: DayRule,
 }
 
+/// What a service consists of; the editor only shows the matching lists.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ServiceKind {
+    /// Programs only, e.g. a game.
+    App,
+    /// Domains only, e.g. a video site.
+    Web,
+    /// Both, e.g. a chat service with a desktop app and a web version.
+    #[default]
+    Both,
+}
+
+impl ServiceKind {
+    /// The kind that fits what a service already lists (for data saved
+    /// before kinds existed, and for the templates).
+    pub fn infer(apps: &[AppMatcher], domains: &[String]) -> Self {
+        match (apps.is_empty(), domains.is_empty()) {
+            (false, true) => Self::App,
+            (true, _) => Self::Web,
+            (false, false) => Self::Both,
+        }
+    }
+
+    pub fn has_apps(self) -> bool {
+        self != Self::Web
+    }
+
+    pub fn has_domains(self) -> bool {
+        self != Self::App
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Service {
@@ -77,6 +110,8 @@ pub struct Service {
     /// knows what to restore.
     #[serde(default)]
     pub template_key: Option<String>,
+    #[serde(default)]
+    pub kind: ServiceKind,
     #[serde(default)]
     pub apps: Vec<AppMatcher>,
     #[serde(default)]
@@ -180,12 +215,14 @@ fn evenings() -> OpenHours {
 }
 
 fn template(key: &str, name: &str, apps: Vec<AppMatcher>, domains: &[&str]) -> Service {
+    let domains: Vec<String> = domains.iter().map(|d| d.to_string()).collect();
     Service {
         id: None,
         name: name.into(),
         template_key: Some(key.into()),
+        kind: ServiceKind::infer(&apps, &domains),
         apps,
-        domains: domains.iter().map(|d| d.to_string()).collect(),
+        domains,
         exceptions: vec![],
         hours: OpenHours::default(),
     }
@@ -413,6 +450,14 @@ pub fn validate(mut s: Service, windows_dir: &str) -> Result<Service, ServiceErr
     s.name = s.name.trim().to_string();
     if s.name.is_empty() || s.name.chars().count() > 30 {
         return Err(ServiceError::InvalidName);
+    }
+    // Lists the kind does not show are dropped, so nothing hidden blocks.
+    if !s.kind.has_apps() {
+        s.apps.clear();
+    }
+    if !s.kind.has_domains() {
+        s.domains.clear();
+        s.exceptions.clear();
     }
     s.domains = normalize_list(&s.domains)?;
     s.exceptions = normalize_list(&s.exceptions)?;

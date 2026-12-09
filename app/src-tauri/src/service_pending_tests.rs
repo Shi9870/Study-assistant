@@ -157,6 +157,7 @@ fn new_services_are_created_at_once() {
         id: None,
         name: "NIKKE".into(),
         template_key: None,
+        kind: crate::services::ServiceKind::Both,
         apps: vec![],
         domains: vec!["nikke-en.com".into()],
         exceptions: vec![],
@@ -173,6 +174,7 @@ fn invalid_edits_are_rejected_before_scheduling() {
     let db = db();
     let steam = by_key(&db, "steam");
     let bad = Service {
+        kind: crate::services::ServiceKind::Both,
         domains: vec!["not a domain".into()],
         ..steam.clone()
     };
@@ -181,4 +183,29 @@ fn invalid_edits_are_rejected_before_scheduling() {
         Err(ServiceError::InvalidDomain { .. })
     ));
     assert_eq!(pending(&db, steam.id.unwrap()).unwrap(), None);
+}
+
+#[test]
+fn narrowing_the_kind_of_a_time_limited_service_waits() {
+    let db = db();
+    let discord = by_key(&db, "discord");
+    let limited = Service {
+        hours: from_hour(18),
+        ..discord
+    };
+    let Outcome::Applied {
+        service: Some(limited),
+    } = edit(&db, limited, WIN, day(3)).unwrap()
+    else {
+        panic!("adding hours is stricter")
+    };
+    let app_only = Service {
+        kind: crate::services::ServiceKind::App,
+        ..limited.clone()
+    };
+    assert!(matches!(
+        edit(&db, app_only, WIN, day(3)).unwrap(),
+        Outcome::Scheduled { .. }
+    ));
+    assert_eq!(get(&db, limited.id.unwrap()).unwrap(), limited);
 }
