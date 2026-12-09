@@ -2,6 +2,7 @@ mod attention;
 pub mod domains;
 mod profile_commands;
 pub mod profiles;
+mod service_store;
 pub mod services;
 pub mod sessions;
 pub mod storage;
@@ -185,6 +186,10 @@ pub fn run() {
             profile_commands::profile_select,
             profile_commands::profile_save,
             profile_commands::profile_delete,
+            service_store::services_list,
+            service_store::service_save,
+            service_store::service_delete,
+            service_store::service_restore,
             attention::set_alert_prefs,
         ])
         .run(tauri::generate_context!())

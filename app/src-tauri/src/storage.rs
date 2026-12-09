@@ -8,30 +8,43 @@
 use std::path::Path;
 use std::sync::Mutex;
 
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, OptionalExtension, Transaction, params};
+
+/// One schema upgrade: plain SQL, or Rust code for data conversions.
+pub enum Step {
+    Sql(&'static str),
+    Rust(fn(&Transaction) -> rusqlite::Result<()>),
+}
 
 /// Append only. Index + 1 is the schema version after the migration runs.
-const MIGRATIONS: &[&str] = &[
+const MIGRATIONS: &[Step] = &[
     // v1: key/value settings and focus profiles (profile body stored as JSON).
-    "CREATE TABLE settings (
-         key   TEXT PRIMARY KEY,
-         value TEXT NOT NULL
-     );
-     CREATE TABLE profiles (
-         id      INTEGER PRIMARY KEY,
-         name    TEXT NOT NULL UNIQUE,
-         builtin INTEGER NOT NULL DEFAULT 0,
-         data    TEXT NOT NULL
-     );",
+    Step::Sql(
+        "CREATE TABLE settings (
+             key   TEXT PRIMARY KEY,
+             value TEXT NOT NULL
+         );
+         CREATE TABLE profiles (
+             id      INTEGER PRIMARY KEY,
+             name    TEXT NOT NULL UNIQUE,
+             builtin INTEGER NOT NULL DEFAULT 0,
+             data    TEXT NOT NULL
+         );",
+    ),
     // v2: session log (completed / ended early / interrupted / skipped).
-    "CREATE TABLE sessions (
-         id         INTEGER PRIMARY KEY,
-         at_ms      INTEGER NOT NULL,
-         local_date TEXT NOT NULL,
-         kind       TEXT NOT NULL,
-         amount_ms  INTEGER NOT NULL DEFAULT 0
-     );
-     CREATE INDEX sessions_by_date ON sessions (local_date, kind);",
+    Step::Sql(
+        "CREATE TABLE sessions (
+             id         INTEGER PRIMARY KEY,
+             at_ms      INTEGER NOT NULL,
+             local_date TEXT NOT NULL,
+             kind       TEXT NOT NULL,
+             amount_ms  INTEGER NOT NULL DEFAULT 0
+         );
+         CREATE INDEX sessions_by_date ON sessions (local_date, kind);",
+    ),
+    // v3: service library, seeded once with the built-in templates (a
+    // template the user deletes later is not brought back).
+    Step::Rust(crate::service_store::migrate_v3),
 ];
 
 #[derive(Debug)]
@@ -127,9 +140,12 @@ fn migrate(conn: &mut Connection) -> Result<()> {
     if found > supported {
         return Err(StorageError::TooNew { found, supported });
     }
-    for (i, sql) in MIGRATIONS.iter().enumerate().skip(found as usize) {
+    for (i, step) in MIGRATIONS.iter().enumerate().skip(found as usize) {
         let tx = conn.transaction()?;
-        tx.execute_batch(sql)?;
+        match step {
+            Step::Sql(sql) => tx.execute_batch(sql)?,
+            Step::Rust(f) => f(&tx)?,
+        }
         tx.pragma_update(None, "user_version", i as u32 + 1)?;
         tx.commit()?;
     }
@@ -174,7 +190,10 @@ mod tests {
     #[test]
     fn upgrading_an_older_database_keeps_its_data() {
         let mut conn = Connection::open_in_memory().unwrap();
-        conn.execute_batch(MIGRATIONS[0]).unwrap();
+        let Step::Sql(v1) = MIGRATIONS[0] else {
+            panic!("v1 is plain SQL")
+        };
+        conn.execute_batch(v1).unwrap();
         conn.pragma_update(None, "user_version", 1).unwrap();
         conn.execute(
             "INSERT INTO settings (key, value) VALUES ('old', 'kept')",

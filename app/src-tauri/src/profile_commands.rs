@@ -30,7 +30,7 @@ pub fn active(db: &Db) -> profiles::Result<Profile> {
         .ok_or(ProfileError::NotFound)
 }
 
-fn timer_is_idle(timer: &AppTimer) -> bool {
+pub(crate) fn timer_is_idle(timer: &AppTimer) -> bool {
     let t = timer.0.lock().unwrap_or_else(|e| e.into_inner());
     matches!(t.state(), TimerState::Idle | TimerState::AwaitingStart)
 }

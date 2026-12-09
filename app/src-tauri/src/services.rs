@@ -125,6 +125,29 @@ pub enum ServiceError {
         exe: String,
     },
     InvalidHours,
+    NameTaken,
+    NotFound,
+    /// "還原預設" on a service that did not come from a template.
+    NoTemplate,
+    /// Services cannot be edited while focus is running or paused.
+    Locked,
+    Storage {
+        message: String,
+    },
+}
+
+impl From<crate::storage::StorageError> for ServiceError {
+    fn from(e: crate::storage::StorageError) -> Self {
+        Self::Storage {
+            message: e.to_string(),
+        }
+    }
+}
+
+impl From<rusqlite::Error> for ServiceError {
+    fn from(e: rusqlite::Error) -> Self {
+        crate::storage::StorageError::from(e).into()
+    }
 }
 
 // ---- built-in templates ------------------------------------------------
