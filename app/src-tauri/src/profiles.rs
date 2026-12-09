@@ -69,12 +69,22 @@ pub struct Profile {
 pub enum ProfileError {
     InvalidName,
     InvalidTimer,
-    InvalidDomain { value: String },
-    BlockedAndAllowed { domain: String },
+    InvalidDomain {
+        value: String,
+    },
+    BlockedAndAllowed {
+        domain: String,
+    },
     NameTaken,
     NotFound,
     BuiltinUndeletable,
-    Storage { message: String },
+    /// The active profile cannot be deleted; switch to another one first.
+    InUse,
+    /// Profiles cannot be switched while focus is running or paused.
+    Locked,
+    Storage {
+        message: String,
+    },
 }
 
 impl From<StorageError> for ProfileError {

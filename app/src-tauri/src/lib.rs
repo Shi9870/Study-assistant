@@ -1,4 +1,5 @@
 mod attention;
+mod profile_commands;
 pub mod profiles;
 pub mod storage;
 pub mod timer;
@@ -7,6 +8,7 @@ mod tray;
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use storage::Db;
 use tauri::{AppHandle, Emitter, Manager, State};
 use timer::{Event, Millis, Snapshot, Timer, TimerConfig, TimerError};
 
@@ -77,17 +79,28 @@ fn timer_stop(app: AppHandle, timer: State<AppTimer>) -> Result<Snapshot, TimerE
     act(&app, &timer, Timer::stop)
 }
 
+/// Set when the database could not be opened; the app then runs on an
+/// in-memory database and the UI warns that changes will not be saved.
+struct StorageStatus(Option<String>);
+
 #[tauri::command]
-fn timer_get_config(timer: State<AppTimer>) -> TimerConfig {
-    let t = timer.0.lock().unwrap_or_else(|e| e.into_inner());
-    t.config().clone()
+fn storage_status(status: State<StorageStatus>) -> Option<String> {
+    status.0.clone()
 }
 
-/// Not persisted yet (storage comes with F2 profiles).
-#[tauri::command]
-fn timer_set_config(timer: State<AppTimer>, config: TimerConfig) -> Result<(), TimerError> {
-    let mut t = timer.0.lock().unwrap_or_else(|e| e.into_inner());
-    t.set_config(config)
+fn open_db(app: &tauri::App) -> (Db, Option<String>) {
+    let opened = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| e.to_string())
+        .and_then(|dir| Db::open(&dir.join("study-assistant.db")).map_err(|e| e.to_string()));
+    match opened {
+        Ok(db) => (db, None),
+        Err(e) => (
+            Db::open_in_memory().expect("in-memory database opens"),
+            Some(e),
+        ),
+    }
 }
 
 /// Ticks the timer every 200 ms so phase changes land within 0.2 s, but only
@@ -122,12 +135,21 @@ fn spawn_tick_loop(app: AppHandle) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let timer = Timer::new(TimerConfig::default()).expect("default timer config is valid");
     tauri::Builder::default()
-        .manage(AppTimer(Mutex::new(timer)))
         .plugin(tauri_plugin_notification::init())
         .manage(attention::AlertPrefs::default())
         .setup(|app| {
+            let (db, error) = open_db(app);
+            let _ = profiles::seed_builtins(&db);
+            let config = profile_commands::active(&db)
+                .map(|p| p.data.timer)
+                .unwrap_or_else(|_| TimerConfig::default());
+            let timer = Timer::new(config)
+                .or_else(|_| Timer::new(TimerConfig::default()))
+                .expect("default timer config is valid");
+            app.manage(AppTimer(Mutex::new(timer)));
+            app.manage(db);
+            app.manage(StorageStatus(error));
             tray::setup(app)?;
             spawn_tick_loop(app.handle().clone());
             Ok(())
@@ -147,8 +169,11 @@ pub fn run() {
             timer_resume,
             timer_skip_break,
             timer_stop,
-            timer_get_config,
-            timer_set_config,
+            storage_status,
+            profile_commands::profiles_list,
+            profile_commands::profile_select,
+            profile_commands::profile_save,
+            profile_commands::profile_delete,
             attention::set_alert_prefs,
         ])
         .run(tauri::generate_context!())

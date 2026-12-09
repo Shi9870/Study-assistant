@@ -19,6 +19,18 @@ type TimerConfig = {
   longBreakEvery: number;
   autoStartFocus: boolean;
 };
+type Profile = {
+  id: number | null;
+  name: string;
+  builtin: boolean;
+  timer: TimerConfig;
+  siteBlock: string[];
+  siteAllow: string[];
+  appBlock: unknown[];
+  appAllow: unknown[];
+  aiWait: string;
+};
+type ProfileList = { profiles: Profile[]; activeId: number | null };
 
 const MIN = 60_000;
 const RING = 2 * Math.PI * 90;
@@ -26,7 +38,8 @@ const PHASE_LABEL: Record<Phase, string> = { focus: "專注中", shortBreak: "�
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const root = document.querySelector<HTMLElement>(".timer")!;
-let config: TimerConfig;
+/** The active focus profile; its timer lengths drive the timer. */
+let active: Profile;
 
 function fmt(ms: number): string {
   const s = Math.ceil(ms / 1000);
@@ -138,11 +151,12 @@ async function saveAlerts(p: AlertPrefs) {
 
 function fillSettings() {
   const f = $<HTMLFormElement>("settings-form").elements as unknown as Record<string, HTMLInputElement>;
-  f.focus.value = fmt(config.focusMs);
-  f.short.value = fmt(config.shortBreakMs);
-  f.long.value = fmt(config.longBreakMs);
-  f.every.value = String(config.longBreakEvery);
-  f.auto.checked = config.autoStartFocus;
+  $("settings-title").textContent = `計時設定 · ${active.name}`;
+  f.focus.value = fmt(active.timer.focusMs);
+  f.short.value = fmt(active.timer.shortBreakMs);
+  f.long.value = fmt(active.timer.longBreakMs);
+  f.every.value = String(active.timer.longBreakEvery);
+  f.auto.checked = active.timer.autoStartFocus;
   const alerts = loadAlerts();
   f.raise.checked = alerts.raise;
   f.toast.checked = alerts.toast;
@@ -162,8 +176,7 @@ async function saveSettings(e: SubmitEvent) {
       longBreakEvery: Number(f.every.value),
       autoStartFocus: f.auto.checked,
     };
-    await invoke("timer_set_config", { config: next });
-    config = next;
+    active = await invoke<Profile>("profile_save", { profile: { ...active, timer: next } });
     savePrefs({ enabled: f.sound.checked, volume: Number(f.volume.value) });
     await saveAlerts({ raise: f.raise.checked, toast: f.toast.checked });
     $("settings-msg").textContent = "";
@@ -176,8 +189,11 @@ async function saveSettings(e: SubmitEvent) {
 
 window.addEventListener("DOMContentLoaded", async () => {
   $("ring-progress").setAttribute("stroke-dasharray", String(RING));
-  config = await invoke<TimerConfig>("timer_get_config");
+  const list = await invoke<ProfileList>("profiles_list");
+  active = list.profiles.find((p) => p.id === list.activeId) ?? list.profiles[0];
   await saveAlerts(loadAlerts());
+  const storageError = await invoke<string | null>("storage_status");
+  if (storageError) $("error").textContent = "無法開啟本機資料庫，這次的變更不會被保存";
 
   $("btn-start").addEventListener("click", () => call("timer_start"));
   $("overlay-start").addEventListener("click", () => call("timer_start"));
