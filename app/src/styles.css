@@ -108,6 +108,12 @@ button.small { font-size: 13px; padding: 4px 12px; }
 .hint.left { text-align: left; margin: 0; }
 .hint.warn { color: var(--accent); text-align: left; min-height: 1em; }
 .dialog-actions.wrap { flex-wrap: wrap; }
+.services-box { border: 1px solid #8884; border-radius: 8px; padding: 6px 10px 8px; margin: 0; }
+.services-box legend { padding: 0 4px; }
+.check-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 4px 8px; }
+.settings .check-grid label { justify-content: flex-start; gap: 6px; }
+.review-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }
+.review-list li { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-family: Consolas, "Cascadia Mono", monospace; font-size: 13px; }
 .dialog-actions .spacer { flex: 1; }
 button.danger { color: var(--accent); }
 .today { margin: -8px 0 0; font-size: 12px; color: var(--muted); }

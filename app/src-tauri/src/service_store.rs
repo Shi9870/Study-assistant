@@ -134,8 +134,15 @@ pub fn save(db: &Db, s: Service, windows_dir: &str) -> Result<i64> {
     }
 }
 
+/// Deletes a service and unticks it in every profile, in one transaction.
 pub fn delete(db: &Db, id: i64) -> Result<()> {
-    let n = db.with(|c| Ok(c.execute("DELETE FROM services WHERE id = ?1", [id])?))?;
+    let n = db.with(|c| {
+        let tx = c.transaction()?;
+        let n = tx.execute("DELETE FROM services WHERE id = ?1", [id])?;
+        crate::profiles::forget_service(&tx, id)?;
+        tx.commit()?;
+        Ok(n)
+    })?;
     if n == 0 {
         return Err(ServiceError::NotFound);
     }
@@ -307,6 +314,23 @@ mod tests {
             Err(ServiceError::ProtectedApp { .. })
         ));
         assert_eq!(by_key(&db, "steam").apps.len(), 1);
+    }
+
+    #[test]
+    fn deleting_a_service_unticks_it_in_profiles() {
+        let db = db();
+        crate::profiles::seed_builtins(&db).unwrap();
+        let study = || {
+            crate::profiles::list(&db)
+                .unwrap()
+                .into_iter()
+                .find(|p| p.name == "讀書")
+                .unwrap()
+        };
+        let yt = by_key(&db, "youtube").id.unwrap();
+        assert_eq!(study().data.blocked_services, vec![yt]);
+        delete(&db, yt).unwrap();
+        assert!(study().data.blocked_services.is_empty());
     }
 
     #[test]

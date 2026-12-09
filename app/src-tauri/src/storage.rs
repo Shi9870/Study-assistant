@@ -45,6 +45,8 @@ const MIGRATIONS: &[Step] = &[
     // v3: service library, seeded once with the built-in templates (a
     // template the user deletes later is not brought back).
     Step::Rust(crate::service_store::migrate_v3),
+    // v4: profiles tick services instead of listing sites and programs.
+    Step::Rust(crate::profiles::migrate_v4),
 ];
 
 #[derive(Debug)]

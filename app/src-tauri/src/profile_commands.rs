@@ -10,6 +10,8 @@ use tauri::State;
 
 use crate::AppTimer;
 use crate::profiles::{self, Profile, ProfileError};
+use crate::service_store;
+use crate::services::{self, Service};
 use crate::storage::Db;
 use crate::timer::State as TimerState;
 
@@ -85,6 +87,37 @@ pub fn profile_save(
     Ok(saved)
 }
 
+/// AI-wait sites the editor's current selection would block. Only a
+/// warning: saving is still allowed. Lines that are not valid domains yet
+/// are skipped (saving reports them).
+pub fn ai_warning(
+    library: &[Service],
+    blocked_services: &[i64],
+    other_domains: &[String],
+) -> Vec<&'static str> {
+    let ticked: Vec<&Service> = library
+        .iter()
+        .filter(|s| s.id.is_some_and(|id| blocked_services.contains(&id)))
+        .collect();
+    let others: Vec<String> = other_domains
+        .iter()
+        .filter_map(|d| profiles::normalize_domain(d))
+        .collect();
+    services::blocked_ai_sites(&ticked, &others)
+}
+
+#[tauri::command]
+pub fn profile_ai_warning(
+    db: State<Db>,
+    blocked_services: Vec<i64>,
+    other_domains: Vec<String>,
+) -> Result<Vec<&'static str>, ProfileError> {
+    let library = service_store::list(&db).map_err(|e| ProfileError::Storage {
+        message: format!("{e:?}"),
+    })?;
+    Ok(ai_warning(&library, &blocked_services, &other_domains))
+}
+
 /// Deletes a custom profile. Deleting the active one switches to the first
 /// built-in first (only allowed when no focus is running, like switching).
 /// Returns the profile that is active afterwards.
@@ -137,5 +170,26 @@ mod tests {
         assert_eq!(active(&db).unwrap().name, "考試");
         profiles::delete(&db, id).unwrap();
         assert_eq!(active(&db).unwrap().name, "讀書");
+    }
+
+    #[test]
+    fn ai_warning_covers_ticked_services_and_other_domains() {
+        let db = db();
+        let mut library = service_store::list(&db).unwrap();
+        let google = Service {
+            id: Some(999),
+            name: "Google".into(),
+            template_key: None,
+            apps: vec![],
+            domains: vec!["google.com".into()],
+            exceptions: vec![],
+            hours: Default::default(),
+        };
+        library.push(google);
+        let yt = library[0].id.unwrap();
+        assert!(ai_warning(&library, &[yt], &[]).is_empty());
+        assert_eq!(ai_warning(&library, &[yt, 999], &[]), ["gemini.google.com"]);
+        let typed = vec!["https://claude.ai/new".to_string(), "not valid".into()];
+        assert_eq!(ai_warning(&library, &[], &typed), ["claude.ai"]);
     }
 }

@@ -186,6 +186,7 @@ pub fn run() {
             profile_commands::profile_select,
             profile_commands::profile_save,
             profile_commands::profile_delete,
+            profile_commands::profile_ai_warning,
             service_store::services_list,
             service_store::service_save,
             service_store::service_delete,

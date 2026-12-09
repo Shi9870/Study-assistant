@@ -61,13 +61,18 @@
       <form id="profile-form">
         <h2>編輯設定檔</h2>
         <label>名稱<input name="name" type="text" maxlength="30" required /></label>
-        <label class="stack">封鎖的網站（一行一個）
-          <textarea name="siteBlock" rows="3" spellcheck="false" placeholder="youtube.com"></textarea>
+        <fieldset class="services-box">
+          <legend>專注時封鎖的服務</legend>
+          <div id="profile-services" class="check-grid"></div>
+        </fieldset>
+        <label class="stack">其他網域（一行一個，只作用在瀏覽器）
+          <textarea name="otherDomains" rows="2" spellcheck="false" placeholder="twitch.tv"></textarea>
         </label>
-        <label class="stack">一律允許的網站（一行一個）
-          <textarea name="siteAllow" rows="2" spellcheck="false"></textarea>
-        </label>
-        <div class="stack">程式清單<span id="profile-apps" class="hint left"></span></div>
+        <div id="profile-review" class="stack" hidden>
+          <span class="hint left">舊版的「一律允許的網站」已不再使用，請確認後移除：</span>
+          <ul id="profile-review-list" class="review-list"></ul>
+        </div>
+        <p id="profile-ai-warn" class="hint warn" hidden></p>
         <label>等 AI 時顯示
           <select name="aiWait">
             <option value="predict">先寫下預測</option>
@@ -75,7 +80,7 @@
             <option value="countdown">倒數畫面</option>
           </select>
         </label>
-        <p class="hint left">目前會先保存清單；網站與程式封鎖在 F3、F4 完成後生效。</p>
+        <p class="hint left">封鎖功能尚未啟用，目前只會儲存清單。</p>
         <span id="profile-msg" class="hint warn"></span>
         <div class="dialog-actions wrap">
           <button id="profile-delete" class="ghost danger" type="button">刪除</button>

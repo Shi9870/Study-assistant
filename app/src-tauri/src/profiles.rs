@@ -1,30 +1,21 @@
-//! F2 focus profiles: timer lengths, site/app block and allow lists, and the
-//! AI-wait content, stored in the local database. Two built-in templates
-//! ("讀書", "寫程式") are seeded on first run; they can be edited, not deleted.
+//! Focus profiles: timer lengths, which services from the service library to
+//! block during focus, extra domains (browser only) and the AI-wait content,
+//! stored in the local database. Two built-in templates ("讀書", "寫程式")
+//! are seeded on first run; they can be edited, not deleted.
 //!
-//! Lists are only stored and validated here. Enforcement is F3 (apps) and
-//! F4 (sites), which read the lists when a focus session starts.
+//! Lists are only stored and validated here; blocking reads them when a
+//! focus session starts.
 
-use rusqlite::{OptionalExtension, params};
+use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
+use crate::domains;
+use crate::services::{self, Service};
 use crate::storage::{Db, StorageError};
 use crate::timer::TimerConfig;
 
-/// A program rule. F3 matches by executable path plus code-signing publisher,
-/// not just by name; `path` and `publisher` are filled in when F3 lands.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AppRule {
-    pub name: String,
-    pub exe: String,
-    #[serde(default)]
-    pub path: Option<String>,
-    #[serde(default)]
-    pub publisher: Option<String>,
-}
-
-/// What the AI-wait tab shows (F5).
+/// What the AI-wait tab shows.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum AiWait {
@@ -41,11 +32,15 @@ pub enum AiWait {
 #[serde(rename_all = "camelCase", default)]
 pub struct ProfileData {
     pub timer: TimerConfig,
-    pub site_block: Vec<String>,
-    pub site_allow: Vec<String>,
-    pub app_block: Vec<AppRule>,
-    pub app_allow: Vec<AppRule>,
+    /// Ids from the service library.
+    pub blocked_services: Vec<i64>,
+    /// Extra blocked domains, browser only.
+    pub other_domains: Vec<String>,
     pub ai_wait: AiWait,
+    /// "Always allow" entries from before the service library that did not
+    /// match a built-in service. Shown in the editor until the user removes
+    /// them; they no longer have any effect.
+    pub review_allow: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -72,8 +67,9 @@ pub enum ProfileError {
     InvalidDomain {
         value: String,
     },
-    BlockedAndAllowed {
-        domain: String,
+    /// A ticked service no longer exists (deleted in the meantime).
+    UnknownService {
+        id: i64,
     },
     NameTaken,
     NotFound,
@@ -101,26 +97,14 @@ impl From<rusqlite::Error> for ProfileError {
 
 pub type Result<T> = std::result::Result<T, ProfileError>;
 
-fn spotify() -> AppRule {
-    AppRule {
-        name: "Spotify".into(),
-        exe: "Spotify.exe".into(),
-        path: None,
-        publisher: None,
-    }
-}
-
-pub fn builtin_templates() -> Vec<Profile> {
+/// `youtube` is the id of the YouTube service, if the library still has it.
+pub fn builtin_templates(youtube: Option<i64>) -> Vec<Profile> {
     let study = ProfileData {
-        site_block: vec!["youtube.com".into()],
-        site_allow: vec!["open.spotify.com".into()],
-        app_allow: vec![spotify()],
+        blocked_services: youtube.into_iter().collect(),
         ai_wait: AiWait::Predict,
         ..ProfileData::default()
     };
     let coding = ProfileData {
-        site_allow: vec!["open.spotify.com".into()],
-        app_allow: vec![spotify()],
         ai_wait: AiWait::Countdown,
         ..ProfileData::default()
     };
@@ -142,7 +126,7 @@ pub fn builtin_templates() -> Vec<Profile> {
 
 /// See [`crate::domains::normalize`].
 pub fn normalize_domain(input: &str) -> Option<String> {
-    crate::domains::normalize(input).ok()
+    domains::normalize(input).ok()
 }
 
 fn normalize_list(list: &[String]) -> Result<Vec<String>> {
@@ -157,7 +141,8 @@ fn normalize_list(list: &[String]) -> Result<Vec<String>> {
     Ok(out)
 }
 
-/// Validates and normalizes a profile before it is stored.
+/// Validates and normalizes a profile before it is stored. Whether the
+/// ticked services exist is checked by [`save`].
 pub fn validate(mut p: Profile) -> Result<Profile> {
     p.name = p.name.trim().to_string();
     if p.name.is_empty() || p.name.chars().count() > 30 {
@@ -167,26 +152,37 @@ pub fn validate(mut p: Profile) -> Result<Profile> {
         .timer
         .validate()
         .map_err(|_| ProfileError::InvalidTimer)?;
-    p.data.site_block = normalize_list(&p.data.site_block)?;
-    p.data.site_allow = normalize_list(&p.data.site_allow)?;
-    if let Some(d) = p
-        .data
-        .site_block
-        .iter()
-        .find(|d| p.data.site_allow.contains(d))
-    {
-        return Err(ProfileError::BlockedAndAllowed { domain: d.clone() });
-    }
+    p.data.other_domains = normalize_list(&p.data.other_domains)?;
+    let mut seen = Vec::new();
+    p.data.blocked_services.retain(|id| {
+        let new = !seen.contains(id);
+        seen.push(*id);
+        new
+    });
     Ok(p)
+}
+
+fn service_ids(c: &Connection) -> rusqlite::Result<Vec<i64>> {
+    let mut stmt = c.prepare("SELECT id FROM services")?;
+    let rows = stmt.query_map([], |r| r.get(0))?;
+    rows.collect()
 }
 
 /// Inserts the built-in templates if there are no profiles yet.
 pub fn seed_builtins(db: &Db) -> Result<()> {
-    let empty = db.with(|c| {
-        Ok(c.query_row("SELECT COUNT(*) FROM profiles", [], |r| r.get::<_, i64>(0))? == 0)
+    let (empty, youtube) = db.with(|c| {
+        let empty = c.query_row("SELECT COUNT(*) FROM profiles", [], |r| r.get::<_, i64>(0))? == 0;
+        let youtube = c
+            .query_row(
+                "SELECT id FROM services WHERE template_key = 'youtube'",
+                [],
+                |r| r.get(0),
+            )
+            .optional()?;
+        Ok((empty, youtube))
     })?;
     if empty {
-        for p in builtin_templates() {
+        for p in builtin_templates(youtube) {
             save(db, p)?;
         }
     }
@@ -230,6 +226,15 @@ pub fn get(db: &Db, id: i64) -> Result<Profile> {
 /// Creates (`id: None`) or updates a profile; returns its id.
 pub fn save(db: &Db, p: Profile) -> Result<i64> {
     let p = validate(p)?;
+    let known = db.with(|c| Ok(service_ids(c)?))?;
+    if let Some(&id) = p
+        .data
+        .blocked_services
+        .iter()
+        .find(|id| !known.contains(id))
+    {
+        return Err(ProfileError::UnknownService { id });
+    }
     let data = serde_json::to_string(&p.data).expect("profile data serializes");
     let result = db.with(|c| {
         Ok(match p.id {
@@ -267,6 +272,98 @@ pub fn delete(db: &Db, id: i64) -> Result<()> {
     }
     db.with(|c| Ok(c.execute("DELETE FROM profiles WHERE id = ?1", [id])?))?;
     Ok(())
+}
+
+/// Rewrites every profile's JSON with `f`; used by migrations and by
+/// service deletion (inside the caller's transaction).
+fn rewrite_all(c: &Connection, mut f: impl FnMut(&str) -> Option<String>) -> rusqlite::Result<()> {
+    let rows: Vec<(i64, String)> = {
+        let mut stmt = c.prepare("SELECT id, data FROM profiles")?;
+        let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        rows.collect::<rusqlite::Result<_>>()?
+    };
+    for (id, data) in rows {
+        if let Some(new) = f(&data) {
+            c.execute(
+                "UPDATE profiles SET data = ?1 WHERE id = ?2",
+                params![new, id],
+            )?;
+        }
+    }
+    Ok(())
+}
+
+/// Unticks a deleted service in every profile.
+pub fn forget_service(c: &Connection, service_id: i64) -> rusqlite::Result<()> {
+    rewrite_all(c, |data| {
+        let mut d: ProfileData = serde_json::from_str(data).ok()?;
+        let before = d.blocked_services.len();
+        d.blocked_services.retain(|&id| id != service_id);
+        (d.blocked_services.len() != before)
+            .then(|| serde_json::to_string(&d).expect("profile data serializes"))
+    })
+}
+
+// ---- migration from the pre-service-library format ---------------------
+
+/// Converts a profile body from before the service library (SPEC "資料遷移"):
+/// - "封鎖的網站" (`siteBlock`) becomes "其他網域";
+/// - an "一律允許的網站" (`siteAllow`) entry covered by a built-in service
+///   is dropped, any other is kept for the user to review;
+/// - the old program lists were never editable and are dropped.
+pub fn convert_v1(old: &Value, templates: &[Service]) -> ProfileData {
+    let strings = |key: &str| -> Vec<String> {
+        old.get(key)
+            .and_then(Value::as_array)
+            .map(|a| {
+                a.iter()
+                    .filter_map(Value::as_str)
+                    .map(String::from)
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    let field = |key: &str| old.get(key).cloned().unwrap_or(Value::Null);
+    let mut other_domains: Vec<String> = Vec::new();
+    for d in strings("siteBlock")
+        .iter()
+        .filter_map(|d| normalize_domain(d))
+    {
+        if !other_domains.contains(&d) {
+            other_domains.push(d);
+        }
+    }
+    let builtin = |d: &str| {
+        templates
+            .iter()
+            .any(|t| t.domains.iter().any(|td| domains::covers(td, d)))
+    };
+    let mut review_allow: Vec<String> = Vec::new();
+    for d in strings("siteAllow")
+        .iter()
+        .filter_map(|d| normalize_domain(d))
+    {
+        if !builtin(&d) && !review_allow.contains(&d) {
+            review_allow.push(d);
+        }
+    }
+    ProfileData {
+        timer: serde_json::from_value(field("timer")).unwrap_or_default(),
+        blocked_services: vec![],
+        other_domains,
+        ai_wait: serde_json::from_value(field("aiWait")).unwrap_or_default(),
+        review_allow,
+    }
+}
+
+/// Schema v4: profiles move to the service-library format.
+pub fn migrate_v4(tx: &Transaction) -> rusqlite::Result<()> {
+    let templates = services::builtin_templates();
+    rewrite_all(tx, |data| {
+        let old: Value = serde_json::from_str(data).unwrap_or(Value::Null);
+        let new = convert_v1(&old, &templates);
+        Some(serde_json::to_string(&new).expect("profile data serializes"))
+    })
 }
 
 #[cfg(test)]

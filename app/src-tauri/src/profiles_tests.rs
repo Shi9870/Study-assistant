@@ -15,6 +15,17 @@ fn custom(name: &str) -> Profile {
     }
 }
 
+fn service_id(db: &Db, key: &str) -> i64 {
+    db.with(|c| {
+        Ok(c.query_row(
+            "SELECT id FROM services WHERE template_key = ?1",
+            [key],
+            |r| r.get(0),
+        )?)
+    })
+    .unwrap()
+}
+
 #[test]
 fn seeds_the_two_builtin_templates_once() {
     let db = db();
@@ -26,15 +37,12 @@ fn seeds_the_two_builtin_templates_once() {
 }
 
 #[test]
-fn study_template_blocks_youtube_and_allows_spotify() {
-    let study = list(&db())
-        .unwrap()
-        .into_iter()
-        .find(|p| p.name == "讀書")
-        .unwrap();
-    assert_eq!(study.data.site_block, ["youtube.com"]);
-    assert_eq!(study.data.site_allow, ["open.spotify.com"]);
-    assert_eq!(study.data.app_allow[0].exe, "Spotify.exe");
+fn study_template_ticks_youtube() {
+    let db = db();
+    let study = list(&db).unwrap().remove(0);
+    assert_eq!(study.data.blocked_services, [service_id(&db, "youtube")]);
+    assert!(study.data.other_domains.is_empty());
+    assert_eq!(study.data.ai_wait, AiWait::Predict);
     assert_eq!(study.data.timer.focus_ms, 50 * 60 * 1000);
 }
 
@@ -44,20 +52,10 @@ fn normalizes_domains() {
         normalize_domain("https://www.YouTube.com/watch?v=1").as_deref(),
         Some("youtube.com")
     );
-    assert_eq!(
-        normalize_domain(" m.youtube.com ").as_deref(),
-        Some("m.youtube.com")
-    );
-    assert_eq!(
-        normalize_domain("example.com.").as_deref(),
-        Some("example.com")
-    );
     for bad in [
         "",
         "localhost",
         "exa mple.com",
-        "-bad.com",
-        "a.b.c1",
         "javascript:alert(1)",
         "*.com",
     ] {
@@ -68,14 +66,14 @@ fn normalizes_domains() {
 #[test]
 fn save_normalizes_and_dedupes_lists() {
     let db = db();
+    let steam = service_id(&db, "steam");
     let mut p = custom("考試");
-    p.data.site_block = vec![
-        "YouTube.com".into(),
-        "https://youtube.com/".into(),
-        "  ".into(),
-    ];
+    p.data.other_domains = vec!["Twitch.tv".into(), "https://twitch.tv/".into(), "  ".into()];
+    p.data.blocked_services = vec![steam, steam];
     let id = save(&db, p).unwrap();
-    assert_eq!(get(&db, id).unwrap().data.site_block, ["youtube.com"]);
+    let saved = get(&db, id).unwrap();
+    assert_eq!(saved.data.other_domains, ["twitch.tv"]);
+    assert_eq!(saved.data.blocked_services, [steam]);
 }
 
 #[test]
@@ -83,20 +81,14 @@ fn rejects_invalid_input() {
     let db = db();
     assert_eq!(save(&db, custom("  ")), Err(ProfileError::InvalidName));
     let mut p = custom("x");
-    p.data.site_block = vec!["not a domain".into()];
+    p.data.other_domains = vec!["not a domain".into()];
     assert!(matches!(
         save(&db, p),
         Err(ProfileError::InvalidDomain { .. })
     ));
     let mut p = custom("x");
-    p.data.site_block = vec!["a.com".into()];
-    p.data.site_allow = vec!["www.a.com".into()];
-    assert_eq!(
-        save(&db, p),
-        Err(ProfileError::BlockedAndAllowed {
-            domain: "a.com".into()
-        })
-    );
+    p.data.blocked_services = vec![9999];
+    assert_eq!(save(&db, p), Err(ProfileError::UnknownService { id: 9999 }));
     let mut p = custom("x");
     p.data.timer.focus_ms = 0;
     assert_eq!(save(&db, p), Err(ProfileError::InvalidTimer));
@@ -125,31 +117,68 @@ fn builtins_can_be_edited_but_not_deleted() {
     let db = db();
     let mut study = list(&db).unwrap().remove(0);
     let id = study.id.unwrap();
-    study.data.site_block.push("twitch.tv".into());
+    study.data.other_domains.push("twitch.tv".into());
     save(&db, study).unwrap();
-    assert!(
-        get(&db, id)
-            .unwrap()
-            .data
-            .site_block
-            .contains(&"twitch.tv".to_string())
-    );
+    assert_eq!(get(&db, id).unwrap().data.other_domains, ["twitch.tv"]);
     assert_eq!(delete(&db, id), Err(ProfileError::BuiltinUndeletable));
 }
 
+// ---- migration from the old format ----
+
+fn old_profile(json: &str) -> Value {
+    serde_json::from_str(json).unwrap()
+}
+
 #[test]
-fn older_rows_missing_new_fields_still_load() {
-    let db = db();
+fn old_blocked_sites_become_other_domains() {
+    let old = old_profile(
+        r#"{"timer":{"focusMs":1500000,"shortBreakMs":300000,"longBreakMs":900000,
+            "longBreakEvery":4,"autoStartFocus":true},
+            "siteBlock":["youtube.com","twitch.tv"],"siteAllow":[],
+            "appBlock":[{"name":"X","exe":"x.exe"}],"appAllow":[],"aiWait":"reviewCards"}"#,
+    );
+    let new = convert_v1(&old, &services::builtin_templates());
+    assert_eq!(new.other_domains, ["youtube.com", "twitch.tv"]);
+    assert!(new.blocked_services.is_empty());
+    assert_eq!(new.timer.focus_ms, 1_500_000);
+    assert!(new.timer.auto_start_focus);
+    assert_eq!(new.ai_wait, AiWait::ReviewCards);
+}
+
+#[test]
+fn old_allowed_sites_matching_a_builtin_service_are_dropped_others_kept_for_review() {
+    let old = old_profile(
+        r#"{"siteAllow":["open.spotify.com","music.youtube.com","notion.so","bad domain"]}"#,
+    );
+    let new = convert_v1(&old, &services::builtin_templates());
+    assert_eq!(new.review_allow, ["notion.so"]);
+}
+
+#[test]
+fn unreadable_old_data_falls_back_to_defaults() {
+    let new = convert_v1(&Value::Null, &services::builtin_templates());
+    assert_eq!(new, ProfileData::default());
+}
+
+#[test]
+fn migration_rewrites_every_stored_profile() {
+    let db = Db::open_in_memory().unwrap();
     db.with(|c| {
-        c.execute("INSERT INTO profiles (name, builtin, data) VALUES ('舊', 0, '{\"siteBlock\":[\"a.com\"]}')", [])?;
+        c.execute(
+            "INSERT INTO profiles (name, builtin, data) VALUES
+             ('讀書', 1, '{\"siteBlock\":[\"youtube.com\"],\"siteAllow\":[\"open.spotify.com\"],\"aiWait\":\"predict\"}'),
+             ('舊', 0, 'not json')",
+            [],
+        )?;
+        let tx = c.transaction()?;
+        migrate_v4(&tx)?;
+        tx.commit()?;
         Ok(())
     })
     .unwrap();
-    let old = list(&db)
-        .unwrap()
-        .into_iter()
-        .find(|p| p.name == "舊")
-        .unwrap();
-    assert_eq!(old.data.site_block, ["a.com"]);
-    assert_eq!(old.data.timer, TimerConfig::default());
+    let all = list(&db).unwrap();
+    assert_eq!(all[0].data.other_domains, ["youtube.com"]);
+    assert!(all[0].data.review_allow.is_empty());
+    assert_eq!(all[0].data.ai_wait, AiWait::Predict);
+    assert_eq!(all[1].data, ProfileData::default());
 }

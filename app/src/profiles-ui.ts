@@ -8,20 +8,22 @@ export type TimerConfig = {
   longBreakEvery: number;
   autoStartFocus: boolean;
 };
-type AppRule = { name: string; exe: string };
 export type Profile = {
   id: number | null;
   name: string;
   builtin: boolean;
   timer: TimerConfig;
-  siteBlock: string[];
-  siteAllow: string[];
-  appBlock: AppRule[];
-  appAllow: AppRule[];
+  /** Ids from the service library. */
+  blockedServices: number[];
+  /** Extra blocked domains, browser only. */
+  otherDomains: string[];
   aiWait: string;
+  /** Old "always allow" entries the user still has to review. */
+  reviewAllow: string[];
 };
+type Service = { id: number; name: string };
 type ProfileList = { profiles: Profile[]; activeId: number | null };
-type ProfileError = { type: string; value?: string; domain?: string };
+type ProfileError = { type: string; value?: string };
 
 /** Hooks into the rest of the UI. */
 export type Ctx = {
@@ -39,7 +41,7 @@ export function errorText(err: unknown): string {
     case "invalidName": return "名稱需要 1 到 30 個字";
     case "invalidTimer": return "時間格式是 分:秒，範圍 0:05 到 240:00";
     case "invalidDomain": return `「${e.value}」不是有效的網域`;
-    case "blockedAndAllowed": return `${e.domain} 不能同時在封鎖與允許清單裡`;
+    case "unknownService": return "勾選的服務已被刪除，請關閉後重新開啟編輯視窗";
     case "nameTaken": return "已經有同名的設定檔";
     case "builtinUndeletable": return "內建設定檔不能刪除";
     case "locked": return "專注中或休息中不能切換或刪除設定檔";
@@ -73,29 +75,87 @@ export function setPickerLocked(locked: boolean) {
   select.title = locked ? "專注中或休息中不能切換設定檔" : "專注設定檔";
 }
 
-function fillEditor(p: Profile) {
-  const f = $<HTMLFormElement>("profile-form").elements as unknown as Record<string, HTMLInputElement>;
+const form = () =>
+  $<HTMLFormElement>("profile-form").elements as unknown as Record<string, HTMLInputElement>;
+
+/** Old allow-list entries still shown in the open editor. */
+let review: string[] = [];
+
+function renderReview() {
+  $("profile-review").hidden = review.length === 0;
+  $("profile-review-list").replaceChildren(
+    ...review.map((domain) => {
+      const li = document.createElement("li");
+      const text = document.createElement("span");
+      text.textContent = domain; // textContent only: imported user data
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "ghost small";
+      remove.textContent = "移除";
+      remove.addEventListener("click", () => {
+        review = review.filter((d) => d !== domain);
+        renderReview();
+      });
+      li.append(text, remove);
+      return li;
+    }),
+  );
+}
+
+function checkedServices(): number[] {
+  return [...document.querySelectorAll<HTMLInputElement>("#profile-services input:checked")].map(
+    (c) => Number(c.value),
+  );
+}
+
+/** Warns (without blocking the save) when the AI-wait sites would be blocked. */
+async function updateAiWarning() {
+  const warn = $("profile-ai-warn");
+  try {
+    const sites = await invoke<string[]>("profile_ai_warning", {
+      blockedServices: checkedServices(),
+      otherDomains: lines(form().otherDomains.value),
+    });
+    warn.hidden = sites.length === 0;
+    warn.textContent = `注意：這會擋到等 AI 時要用的網站（${sites.join("、")}）。`;
+  } catch {
+    warn.hidden = true;
+  }
+}
+
+async function fillEditor(p: Profile) {
+  const f = form();
   f.name.value = p.name;
-  f.siteBlock.value = p.siteBlock.join("\n");
-  f.siteAllow.value = p.siteAllow.join("\n");
+  f.otherDomains.value = p.otherDomains.join("\n");
   f.aiWait.value = p.aiWait;
-  const apps = [
-    p.appBlock.length ? `封鎖：${p.appBlock.map((a) => a.name).join("、")}` : "封鎖：（無）",
-    p.appAllow.length ? `允許：${p.appAllow.map((a) => a.name).join("、")}` : "允許：（無）",
-  ];
-  $("profile-apps").textContent = `${apps.join("；")}（F3 完成後可編輯）`;
+  const services = await invoke<Service[]>("services_list");
+  $("profile-services").replaceChildren(
+    ...services.map((s) => {
+      const label = document.createElement("label");
+      const box = document.createElement("input");
+      box.type = "checkbox";
+      box.value = String(s.id);
+      box.checked = p.blockedServices.includes(s.id);
+      label.append(box, document.createTextNode(s.name)); // text node: names are user input
+      return label;
+    }),
+  );
+  review = [...p.reviewAllow];
+  renderReview();
   $<HTMLButtonElement>("profile-delete").hidden = p.builtin;
   $("profile-msg").textContent = "";
+  await updateAiWarning();
 }
 
 function readEditor(base: Profile): Profile {
-  const f = $<HTMLFormElement>("profile-form").elements as unknown as Record<string, HTMLInputElement>;
+  const f = form();
   return {
     ...base,
     name: f.name.value,
-    siteBlock: lines(f.siteBlock.value),
-    siteAllow: lines(f.siteAllow.value),
+    blockedServices: checkedServices(),
+    otherDomains: lines(f.otherDomains.value),
     aiWait: f.aiWait.value,
+    reviewAllow: review,
   };
 }
 
@@ -115,9 +175,19 @@ export async function initProfiles(ctx: Ctx) {
     }
   });
 
-  $("btn-profile-edit").addEventListener("click", () => {
-    fillEditor(ctx.get());
-    dialog.showModal();
+  $("btn-profile-edit").addEventListener("click", async () => {
+    try {
+      await fillEditor(ctx.get());
+      dialog.showModal();
+    } catch (err) {
+      $("error").textContent = errorText(err);
+    }
+  });
+  $("profile-services").addEventListener("change", updateAiWarning);
+  let typing: number | undefined;
+  form().otherDomains.addEventListener("input", () => {
+    clearTimeout(typing);
+    typing = window.setTimeout(updateAiWarning, 400);
   });
   $("profile-cancel").addEventListener("click", () => dialog.close());
 
@@ -142,7 +212,7 @@ export async function initProfiles(ctx: Ctx) {
       await invoke("profile_select", { id: saved.id }).catch(() => {});
       await load(ctx);
       await ctx.refresh();
-      fillEditor(ctx.get());
+      await fillEditor(ctx.get());
     } catch (err) {
       fail(err);
     }
