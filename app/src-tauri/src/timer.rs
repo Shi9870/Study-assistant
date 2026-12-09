@@ -163,6 +163,9 @@ pub struct Snapshot {
     pub state: &'static str,
     pub phase: Option<Phase>,
     pub remaining_ms: Option<Millis>,
+    /// Full length of the current phase (as started, unaffected by later setting
+    /// changes); when idle or awaiting start, the length the next focus will have.
+    pub total_ms: Millis,
     /// Completed focus sessions in the current long-break cycle.
     pub cycle_position: u32,
     pub long_break_every: u32,
@@ -173,6 +176,8 @@ pub struct Timer {
     state: State,
     completed_focus: u32,
     last_tick: Option<Millis>,
+    /// Length the current phase started with.
+    phase_total: Millis,
 }
 
 type Res = Result<Vec<Event>, TimerError>;
@@ -181,10 +186,11 @@ impl Timer {
     pub fn new(cfg: TimerConfig) -> Result<Self, TimerError> {
         cfg.validate()?;
         Ok(Self {
-            cfg,
             state: State::Idle,
             completed_focus: 0,
             last_tick: None,
+            phase_total: cfg.focus_ms,
+            cfg,
         })
     }
 
@@ -361,17 +367,23 @@ impl Timer {
             State::Paused { remaining } => ("paused", Some(Phase::Focus), Some(remaining)),
             State::AwaitingStart => ("awaitingStart", None, None),
         };
+        let total_ms = match self.state {
+            State::Running { .. } | State::Paused { .. } => self.phase_total,
+            State::Idle | State::AwaitingStart => self.cfg.focus_ms,
+        };
         Snapshot {
             state,
             phase,
             remaining_ms,
+            total_ms,
             cycle_position: self.completed_focus % self.cfg.long_break_every,
             long_break_every: self.cfg.long_break_every,
         }
     }
 
     fn begin(&mut self, phase: Phase, at: Millis, ev: &mut Vec<Event>) {
-        let ends_at = at + self.cfg.duration(phase);
+        self.phase_total = self.cfg.duration(phase);
+        let ends_at = at + self.phase_total;
         self.state = State::Running { phase, ends_at };
         ev.push(Event::PhaseStarted { phase, at, ends_at });
     }

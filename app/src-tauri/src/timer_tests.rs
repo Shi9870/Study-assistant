@@ -249,3 +249,21 @@ fn events_serialize_for_the_ui() {
     .unwrap();
     assert_eq!(json, r#"{"type":"paused","at":1,"remainingMs":2}"#);
 }
+
+#[test]
+fn changing_settings_mid_phase_keeps_the_running_phase_length() {
+    let mut t = Timer::new(cfg()).unwrap();
+    t.start(T0).unwrap();
+    run(&mut t, T0, T0 + 10 * MIN);
+    t.set_config(TimerConfig {
+        focus_ms: 90_000,
+        ..cfg()
+    })
+    .unwrap();
+    let s = t.snapshot(T0 + 10 * MIN);
+    assert_eq!(s.total_ms, 50 * MIN);
+    assert_eq!(s.remaining_ms, Some(40 * MIN));
+    // The new length applies to the next focus.
+    t.stop(T0 + 10 * MIN).unwrap();
+    assert_eq!(t.snapshot(T0 + 10 * MIN).total_ms, 90_000);
+}

@@ -7,6 +7,7 @@ type Snapshot = {
   state: "idle" | "running" | "paused" | "awaitingStart";
   phase: Phase | null;
   remainingMs: number | null;
+  totalMs: number;
   cyclePosition: number;
   longBreakEvery: number;
 };
@@ -41,10 +42,38 @@ function parseDuration(text: string): number {
   return ms;
 }
 
-function phaseTotal(phase: Phase | null): number {
-  if (phase === "shortBreak") return config.shortBreakMs;
-  if (phase === "longBreak") return config.longBreakMs;
-  return config.focusMs;
+// The countdown digits and the ring are both drawn every animation frame from
+// one local clock, so they always agree and move smoothly. Backend snapshots
+// re-anchor that clock only when the state changes or it drifts by > 0.3 s.
+const clock = { key: "", remaining: 0, total: 1, at: 0, running: false, showProgress: false };
+
+function localRemaining(now = performance.now()): number {
+  return clock.running ? Math.max(0, clock.remaining - (now - clock.at)) : clock.remaining;
+}
+
+function sync(s: Snapshot) {
+  const key = `${s.state}:${s.phase}:${s.totalMs}`;
+  const remaining = s.remainingMs ?? s.totalMs;
+  if (key !== clock.key || Math.abs(localRemaining() - remaining) > 300) {
+    Object.assign(clock, {
+      key,
+      remaining,
+      total: s.totalMs,
+      at: performance.now(),
+      running: s.state === "running",
+      showProgress: s.state === "running" || s.state === "paused",
+    });
+  }
+}
+
+let lastDigits = "";
+function frame() {
+  const remaining = localRemaining();
+  const digits = fmt(remaining);
+  if (digits !== lastDigits) $("time").textContent = lastDigits = digits;
+  const progress = clock.showProgress ? 1 - remaining / clock.total : 0;
+  $("ring-progress").setAttribute("stroke-dashoffset", String(RING * progress));
+  requestAnimationFrame(frame);
 }
 
 function render(s: Snapshot) {
@@ -57,11 +86,7 @@ function render(s: Snapshot) {
     s.state === "awaitingStart" ? "休息結束" : PHASE_LABEL[s.phase!];
   $("phase-label").textContent = label;
 
-  const total = phaseTotal(s.phase);
-  const remaining = s.remainingMs ?? total;
-  $("time").textContent = fmt(remaining);
-  const progress = s.state === "idle" || s.state === "awaitingStart" ? 0 : 1 - remaining / total;
-  $("ring-progress").setAttribute("stroke-dashoffset", String(RING * progress));
+  sync(s);
 
   const cycle = $("cycle");
   cycle.replaceChildren(
@@ -163,4 +188,5 @@ window.addEventListener("DOMContentLoaded", async () => {
 
   await listen<Snapshot>("timer:snapshot", (e) => render(e.payload));
   render(await invoke<Snapshot>("timer_snapshot"));
+  requestAnimationFrame(frame);
 });
