@@ -117,6 +117,15 @@ async function call(cmd: string) {
   }
 }
 
+// "Bring the window to the front when time is up" (default on). Applied by the
+// Rust side; the UI only stores the choice and tells the backend on startup.
+const RAISE_KEY = "bring-to-front";
+const loadRaise = () => localStorage.getItem(RAISE_KEY) !== "false";
+async function saveRaise(enabled: boolean) {
+  localStorage.setItem(RAISE_KEY, String(enabled));
+  await invoke("set_bring_to_front", { enabled });
+}
+
 function fillSettings() {
   const f = $<HTMLFormElement>("settings-form").elements as unknown as Record<string, HTMLInputElement>;
   f.focus.value = fmt(config.focusMs);
@@ -124,6 +133,7 @@ function fillSettings() {
   f.long.value = fmt(config.longBreakMs);
   f.every.value = String(config.longBreakEvery);
   f.auto.checked = config.autoStartFocus;
+  f.raise.checked = loadRaise();
   const sound = loadPrefs();
   f.sound.checked = sound.enabled;
   f.volume.value = String(sound.volume);
@@ -143,6 +153,7 @@ async function saveSettings(e: SubmitEvent) {
     await invoke("timer_set_config", { config: next });
     config = next;
     savePrefs({ enabled: f.sound.checked, volume: Number(f.volume.value) });
+    await saveRaise(f.raise.checked);
     $("settings-msg").textContent = "";
     $<HTMLDialogElement>("settings").close();
     render(await invoke<Snapshot>("timer_snapshot"));
@@ -154,6 +165,7 @@ async function saveSettings(e: SubmitEvent) {
 window.addEventListener("DOMContentLoaded", async () => {
   $("ring-progress").setAttribute("stroke-dasharray", String(RING));
   config = await invoke<TimerConfig>("timer_get_config");
+  await saveRaise(loadRaise());
 
   $("btn-start").addEventListener("click", () => call("timer_start"));
   $("overlay-start").addEventListener("click", () => call("timer_start"));

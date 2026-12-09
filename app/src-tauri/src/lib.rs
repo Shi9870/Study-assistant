@@ -1,3 +1,4 @@
+mod attention;
 pub mod timer;
 
 use std::sync::Mutex;
@@ -20,6 +21,7 @@ fn now_ms() -> Millis {
 fn publish(app: &AppHandle, events: &[Event], snap: &Snapshot) {
     if !events.is_empty() {
         let _ = app.emit("timer:events", events);
+        attention::on_events(app, events);
     }
     let _ = app.emit("timer:snapshot", snap);
 }
@@ -119,6 +121,7 @@ pub fn run() {
     let timer = Timer::new(TimerConfig::default()).expect("default timer config is valid");
     tauri::Builder::default()
         .manage(AppTimer(Mutex::new(timer)))
+        .manage(attention::BringToFront::default())
         .setup(|app| {
             spawn_tick_loop(app.handle().clone());
             Ok(())
@@ -132,6 +135,7 @@ pub fn run() {
             timer_stop,
             timer_get_config,
             timer_set_config,
+            attention::set_bring_to_front,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
