@@ -1,2 +1,58 @@
 # Study-assistant
-Study assistant
+
+免費、開源、完全在本機運作的 Windows 專注工具：番茄鐘、專注時段封鎖程式與網站、等 AI 回應時接手注意力。
+完整規格見 [docs/](docs/) 內的 Scoping Document。
+
+目前進度：**階段 0（技術驗證）**：Tauri 2 主程式骨架與 MV3 擴充功能骨架。
+
+## 專案結構
+
+```
+app/                Tauri 2 桌面主程式（Rust + Vite/TypeScript）
+  src/              介面
+  src-tauri/        Rust 端（狀態機、程式封鎖、Native Messaging host）
+extension/          瀏覽器擴充功能（Manifest V3, TypeScript）
+  public/           manifest.json、靜態頁面
+  src/              service worker、內容腳本
+docs/               規格文件
+scripts/            專案內虛擬環境（setup / activate）
+```
+
+## 開發環境（專案內虛擬環境）
+
+所有 Node.js 執行檔、npm 套件與 Cargo crate 都放在 repo 內的 `.tools/` 與 `node_modules/`（已 gitignore），不安裝到系統。刪掉這兩個資料夾就等於移除環境。
+
+| 項目 | 位置 |
+| --- | --- |
+| Node.js（版本鎖定在 `.node-version`） | `.tools/node` |
+| npm 快取、`npm i -g` 目標 | `.tools/npm-cache`、`.tools/npm-global` |
+| Cargo registry、`cargo install` | `.tools/cargo`（`CARGO_HOME`） |
+| Rust 編譯輸出 | `app/src-tauri/target` |
+
+### 系統層級的前置需求（無法放進專案）
+
+- [rustup](https://rustup.rs/) 與 stable MSVC 工具鏈（`rust-toolchain.toml` 會自動選用）
+- Visual Studio Build Tools，勾選「使用 C++ 的桌面開發」
+- WebView2 Runtime（Windows 11 內建）
+
+### 第一次設定
+
+```powershell
+.\scripts\setup.ps1          # 下載 Node.js（驗證 SHA-256）並安裝 npm 依賴
+```
+
+### 每次開發
+
+```powershell
+. .\scripts\activate.ps1     # 啟用環境，提示字元前會出現 (study)
+npm run dev                  # 啟動 Tauri 主程式（開發模式）
+npm run ext:build            # 建置擴充功能到 extension/build/
+npm run typecheck            # 型別檢查
+deactivate                   # 離開環境
+```
+
+在 VS Code 開這個資料夾時，新開的終端機會自動啟用環境（見 `.vscode/settings.json`）。
+
+### 載入擴充功能
+
+Chrome／Edge →「擴充功能」→ 開啟開發人員模式 →「載入未封裝項目」→ 選 `extension/build/`。

@@ -1,0 +1,16 @@
+{
+  // New terminals in this workspace start with the project-local env activated.
+  "terminal.integrated.profiles.windows": {
+    "Study env (PowerShell)": {
+      "source": "PowerShell",
+      "args": ["-NoExit", "-ExecutionPolicy", "Bypass", "-Command", ". '${workspaceFolder}\\scripts\\activate.ps1'"]
+    }
+  },
+  "terminal.integrated.defaultProfile.windows": "Study env (PowerShell)",
+  // Keep rust-analyzer's crate downloads inside .tools/ as well.
+  "rust-analyzer.server.extraEnv": { "CARGO_HOME": "${workspaceFolder}\\.tools\\cargo" },
+  "rust-analyzer.cargo.extraEnv": { "CARGO_HOME": "${workspaceFolder}\\.tools\\cargo" },
+  "rust-analyzer.linkedProjects": ["app/src-tauri/Cargo.toml"],
+  "typescript.tsdk": "node_modules/typescript/lib",
+  "files.eol": "\n"
+}

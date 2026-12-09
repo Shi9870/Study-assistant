@@ -1,0 +1,33 @@
+# Project-local environment (see scripts/setup.ps1)
+.tools/
+
+# Node
+node_modules/
+dist/
+*.log
+npm-debug.log*
+
+# Rust / Tauri
+target/
+app/src-tauri/gen/schemas/
+
+# Extension build output
+extension/build/
+
+# Env & secrets (API keys belong in Windows Credential Manager, never in files)
+.env
+.env.*
+!.env.example
+*.pfx
+*.p12
+*.key
+*.pem
+
+# OS / editor
+Thumbs.db
+Desktop.ini
+.DS_Store
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+.idea/

@@ -1,0 +1,11 @@
+:root {
+  font-family: "Segoe UI", "Microsoft JhengHei", system-ui, sans-serif;
+  color: #1f2328;
+  background: #f6f7f9;
+}
+@media (prefers-color-scheme: dark) {
+  :root { color: #e6e8eb; background: #1b1d21; }
+}
+body { margin: 0; }
+.container { max-width: 520px; margin: 15vh auto 0; text-align: center; }
+button { font: inherit; padding: 0.5em 1.2em; border-radius: 6px; border: 1px solid #8884; cursor: pointer; }
