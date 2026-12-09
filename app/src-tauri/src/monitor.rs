@@ -15,12 +15,14 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
 use crate::consent::{self, Capability};
-use crate::open_hours::{self, Context, Verdict};
+use crate::open_hours::{self, Context, EarlyOpen, Unlock, Verdict};
 use crate::processes::{self, CloseResult, SignerCache};
 use crate::services::{self, AppMatcher, Service};
 use crate::storage::Db;
-use crate::timer::{Millis, Phase, State as TimerState};
-use crate::{AppTimer, block_log, intercept, now_ms, profile_commands, service_store, sessions};
+use crate::timer::Millis;
+use crate::{
+    AppTimer, block_log, early_end, intercept, now_ms, profile_commands, service_store, sessions,
+};
 
 const TICK: Duration = Duration::from_millis(500);
 /// One notice per service within this window, however many of its
@@ -117,37 +119,57 @@ pub struct Intercepted {
     pub access_denied: bool,
 }
 
-fn focus_active(app: &AppHandle) -> bool {
-    let timer = app.state::<AppTimer>();
-    let t = timer.0.lock().unwrap_or_else(|e| e.into_inner());
-    matches!(
-        t.state(),
-        TimerState::Running {
-            phase: Phase::Focus,
-            ..
-        } | TimerState::Paused { .. }
-    )
+/// Everything the blocking rules need at one moment, shared by program
+/// and site blocking so both always agree.
+pub struct RuleInputs {
+    now: Millis,
+    focus_active: bool,
+    ticked: Vec<i64>,
+    pub other_domains: Vec<String>,
+    unlocks: Vec<Unlock>,
+    rounds_today: u32,
+    early_open: EarlyOpen,
+}
+
+impl RuleInputs {
+    pub fn read(app: &AppHandle, db: &Db, now: Millis) -> Self {
+        let profile = profile_commands::active(db).map(|p| p.data).ok();
+        let state = app
+            .state::<AppTimer>()
+            .0
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .state();
+        Self {
+            now,
+            focus_active: early_end::in_focus(state),
+            ticked: profile
+                .as_ref()
+                .map(|p| p.blocked_services.clone())
+                .unwrap_or_default(),
+            other_domains: profile.map(|p| p.other_domains).unwrap_or_default(),
+            unlocks: block_log::active_unlocks(db, now).unwrap_or_default(),
+            rounds_today: sessions::focus_completed_on(db, &sessions::local_date(now)).unwrap_or(0),
+            early_open: crate::blocking_prefs::current(db, block_log::to_local(now).date())
+                .early_open,
+        }
+    }
+
+    pub fn context(&self) -> Context<'_> {
+        Context {
+            now: block_log::to_local(self.now),
+            focus_active: self.focus_active,
+            ticked: &self.ticked,
+            unlocks: &self.unlocks,
+            rounds_today: self.rounds_today,
+            early_open: self.early_open,
+        }
+    }
 }
 
 /// Everything the rules need at `now`, read fresh for each launch.
 fn check(app: &AppHandle, db: &Db, service: &Service, now: Millis) -> Verdict {
-    let ticked = profile_commands::active(db)
-        .map(|p| p.data.blocked_services)
-        .unwrap_or_default();
-    let unlocks = block_log::active_unlocks(db, now).unwrap_or_default();
-    let rounds = sessions::focus_completed_on(db, &sessions::local_date(now)).unwrap_or(0);
-    open_hours::verdict(
-        service,
-        &Context {
-            now: block_log::to_local(now),
-            focus_active: focus_active(app),
-            ticked: &ticked,
-            unlocks: &unlocks,
-            rounds_today: rounds,
-            early_open: crate::blocking_prefs::current(db, block_log::to_local(now).date())
-                .early_open,
-        },
-    )
+    open_hours::verdict(service, &RuleInputs::read(app, db, now).context())
 }
 
 /// Tells the UI, and shows the intercept window, which explains why and

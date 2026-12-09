@@ -2,12 +2,14 @@ mod attention;
 pub mod block_log;
 mod blocking_prefs;
 mod blocking_window;
+mod browser_link;
 mod consent;
 pub mod domains;
 mod early_end;
 mod intercept;
 mod loosening;
 mod monitor;
+pub mod native;
 pub mod open_hours;
 pub mod processes;
 mod profile_commands;
@@ -17,6 +19,7 @@ mod service_pending;
 mod service_store;
 pub mod services;
 pub mod sessions;
+mod site_rules;
 pub mod storage;
 pub mod timer;
 mod tray;
@@ -234,6 +237,8 @@ pub fn run() {
             tray::setup(app)?;
             spawn_tick_loop(app.handle().clone());
             monitor::spawn(app.handle().clone());
+            consent::sync_browser_link(app.handle(), &app.state::<Db>());
+            native::spawn_server(app.handle().clone());
             Ok(())
         })
         // Closing the window hides it to the tray; the timer keeps running.

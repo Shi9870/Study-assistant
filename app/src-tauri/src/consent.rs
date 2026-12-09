@@ -4,8 +4,9 @@
 //! changes in substance, the version goes up and they are asked again.
 
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
+use crate::browser_link;
 use crate::storage::{Db, StorageError};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -13,12 +14,15 @@ use crate::storage::{Db, StorageError};
 pub enum Capability {
     /// Reading the list of running programs, for program blocking.
     ProcessMonitor,
+    /// Letting the Chrome extension ask for site blocking rules.
+    BrowserExtension,
 }
 
 impl Capability {
     fn key(self) -> &'static str {
         match self {
             Self::ProcessMonitor => "consent.process_monitor",
+            Self::BrowserExtension => "consent.browser_extension",
         }
     }
 
@@ -26,6 +30,7 @@ impl Capability {
     pub fn current_version(self) -> u32 {
         match self {
             Self::ProcessMonitor => 1,
+            Self::BrowserExtension => 1,
         }
     }
 }
@@ -61,9 +66,32 @@ pub fn consent_set(
     capability: Capability,
     agree: bool,
 ) -> Result<(), String> {
+    if capability == Capability::BrowserExtension {
+        // Register with Chrome before recording consent, so a failure
+        // leaves the switch off rather than on but not working.
+        let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+        if agree {
+            browser_link::register(&dir)?;
+        } else {
+            browser_link::unregister(&dir)?;
+        }
+    }
     set(&db, capability, agree).map_err(|e| e.to_string())?;
     let _ = app.emit("consent:changed", capability);
     Ok(())
+}
+
+/// At start: refresh the Chrome registration if consent stands (the exe may
+/// have moved), or make sure none is left behind if it does not.
+pub fn sync_browser_link(app: &AppHandle, db: &Db) {
+    let Ok(dir) = app.path().app_data_dir() else {
+        return;
+    };
+    if granted(db, Capability::BrowserExtension).unwrap_or(false) {
+        let _ = browser_link::register(&dir);
+    } else {
+        let _ = browser_link::unregister(&dir);
+    }
 }
 
 #[cfg(test)]

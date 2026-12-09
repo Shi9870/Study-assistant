@@ -6,7 +6,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
-export type Capability = "processMonitor";
+export type Capability = "processMonitor" | "browserExtension";
 
 type Info = {
   /** Switch label. */
@@ -30,6 +30,18 @@ export const CAPABILITIES: Record<Capability, Info> = {
       "不會做的事：不記錄你開過哪些程式、不讀取程式或視窗的內容、不注入或修改其他程式、不連網、不上傳任何資料。",
       "只會記錄：每次攔截與解鎖的時間和服務名稱，存在這台電腦上，用於週統計。",
       "你可以隨時在「設定」的隱私權限關閉它。不同意的話，程式封鎖不會啟用，其他功能照常使用。",
+    ],
+  },
+  browserExtension: {
+    label: "Chrome 擴充功能連線",
+    summary: "網站封鎖需要它。關閉時擴充功能不封鎖任何網站。",
+    heading: "網站封鎖需要你的同意",
+    paragraphs: [
+      "啟用後，本程式會在 Windows 登錄檔中你自己的帳號底下登記一筆設定，讓 Chrome 的 Study Assistant 擴充功能可以跟本程式連線。不需要系統管理員權限，只有這個擴充功能能連線。",
+      "擴充功能每 2 秒向本程式詢問一次目前要封鎖的網域，並把這些網站導到說明頁。封鎖生效時，已開啟且在封鎖範圍內的分頁也會被導到說明頁。",
+      "Chrome 要求擴充功能有「讀取和變更網站資料」的權限，才能把網站導到說明頁。擴充功能不讀取網頁內容、不記錄瀏覽紀錄、不連網；它只會找出網址屬於被封鎖網域的分頁。",
+      "本程式只把封鎖規則（網域與原因）傳給擴充功能，不接收你的瀏覽資料。",
+      "你可以隨時在「設定」的隱私權限關閉它：登記會被移除，擴充功能就不再封鎖。不同意的話，網站封鎖不會啟用，其他功能照常使用。",
     ],
   },
 };
