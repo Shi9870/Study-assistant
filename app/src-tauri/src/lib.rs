@@ -1,4 +1,5 @@
 mod attention;
+pub mod profiles;
 pub mod storage;
 pub mod timer;
 mod tray;
