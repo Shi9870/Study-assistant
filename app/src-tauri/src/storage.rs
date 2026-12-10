@@ -57,6 +57,9 @@ const MIGRATIONS: &[Step] = &[
     Step::Sql(crate::calendar_store::MIGRATION_V8),
     // v9: calendar keyword rules and the user's own events.
     Step::Sql(crate::calendar_store::MIGRATION_V9),
+    // v10: when each calendar holiday first became one (open hours use it
+    // only from the next day).
+    Step::Sql(crate::holiday_eligibility::MIGRATION_V10),
 ];
 
 #[derive(Debug)]

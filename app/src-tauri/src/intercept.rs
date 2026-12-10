@@ -18,7 +18,7 @@ use crate::open_hours::{self, UnlockError, UnlockLevel};
 use crate::services::{OpenHours, Service};
 use crate::storage::Db;
 use crate::timer::{Millis, State as TimerState};
-use crate::{AppTimer, block_log, calendar_store, early_end, now_ms, service_store, sessions};
+use crate::{AppTimer, block_log, early_end, holiday_eligibility, now_ms, service_store, sessions};
 
 const LABEL: &str = "intercept";
 
@@ -114,7 +114,7 @@ pub struct ServiceStatus {
 
 pub fn status(db: &Db, timer: TimerState, service: Option<&Service>, now: Millis) -> ServiceStatus {
     let hours = service.map(|s| s.hours.clone());
-    let holidays = calendar_store::holidays_near(db, today(now));
+    let holidays = holiday_eligibility::near(db, today(now));
     let next_open_ms = hours
         .as_ref()
         .and_then(|h| open_hours::next_open_start(h, &holidays, block_log::to_local(now)))
@@ -250,7 +250,7 @@ pub fn finish(
     let service = service_store::get(db, service_id).map_err(|_| UnlockFailure::NotFound)?;
     let until = block_log::to_ms(open_hours::unlock_until(
         &service.hours,
-        &calendar_store::holidays_near(db, today(now)),
+        &holiday_eligibility::near(db, today(now)),
         block_log::to_local(now),
     ));
     let reason = level.needs_reason().then_some(reason);

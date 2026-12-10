@@ -221,6 +221,7 @@ pub fn calendar_rules_get(db: State<Db>) -> Result<Vec<Rule>, RuleError> {
 pub fn calendar_rules_set(db: State<Db>, rules: Vec<Rule>) -> Result<Vec<Rule>, RuleError> {
     let rules = validate(rules)?;
     save(&db, &rules)?;
+    crate::holiday_eligibility::sync_now(&db);
     Ok(rules)
 }
 

@@ -10,6 +10,7 @@ mod consent;
 mod discord;
 pub mod domains;
 mod early_end;
+mod holiday_eligibility;
 mod hotkeys;
 pub mod ics;
 mod idle;
@@ -354,6 +355,7 @@ pub fn run() {
         .setup(|app| {
             let (db, error) = open_db(app);
             let _ = profiles::seed_builtins(&db);
+            holiday_eligibility::sync_now(&db);
             let config = profile_commands::active(&db)
                 .map(|p| p.data.timer)
                 .unwrap_or_else(|_| TimerConfig::default());

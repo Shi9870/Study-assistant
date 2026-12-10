@@ -18,8 +18,8 @@ use tauri::{AppHandle, State};
 use tauri_plugin_dialog::DialogExt;
 
 use crate::calendar_rules::{self, Category};
+use crate::holiday_eligibility;
 use crate::ics::{self, When};
-use crate::open_hours::Holidays;
 use crate::storage::{Db, StorageError};
 use crate::timer::Millis;
 
@@ -384,7 +384,10 @@ pub struct ShownEvent {
 
 /// Midnight of a local date on this machine (one hour later if a DST change
 /// skips midnight).
-fn local_midnight(day: NaiveDate, local: &impl Fn(NaiveDateTime) -> Option<Millis>) -> Millis {
+pub(crate) fn local_midnight(
+    day: NaiveDate,
+    local: &impl Fn(NaiveDateTime) -> Option<Millis>,
+) -> Millis {
     let midnight = day.and_hms_opt(0, 0, 0).unwrap_or_default();
     local(midnight)
         .or_else(|| local(midnight + Duration::hours(1)))
@@ -482,9 +485,10 @@ pub fn events_between(
         .collect())
 }
 
-/// The days of all-day 假日 events from `from` (inclusive) to `to`
-/// (exclusive), with the current rules. Timed 假日 events do not make a
-/// day off.
+/// Calendar holidays: the days of all-day 假日 events from `from`
+/// (inclusive) to `to` (exclusive), with the current rules, in effect at
+/// once. Timed 假日 events do not make a day off. Open hours use only the
+/// eligible ones (`holiday_eligibility`).
 pub fn holidays_between(
     db: &Db,
     from: NaiveDate,
@@ -512,15 +516,6 @@ pub fn holidays_between(
         }
     }
     Ok(days)
-}
-
-/// The holidays the open-hours rules may look at on `today`: from yesterday
-/// (a window crossing midnight) to a week ahead (the next opening). None if
-/// the calendar cannot be read: the weekend rule still holds.
-pub fn holidays_near(db: &Db, today: NaiveDate) -> Holidays {
-    holidays_between(db, today - Duration::days(1), today + Duration::days(8))
-        .map(Holidays::new)
-        .unwrap_or_default()
 }
 
 /// Reads and parses a picked file, refusing large ones before reading them.
@@ -573,7 +568,9 @@ pub async fn calendar_import(
         ),
     };
     let now = chrono::Utc::now().timestamp_millis();
-    import(&db, target, &parsed, now, local_instant).map(Some)
+    let summary = import(&db, target, &parsed, now, local_instant)?;
+    holiday_eligibility::sync_now(&db);
+    Ok(Some(summary))
 }
 
 /// The seven days from `start` (YYYY-MM-DD, normally a Monday).
@@ -600,7 +597,9 @@ pub fn calendar_rename(
 
 #[tauri::command]
 pub fn calendar_delete(db: State<Db>, id: CalendarId) -> Result<bool, CalendarError> {
-    Ok(delete(&db, id)?)
+    let deleted = delete(&db, id)?;
+    holiday_eligibility::sync_now(&db);
+    Ok(deleted)
 }
 
 pub const MAX_TITLE: usize = 100;
@@ -802,12 +801,15 @@ pub fn delete_own(db: &Db, id: i64) -> Result<bool, StorageError> {
 
 #[tauri::command]
 pub fn calendar_own_add(db: State<Db>, event: OwnEvent) -> Result<i64, CalendarError> {
-    Ok(add_own(&db, &check(&event)?)?)
+    let id = add_own(&db, &check(&event)?)?;
+    holiday_eligibility::sync_now(&db);
+    Ok(id)
 }
 
 #[tauri::command]
 pub fn calendar_own_update(db: State<Db>, id: i64, event: OwnEvent) -> Result<(), CalendarError> {
     if update_own(&db, id, &check(&event)?)? {
+        holiday_eligibility::sync_now(&db);
         Ok(())
     } else {
         Err(CalendarError::NotEditable)
@@ -817,6 +819,7 @@ pub fn calendar_own_update(db: State<Db>, id: i64, event: OwnEvent) -> Result<()
 #[tauri::command]
 pub fn calendar_own_delete(db: State<Db>, id: i64) -> Result<(), CalendarError> {
     if delete_own(&db, id)? {
+        holiday_eligibility::sync_now(&db);
         Ok(())
     } else {
         Err(CalendarError::NotEditable)

@@ -348,7 +348,8 @@ function syncOwnFields() {
   $("own-end-wrap").hidden = f.category === "deadline";
   let note = "";
   if (f.category === "deadline" && !f.allDay) note = "截止日只需要一個時間。";
-  else if (f.category === "holiday" && f.allDay) note = "這幾天的開放時段會改用假日的設定。";
+  else if (f.category === "holiday" && f.allDay)
+    note = "這幾天的開放時段會改用假日的設定；當天才設定的，要到隔天才算。";
   else if (!f.allDay) {
     const r = ownPayload(f);
     if ("ok" in r && r.overnight) note = "結束時間不晚於開始時間，會算到隔天。";

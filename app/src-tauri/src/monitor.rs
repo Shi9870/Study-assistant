@@ -153,7 +153,7 @@ impl RuleInputs {
             rounds_today: sessions::focus_completed_on(db, &sessions::local_date(now)).unwrap_or(0),
             early_open: crate::blocking_prefs::current(db, block_log::to_local(now).date())
                 .early_open,
-            holidays: crate::calendar_store::holidays_near(db, block_log::to_local(now).date()),
+            holidays: crate::holiday_eligibility::near(db, block_log::to_local(now).date()),
         }
     }
 
