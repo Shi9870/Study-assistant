@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="stylesheet" href="/src/styles.css" />
+    <link rel="stylesheet" href="/src/settings.css" />
+    <title>設定</title>
+    <script type="module" src="/src/settings.ts"></script>
+  </head>
+  <body class="prefs-window">
+    <nav class="cat-list" aria-label="設定分類">
+      <ul id="cat-list"></ul>
+    </nav>
+
+    <div id="cat-pane" class="cat-pane settings">
+      <section id="page-timer" class="page" hidden>
+        <h2 id="timer-title">計時</h2>
+        <p id="timer-profile" class="hint left"></p>
+        <label>專注（分:秒）<input name="focus" class="duration" type="text" inputmode="numeric" placeholder="50:00" /></label>
+        <label>短休息（分:秒）<input name="short" class="duration" type="text" inputmode="numeric" placeholder="10:00" /></label>
+        <label>長休息（分:秒）<input name="long" class="duration" type="text" inputmode="numeric" placeholder="30:00" /></label>
+        <label>每幾輪長休息<input name="every" type="number" min="1" max="12" /></label>
+        <label class="check"><input name="auto" type="checkbox" />休息結束後自動開始專注</label>
+        <p class="hint left">變更會在下一段開始時生效。</p>
+      </section>
+
+      <section id="page-alerts" class="page" hidden>
+        <h2>提醒</h2>
+        <label class="check"><input name="raise" type="checkbox" />時間到時把視窗帶到最前面</label>
+        <label class="check"><input name="toast" type="checkbox" />時間到時顯示 Windows 通知</label>
+        <label class="check"><input name="sound" type="checkbox" />時間到時播放提示音</label>
+        <label>音量<span class="row"><input name="volume" type="range" min="0" max="1" step="0.05" /><button id="sound-test" class="small" type="button">試聽</button></span></label>
+      </section>
+
+      <section id="page-idle" class="page" hidden>
+        <h2>離開與閒置</h2>
+        <label>沒有操作幾分鐘後暫停<input name="idle" type="number" min="1" max="60" /></label>
+        <p class="hint left">要先在「隱私權限」打開「閒置偵測」才會生效。</p>
+        <label class="check"><input name="keepAwake" type="checkbox" />離開一下時讓電腦不進入睡眠</label>
+      </section>
+
+      <section id="page-hotkeys" class="page" hidden>
+        <h2>快捷鍵</h2>
+        <p class="hint left">這一頁的開關立即生效，不需要按「套用」。</p>
+        <label class="check"><input id="hotkeys-enabled" type="checkbox" />啟用快捷鍵</label>
+        <ul id="hotkeys-list" class="hotkey-list"></ul>
+        <p class="hint left">主視窗在最前面時，直接按 F 或 A 也可以。</p>
+      </section>
+
+      <section id="page-blocking" class="page" hidden>
+        <h2>封鎖</h2>
+        <p class="hint left">要封鎖的程式與網站、開放時段，以及「仍要開啟」的門檻，在獨立的封鎖設定視窗裡設定。</p>
+        <button id="open-blocking" class="small" type="button">服務與開放時段…</button>
+      </section>
+
+      <section id="page-phone" class="page" hidden>
+        <h2>手機提醒（Discord）</h2>
+        <p class="hint left">這一頁的設定按各自的「儲存」立即生效，不需要按「套用」。</p>
+        <p id="phone-state" class="hint left"></p>
+        <fieldset id="phone-fields" class="phone-fields">
+          <label>Bot 金鑰<span class="row"><input id="phone-token" class="secret" type="password" autocomplete="off" spellcheck="false" placeholder="貼上後按儲存" /><button id="phone-token-save" class="small" type="button">儲存</button></span></label>
+          <label>你的使用者 ID<span class="row"><input id="phone-user" class="snowflake" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" /><button id="phone-user-save" class="small" type="button">儲存</button></span></label>
+          <button id="phone-test" class="small" type="button">送出測試訊息</button>
+        </fieldset>
+        <div class="link-row"><span id="phone-token-state" class="hint left"></span><button id="phone-token-clear" class="small ghost" type="button">清除金鑰</button></div>
+        <span id="phone-msg" class="hint warn"></span>
+        <details class="phone-steps">
+          <summary>怎麼設定</summary>
+          <ol>
+            <li>到 Discord Developer Portal（discord.com/developers/applications）按「New Application」，取個名字。</li>
+            <li>左邊選「Bot」，按「Reset Token」並複製，貼到上面的「Bot 金鑰」後按儲存。</li>
+            <li>左邊選「OAuth2」，在 URL Generator 勾「bot」，用產生的網址把 Bot 加進一個你自己的伺服器（沒有的話先建一個只有你的伺服器）。Bot 要跟你在同一個伺服器才能私訊你。</li>
+            <li>在 Discord 的「設定 → 進階」打開「開發者模式」，然後在自己的頭像上按右鍵選「複製使用者 ID」，貼到上面後按儲存。</li>
+            <li>按「送出測試訊息」，手機收到就完成了。</li>
+          </ol>
+        </details>
+      </section>
+
+      <section id="page-privacy" class="page" hidden>
+        <h2>隱私權限</h2>
+        <p class="hint left">開關立即生效，不需要按「套用」。打開前會先說明會讀取什麼。</p>
+        <div id="privacy-switches" class="privacy-box-list"></div>
+      </section>
+    </div>
+
+    <footer class="cat-actions">
+      <span id="settings-msg" class="hint warn" role="status"></span>
+      <button id="btn-ok" class="primary" type="button">確定</button>
+      <button id="btn-cancel" class="ghost" type="button">取消</button>
+      <button id="btn-apply" type="button" disabled>套用</button>
+    </footer>
+
+    <dialog id="leave-confirm" class="consent-dialog">
+      <h2>還有變更沒有套用</h2>
+      <p class="consent-text">現在離開的話，這些變更不會儲存。</p>
+      <div class="dialog-actions">
+        <button id="leave-stay" class="primary" type="button">繼續編輯</button>
+        <button id="leave-discard" class="ghost" type="button">不儲存，離開</button>
+      </div>
+    </dialog>
+  </body>
+</html>

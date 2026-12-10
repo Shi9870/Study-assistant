@@ -26,6 +26,7 @@ mod service_pending;
 mod service_store;
 pub mod services;
 pub mod sessions;
+mod settings_window;
 mod site_rules;
 mod stats;
 pub mod storage;
@@ -404,6 +405,7 @@ pub fn run() {
             service_store::service_restore,
             service_store::service_cancel_pending,
             blocking_window::open_blocking_window,
+            settings_window::open_settings_window,
             blocking_window::service_preview,
             programs::pick_program,
             programs::store_apps_list,

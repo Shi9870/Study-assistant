@@ -1,14 +1,12 @@
 import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
-import { type Profile, type TimerConfig, errorText, initProfiles, setPickerLocked } from "./profiles-ui";
+import { emit, listen } from "@tauri-apps/api/event";
+import { type Profile, type ProfileList, initProfiles, setPickerLocked } from "./profiles-ui";
 import { mountEarlyEnd } from "./early-end-ui";
-import { onConsentChanged, renderPrivacySwitches } from "./privacy";
-import { mountPhone, refreshPhone } from "./phone-ui";
-import { listenWindowKeys, mountHotkeys, refreshHotkeys } from "./hotkeys-ui";
+import { listenWindowKeys } from "./hotkeys-ui";
 import { makeToast } from "./toast";
-import { fmt, loadAlerts, loadKeepAwake, parseDuration, saveAlerts, saveKeepAwake } from "./local-prefs";
+import { fmt, loadAlerts, loadKeepAwake, saveAlerts, saveKeepAwake } from "./local-prefs";
 import { mountStats } from "./stats-ui";
-import { type Cue, loadPrefs, play, savePrefs, unlock } from "./sound";
+import { type Cue, play, unlock } from "./sound";
 import {
   type AwayReason,
   type AwaySnapshot,
@@ -17,7 +15,6 @@ import {
   awayLabel,
   extendButton,
   idleText,
-  parseIdleMinutes,
   parseMinutes,
   WELCOME_NOTE,
   returnNote,
@@ -217,63 +214,16 @@ function mountAway() {
   $("btn-extend").addEventListener("click", () => call("away_extend"));
 }
 
-function fillSettings() {
-  const f = $<HTMLFormElement>("settings-form").elements as unknown as Record<string, HTMLInputElement>;
-  $("settings-title").textContent = `計時設定 · ${active.name}`;
-  f.focus.value = fmt(active.timer.focusMs);
-  f.short.value = fmt(active.timer.shortBreakMs);
-  f.long.value = fmt(active.timer.longBreakMs);
-  f.every.value = String(active.timer.longBreakEvery);
-  f.idle.value = String(idleMinutes);
-  f.auto.checked = active.timer.autoStartFocus;
-  const alerts = loadAlerts();
-  f.raise.checked = alerts.raise;
-  f.toast.checked = alerts.toast;
-  f.keepAwake.checked = loadKeepAwake();
-  const sound = loadPrefs();
-  f.sound.checked = sound.enabled;
-  f.volume.value = String(sound.volume);
-}
-
-async function saveSettings(e: SubmitEvent) {
-  e.preventDefault();
-  const f = (e.target as HTMLFormElement).elements as unknown as Record<string, HTMLInputElement>;
-  const idle = parseIdleMinutes(f.idle.value);
-  if (idle === null) {
-    $("settings-msg").textContent = "沒有操作的分鐘數是 1 到 60";
-    return;
-  }
-  try {
-    const next: TimerConfig = {
-      focusMs: parseDuration(f.focus.value),
-      shortBreakMs: parseDuration(f.short.value),
-      longBreakMs: parseDuration(f.long.value),
-      longBreakEvery: Number(f.every.value),
-      autoStartFocus: f.auto.checked,
-    };
-    active = await invoke<Profile>("profile_save", { profile: { ...active, timer: next } });
-    savePrefs({ enabled: f.sound.checked, volume: Number(f.volume.value) });
-    await saveAlerts({ raise: f.raise.checked, toast: f.toast.checked });
-    await saveKeepAwake(f.keepAwake.checked);
-    await invoke("idle_threshold_set", { minutes: idle });
-    idleMinutes = idle;
-    $("settings-msg").textContent = "";
-    $<HTMLDialogElement>("settings").close();
-    render(await invoke<Snapshot>("timer_snapshot"));
-  } catch (err) {
-    // parseDuration throws a plain Error; the backend returns a typed ProfileError.
-    $("settings-msg").textContent =
-      err instanceof Error ? "時間格式是 分:秒，範圍 0:05 到 240:00" : errorText(err);
-  }
-}
-
 window.addEventListener("DOMContentLoaded", async () => {
   toast = makeToast($("toast"));
   await listen<string>("hotkey:refused", (e) => toast(e.payload));
   $("ring-progress").setAttribute("stroke-dasharray", String(RING));
   await initProfiles({
     get: () => active,
-    set: (p) => (active = p),
+    set: (p) => {
+      active = p;
+      void emit("profile:changed"); // keeps an open settings window in step
+    },
     refresh: async () => render(await invoke<Snapshot>("timer_snapshot")),
   });
   await saveAlerts(loadAlerts());
@@ -293,19 +243,11 @@ window.addEventListener("DOMContentLoaded", async () => {
   $("btn-skip").addEventListener("click", () => call("timer_skip_break"));
   $("btn-stop").addEventListener("click", stopTimer);
   mountAway();
-  mountPhone();
-  mountHotkeys();
   mountStats();
   listenWindowKeys((next) => {
     if (next) return render(next as Snapshot);
     const resting = snap?.state === "running" && snap.phase !== "focus";
     toast(resting ? "休息中，F 不動作" : "目前狀態不能這樣操作");
-  });
-  // Consent changed (here or in another window): keep the open settings in step.
-  onConsentChanged(() => {
-    if (!$<HTMLDialogElement>("settings").open) return;
-    void renderPrivacySwitches($("privacy-switches"));
-    void refreshPhone();
   });
   // Esc closes the dialog: treat it like 取消.
   $("early-end").addEventListener("cancel", () => {
@@ -313,21 +255,16 @@ window.addEventListener("DOMContentLoaded", async () => {
     closeEarlyEnd();
   });
   $("overlay-stop").addEventListener("click", () => call("timer_stop"));
-  $<HTMLFormElement>("settings-form").addEventListener("submit", saveSettings);
   $("btn-settings").addEventListener("click", () => {
-    fillSettings();
-    void renderPrivacySwitches($("privacy-switches"));
-    $("phone-msg").textContent = "";
-    void refreshPhone();
-    void refreshHotkeys();
-    $("settings-msg").textContent = "變更會在下一段開始時生效";
-    $<HTMLDialogElement>("settings").showModal();
+    invoke("open_settings_window").catch(() => toast("無法開啟設定視窗"));
   });
-  $("settings-cancel").addEventListener("click", () => $<HTMLDialogElement>("settings").close());
-  $("settings-blocking").addEventListener("click", () => {
-    invoke("open_blocking_window").catch(() => {
-      $("settings-msg").textContent = "無法開啟封鎖設定視窗";
-    });
+  // Saved in the settings window: pick up the new lengths and idle minutes.
+  await listen("settings:changed", async () => {
+    idleMinutes = await invoke<number>("idle_threshold_get");
+    const list = await invoke<ProfileList>("profiles_list");
+    const p = list.profiles.find((x) => x.id === list.activeId);
+    if (p) active = p;
+    render(await invoke<Snapshot>("timer_snapshot"));
   });
 
   // Chime only for time-driven transitions, not for the user's own clicks.
@@ -348,10 +285,6 @@ window.addEventListener("DOMContentLoaded", async () => {
     }
   });
   document.addEventListener("pointerdown", unlock);
-  $("sound-test").addEventListener("click", () => {
-    const f = $<HTMLFormElement>("settings-form").elements as unknown as Record<string, HTMLInputElement>;
-    play("breakEnd", { enabled: true, volume: Number(f.volume.value) });
-  });
 
   await listen<Snapshot>("timer:snapshot", (e) => render(e.payload));
   render(await invoke<Snapshot>("timer_snapshot"));

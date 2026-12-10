@@ -10,10 +10,15 @@ export default defineConfig(() => ({
   //
   // 1. prevent Vite from obscuring rust errors
   clearScreen: false,
-  // Three pages: the timer, blocking-settings and intercept windows.
+  // Four pages: the timer, settings, blocking-settings and intercept windows.
   build: {
     rolldownOptions: {
-      input: { main: "index.html", blocking: "blocking.html", intercept: "intercept.html" },
+      input: {
+        main: "index.html",
+        settings: "settings.html",
+        blocking: "blocking.html",
+        intercept: "intercept.html",
+      },
     },
   },
   // 2. tauri expects a fixed port, fail if that port is not available

@@ -22,7 +22,7 @@ export type Profile = {
   reviewAllow: string[];
 };
 type Service = { id: number; name: string };
-type ProfileList = { profiles: Profile[]; activeId: number | null };
+export type ProfileList = { profiles: Profile[]; activeId: number | null };
 type ProfileError = { type: string; value?: string };
 
 /** Hooks into the rest of the UI. */
