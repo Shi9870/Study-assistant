@@ -22,6 +22,9 @@ mod monitor;
 pub mod native;
 pub mod open_hours;
 mod phone;
+// Not used by a command until the proposal commands land.
+#[allow(dead_code)]
+mod plan_engine;
 mod plan_settings;
 mod plan_tasks;
 pub mod processes;
