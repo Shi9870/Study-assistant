@@ -8,22 +8,14 @@
 //!
 //! The app answers on the pipe (`spawn_server`). Messages use Chrome's
 //! framing on both sides: a 4-byte little-endian length, then UTF-8 JSON.
-//! The extension asks for the rules every few seconds; the app answers
-//! "unchanged" when nothing changed since its last answer on that link.
-//! Without consent the app answers "disabled" and the extension blocks
-//! nothing.
+//! What may be asked, and the answers, are in `link.rs`.
 
 use std::io::{self, Read, Write};
-
-use serde::{Deserialize, Serialize};
-
-use crate::site_rules::SiteRule;
 
 /// The host name registered with Chrome; also in the extension.
 pub const HOST_NAME: &str = "dev.shi9870.studyassistant";
 /// The extension's id, fixed by the `key` in its manifest.
 pub const EXTENSION_ID: &str = "jcijflkamabmflejppadihfbikhmecie";
-pub const PROTOCOL: u32 = 1;
 /// Chrome's limit for messages to the extension.
 const MAX_FRAME: usize = 1024 * 1024;
 
@@ -57,76 +49,6 @@ pub fn write_frame(w: &mut impl Write, data: &[u8]) -> io::Result<()> {
     w.write_all(&(data.len() as u32).to_le_bytes())?;
     w.write_all(data)?;
     w.flush()
-}
-
-#[derive(Debug, PartialEq, Eq, Deserialize)]
-#[serde(tag = "type", rename_all = "camelCase")]
-pub enum Request {
-    Hello { protocol: u32 },
-    Rules,
-}
-
-#[derive(Debug, PartialEq, Eq, Serialize)]
-#[serde(
-    tag = "type",
-    rename_all = "camelCase",
-    rename_all_fields = "camelCase"
-)]
-pub enum Response {
-    Hello {
-        protocol: u32,
-    },
-    Rules {
-        rules: Vec<SiteRule>,
-    },
-    Unchanged,
-    /// No consent: block nothing.
-    Disabled,
-    Error {
-        message: String,
-    },
-}
-
-/// One extension link. Remembers what it last sent.
-#[derive(Default)]
-pub struct Session {
-    last: Option<Vec<SiteRule>>,
-}
-
-impl Session {
-    /// Answers one request. `enabled` is the user's consent; `current`
-    /// computes the rules in force.
-    pub fn respond(
-        &mut self,
-        raw: &[u8],
-        enabled: bool,
-        current: impl FnOnce() -> Vec<SiteRule>,
-    ) -> Response {
-        let Ok(req) = serde_json::from_slice::<Request>(raw) else {
-            return Response::Error {
-                message: "unknown request".into(),
-            };
-        };
-        if !enabled {
-            self.last = None;
-            return Response::Disabled;
-        }
-        match req {
-            Request::Hello { .. } => {
-                self.last = None;
-                Response::Hello { protocol: PROTOCOL }
-            }
-            Request::Rules => {
-                let rules = current();
-                if self.last.as_ref() == Some(&rules) {
-                    Response::Unchanged
-                } else {
-                    self.last = Some(rules.clone());
-                    Response::Rules { rules }
-                }
-            }
-        }
-    }
 }
 
 /// The pipe for this Windows user.
@@ -201,11 +123,17 @@ mod server {
     };
     use windows::core::HSTRING;
 
-    use super::{Session, pipe_name, read_frame, write_frame};
+    use super::{pipe_name, read_frame, write_frame};
     use crate::consent::{self, Capability};
+    use crate::early_end::{EarlyEnd, EarlyEndError, Status};
+    use crate::intercept::{self, UnlockFailure, UnlockTicket};
+    use crate::link::{Backend, Session, SiteView};
     use crate::monitor::RuleInputs;
+    use crate::open_hours::{Verdict, verdict};
+    use crate::site_rules::SiteRule;
     use crate::storage::Db;
-    use crate::{now_ms, service_store, site_rules};
+    use crate::timer::Millis;
+    use crate::{AppTimer, now_ms, service_store, site_rules};
 
     /// One pipe instance, connected to a client. `None` if the pipe could
     /// not be made (for example another copy of the app already serves it).
@@ -240,17 +168,98 @@ mod server {
         }
     }
 
+    /// The running app, as the extension's link sees it.
+    struct AppBackend<'a> {
+        app: &'a AppHandle,
+    }
+
+    impl AppBackend<'_> {
+        fn db(&self) -> tauri::State<'_, Db> {
+            self.app.state::<Db>()
+        }
+    }
+
+    impl Backend for AppBackend<'_> {
+        fn rules(&mut self) -> Vec<SiteRule> {
+            let db = self.db();
+            let inputs = RuleInputs::read(self.app, &db, now_ms());
+            let services = service_store::list(&db).unwrap_or_default();
+            site_rules::compute(&services, &inputs.other_domains, &inputs.context())
+        }
+
+        fn info(&mut self, service_id: Option<i64>) -> Option<SiteView> {
+            let db = self.db();
+            let now = now_ms();
+            let service = match service_id {
+                Some(id) => Some(service_store::get(&db, id).ok()?),
+                None => None,
+            };
+            let inputs = RuleInputs::read(self.app, &db, now);
+            let ctx = inputs.context();
+            // Other domains are blocked during focus only.
+            let v = service.as_ref().map_or(
+                Verdict {
+                    focus: ctx.focus_active,
+                    hours: false,
+                },
+                |s| verdict(s, &ctx),
+            );
+            let timer = self
+                .app
+                .state::<AppTimer>()
+                .0
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .state();
+            Some(SiteView {
+                service_name: service.as_ref().map(|s| s.name.clone()),
+                focus: v.focus,
+                hours: v.hours,
+                status: intercept::status(&db, timer, service.as_ref(), now),
+            })
+        }
+
+        fn start_focus(&mut self) -> bool {
+            crate::start_focus(self.app).is_ok()
+        }
+
+        fn unlock_begin(&mut self, service_id: i64) -> UnlockTicket {
+            let waits = self.app.state::<intercept::UnlockWaits>();
+            intercept::begin(&self.db(), &waits, service_id, now_ms())
+        }
+
+        fn unlock_finish(
+            &mut self,
+            service_id: i64,
+            reason: &str,
+        ) -> Result<Millis, UnlockFailure> {
+            let waits = self.app.state::<intercept::UnlockWaits>();
+            intercept::finish(&self.db(), &waits, service_id, reason, now_ms())
+        }
+
+        fn focus_end_begin(&mut self) -> Result<Status, EarlyEndError> {
+            crate::end_focus_begin(self.app)
+        }
+
+        fn focus_end_status(&mut self) -> Option<Status> {
+            self.app.state::<EarlyEnd>().status(now_ms())
+        }
+
+        fn focus_end_finish(&mut self, code: &str) -> Result<(), EarlyEndError> {
+            crate::end_focus_finish(self.app, code).map(|_| ())
+        }
+
+        fn focus_end_cancel(&mut self) {
+            self.app.state::<EarlyEnd>().clear();
+        }
+    }
+
     fn serve(app: AppHandle, mut conn: File) {
         let mut session = Session::default();
         while let Ok(Some(msg)) = read_frame(&mut conn) {
-            let db = app.state::<Db>();
-            let enabled = consent::granted(&db, Capability::BrowserExtension).unwrap_or(false);
-            let answer = session.respond(&msg, enabled, || {
-                let now = now_ms();
-                let inputs = RuleInputs::read(&app, &db, now);
-                let services = service_store::list(&db).unwrap_or_default();
-                site_rules::compute(&services, &inputs.other_domains, &inputs.context())
-            });
+            let enabled =
+                consent::granted(&app.state::<Db>(), Capability::BrowserExtension).unwrap_or(false);
+            let answer = session.respond(&msg, enabled, &mut AppBackend { app: &app });
             let Ok(bytes) = serde_json::to_vec(&answer) else {
                 return;
             };
@@ -295,16 +304,6 @@ mod tests {
     use super::*;
     use std::io::Cursor;
 
-    fn rule(d: &str) -> SiteRule {
-        SiteRule {
-            domain: d.into(),
-            except: vec![],
-            service_id: Some(1),
-            focus: true,
-            hours: false,
-        }
-    }
-
     #[test]
     fn frames_round_trip() {
         let mut buf = Vec::new();
@@ -321,84 +320,5 @@ mod tests {
     fn oversized_frames_are_refused() {
         let mut r = Cursor::new(((MAX_FRAME + 1) as u32).to_le_bytes().to_vec());
         assert!(read_frame(&mut r).is_err());
-    }
-
-    #[test]
-    fn rules_are_sent_once_until_they_change() {
-        let mut s = Session::default();
-        let ask = br#"{"type":"rules"}"#;
-        assert_eq!(
-            s.respond(ask, true, || vec![rule("youtube.com")]),
-            Response::Rules {
-                rules: vec![rule("youtube.com")]
-            }
-        );
-        assert_eq!(
-            s.respond(ask, true, || vec![rule("youtube.com")]),
-            Response::Unchanged
-        );
-        assert_eq!(
-            s.respond(ask, true, Vec::new),
-            Response::Rules { rules: vec![] }
-        );
-        // A new hello means a fresh start: the rules are sent again.
-        assert_eq!(
-            s.respond(br#"{"type":"hello","protocol":1}"#, true, Vec::new),
-            Response::Hello { protocol: PROTOCOL }
-        );
-        assert_eq!(
-            s.respond(ask, true, Vec::new),
-            Response::Rules { rules: vec![] }
-        );
-    }
-
-    #[test]
-    fn without_consent_nothing_is_blocked() {
-        let mut s = Session::default();
-        let ask = br#"{"type":"rules"}"#;
-        s.respond(ask, true, || vec![rule("youtube.com")]);
-        assert_eq!(
-            s.respond(ask, false, || panic!("rules are not read without consent")),
-            Response::Disabled
-        );
-        // Given again: the rules are sent afresh.
-        assert!(matches!(
-            s.respond(ask, true, || vec![rule("youtube.com")]),
-            Response::Rules { .. }
-        ));
-    }
-
-    #[test]
-    fn unknown_messages_get_an_error() {
-        let mut s = Session::default();
-        assert!(matches!(
-            s.respond(br#"{"type":"unlockEverything"}"#, true, Vec::new),
-            Response::Error { .. }
-        ));
-        assert!(matches!(
-            s.respond(b"not json", true, Vec::new),
-            Response::Error { .. }
-        ));
-    }
-
-    #[test]
-    fn rules_serialize_for_the_extension() {
-        let v = serde_json::to_value(Response::Rules {
-            rules: vec![SiteRule {
-                domain: "youtube.com".into(),
-                except: vec!["music.youtube.com".into()],
-                service_id: Some(3),
-                focus: false,
-                hours: true,
-            }],
-        })
-        .unwrap();
-        assert_eq!(
-            v,
-            serde_json::json!({"type": "rules", "rules": [{
-                "domain": "youtube.com", "except": ["music.youtube.com"],
-                "serviceId": 3, "focus": false, "hours": true
-            }]})
-        );
     }
 }

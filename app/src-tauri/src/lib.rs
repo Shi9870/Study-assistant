@@ -7,6 +7,7 @@ mod consent;
 pub mod domains;
 mod early_end;
 mod intercept;
+mod link;
 mod loosening;
 mod monitor;
 pub mod native;
@@ -56,10 +57,10 @@ fn publish(app: &AppHandle, events: &[Event], snap: &Snapshot) {
 /// Runs one timer action under the lock, then publishes the result.
 fn act(
     app: &AppHandle,
-    timer: &State<AppTimer>,
     f: impl FnOnce(&mut Timer, Millis) -> Result<Vec<Event>, TimerError>,
 ) -> Result<Snapshot, TimerError> {
     let now = now_ms();
+    let timer = app.state::<AppTimer>();
     let (events, snap) = {
         let mut t = timer.0.lock().unwrap_or_else(|e| e.into_inner());
         let events = f(&mut t, now)?;
@@ -75,31 +76,36 @@ fn timer_snapshot(timer: State<AppTimer>) -> Snapshot {
     t.snapshot(now_ms())
 }
 
-#[tauri::command]
-fn timer_start(app: AppHandle, timer: State<AppTimer>) -> Result<Snapshot, TimerError> {
-    act(&app, &timer, Timer::start)
+/// Starts a focus round (timer idle or waiting for the next round).
+pub(crate) fn start_focus(app: &AppHandle) -> Result<Snapshot, TimerError> {
+    act(app, Timer::start)
 }
 
 #[tauri::command]
-fn timer_pause(app: AppHandle, timer: State<AppTimer>) -> Result<Snapshot, TimerError> {
-    act(&app, &timer, Timer::pause)
+fn timer_start(app: AppHandle) -> Result<Snapshot, TimerError> {
+    start_focus(&app)
 }
 
 #[tauri::command]
-fn timer_resume(app: AppHandle, timer: State<AppTimer>) -> Result<Snapshot, TimerError> {
-    act(&app, &timer, Timer::resume)
+fn timer_pause(app: AppHandle) -> Result<Snapshot, TimerError> {
+    act(&app, Timer::pause)
 }
 
 #[tauri::command]
-fn timer_skip_break(app: AppHandle, timer: State<AppTimer>) -> Result<Snapshot, TimerError> {
-    act(&app, &timer, Timer::skip_break)
+fn timer_resume(app: AppHandle) -> Result<Snapshot, TimerError> {
+    act(&app, Timer::resume)
+}
+
+#[tauri::command]
+fn timer_skip_break(app: AppHandle) -> Result<Snapshot, TimerError> {
+    act(&app, Timer::skip_break)
 }
 
 /// Ends a break or the wait for the next round. Focus is ended only
 /// through `focus_end_finish`, behind the cooldown and code.
 #[tauri::command]
-fn timer_stop(app: AppHandle, timer: State<AppTimer>) -> Result<Snapshot, TimerError> {
-    act(&app, &timer, |t, now| {
+fn timer_stop(app: AppHandle) -> Result<Snapshot, TimerError> {
+    act(&app, |t, now| {
         if early_end::in_focus(t.state()) {
             Err(TimerError::InvalidTransition { action: "stop" })
         } else {
@@ -108,17 +114,44 @@ fn timer_stop(app: AppHandle, timer: State<AppTimer>) -> Result<Snapshot, TimerE
     })
 }
 
-/// "結束" during focus: starts (or reports) the cooldown.
-#[tauri::command]
-fn focus_end_begin(
-    timer: State<AppTimer>,
-    early: State<early_end::EarlyEnd>,
+/// "結束" during focus: starts (or reports) the cooldown. Shared by every
+/// window and the browser's blocked page.
+pub(crate) fn end_focus_begin(
+    app: &AppHandle,
 ) -> Result<early_end::Status, early_end::EarlyEndError> {
-    let focus = early_end::in_focus(timer.0.lock().unwrap_or_else(|e| e.into_inner()).state());
-    if !focus {
+    let state = app
+        .state::<AppTimer>()
+        .0
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .state();
+    if !early_end::in_focus(state) {
         return Err(early_end::EarlyEndError::NotInFocus);
     }
-    Ok(early.begin(now_ms()))
+    Ok(app.state::<early_end::EarlyEnd>().begin(now_ms()))
+}
+
+/// Ends the focus round once the cooldown is over and the code matches.
+pub(crate) fn end_focus_finish(
+    app: &AppHandle,
+    code: &str,
+) -> Result<Snapshot, early_end::EarlyEndError> {
+    let early = app.state::<early_end::EarlyEnd>();
+    early.check(code, now_ms())?;
+    let ended = act(app, |t, now| {
+        if early_end::in_focus(t.state()) {
+            t.stop(now)
+        } else {
+            Err(TimerError::InvalidTransition { action: "stop" })
+        }
+    });
+    early.clear();
+    ended.map_err(|_| early_end::EarlyEndError::NotInFocus)
+}
+
+#[tauri::command]
+fn focus_end_begin(app: AppHandle) -> Result<early_end::Status, early_end::EarlyEndError> {
+    end_focus_begin(&app)
 }
 
 #[tauri::command]
@@ -132,24 +165,9 @@ fn focus_end_cancel(early: State<early_end::EarlyEnd>) {
     early.clear();
 }
 
-/// Ends the focus round once the cooldown is over and the code matches.
 #[tauri::command]
-fn focus_end_finish(
-    app: AppHandle,
-    timer: State<AppTimer>,
-    early: State<early_end::EarlyEnd>,
-    code: String,
-) -> Result<Snapshot, early_end::EarlyEndError> {
-    early.check(&code, now_ms())?;
-    let ended = act(&app, &timer, |t, now| {
-        if early_end::in_focus(t.state()) {
-            t.stop(now)
-        } else {
-            Err(TimerError::InvalidTransition { action: "stop" })
-        }
-    });
-    early.clear();
-    ended.map_err(|_| early_end::EarlyEndError::NotInFocus)
+fn focus_end_finish(app: AppHandle, code: String) -> Result<Snapshot, early_end::EarlyEndError> {
+    end_focus_finish(&app, &code)
 }
 
 /// Set when the database could not be opened; the app then runs on an

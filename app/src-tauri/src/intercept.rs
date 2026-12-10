@@ -94,11 +94,11 @@ pub fn set_cover(app: &AppHandle, on: bool) {
     }
 }
 
-#[derive(Serialize)]
+/// What the intercept window and the browser's blocked page show about a
+/// service right now.
+#[derive(Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct InterceptView {
-    #[serde(flatten)]
-    pub intercepted: Intercepted,
+pub struct ServiceStatus {
     pub open_hours: Option<OpenHours>,
     /// When the service next opens by its hours (ms), if it ever does.
     pub next_open_ms: Option<Millis>,
@@ -108,6 +108,31 @@ pub struct InterceptView {
     pub can_start_focus: bool,
     /// A focus round is running or paused right now.
     pub in_focus: bool,
+}
+
+pub fn status(db: &Db, timer: TimerState, service: Option<&Service>, now: Millis) -> ServiceStatus {
+    let hours = service.map(|s| s.hours.clone());
+    let next_open_ms = hours
+        .as_ref()
+        .and_then(|h| open_hours::next_open_start(h, block_log::to_local(now)))
+        .map(block_log::to_ms);
+    ServiceStatus {
+        open_hours: hours,
+        next_open_ms,
+        rounds_today: sessions::focus_completed_on(db, &sessions::local_date(now)).unwrap_or(0),
+        unlock_level: blocking_prefs::current(db, today(now)).unlock_level,
+        can_start_focus: matches!(timer, TimerState::Idle | TimerState::AwaitingStart),
+        in_focus: early_end::in_focus(timer),
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InterceptView {
+    #[serde(flatten)]
+    pub intercepted: Intercepted,
+    #[serde(flatten)]
+    pub status: ServiceStatus,
     /// The window covers the screen (see `set_cover`).
     pub covering: bool,
 }
@@ -126,21 +151,10 @@ pub fn intercept_current(
     let i = last.0.lock().unwrap_or_else(|e| e.into_inner()).clone()?;
     let now = now_ms();
     let service: Option<Service> = i.service_id.and_then(|id| service_store::get(&db, id).ok());
-    let hours = service.map(|s| s.hours);
-    let next_open_ms = hours
-        .as_ref()
-        .and_then(|h| open_hours::next_open_start(h, block_log::to_local(now)))
-        .map(block_log::to_ms);
     let state = timer.0.lock().unwrap_or_else(|e| e.into_inner()).state();
-    let can_start_focus = matches!(state, TimerState::Idle | TimerState::AwaitingStart);
     Some(InterceptView {
-        rounds_today: sessions::focus_completed_on(&db, &sessions::local_date(now)).unwrap_or(0),
-        unlock_level: blocking_prefs::current(&db, today(now)).unlock_level,
+        status: status(&db, state, service.as_ref(), now),
         intercepted: i,
-        open_hours: hours,
-        next_open_ms,
-        can_start_focus,
-        in_focus: early_end::in_focus(state),
         covering: covering.0.load(Ordering::SeqCst),
     })
 }
@@ -154,7 +168,7 @@ pub fn intercept_hide(window: WebviewWindow, covering: State<Covering>) {
     }
 }
 
-#[derive(Serialize)]
+#[derive(Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UnlockTicket {
     pub level: UnlockLevel,
@@ -372,17 +386,21 @@ mod tests {
                 hours: true,
                 access_denied: false,
             },
-            open_hours: Some(OpenHours::default()),
-            next_open_ms: None,
-            rounds_today: 0,
-            unlock_level: UnlockLevel::Lenient,
-            can_start_focus: true,
-            in_focus: false,
+            status: ServiceStatus {
+                open_hours: Some(OpenHours::default()),
+                next_open_ms: None,
+                rounds_today: 0,
+                unlock_level: UnlockLevel::Lenient,
+                can_start_focus: true,
+                in_focus: false,
+            },
             covering: false,
         };
         let v = serde_json::to_value(&view).unwrap();
         assert_eq!(v["hours"], serde_json::json!(true));
         assert!(v["openHours"]["weekday"].is_object());
         assert_eq!(v["serviceName"], "Steam");
+        assert_eq!(v["canStartFocus"], serde_json::json!(true));
+        assert_eq!(v["covering"], serde_json::json!(false));
     }
 }
