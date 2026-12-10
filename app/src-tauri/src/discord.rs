@@ -158,6 +158,9 @@ impl Client {
         let config = ureq::Agent::config_builder()
             .tls_config(tls)
             .http_status_as_error(false)
+            // Never follow a redirect: the token must only ever go to discord.com.
+            .max_redirects(0)
+            .https_only(true)
             .timeout_global(Some(Duration::from_secs(15)))
             .user_agent(USER_AGENT)
             .build();

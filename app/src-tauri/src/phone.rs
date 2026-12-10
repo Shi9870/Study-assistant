@@ -178,8 +178,19 @@ impl AwayLink for AppLink {
         std::thread::sleep(std::time::Duration::from_millis(ms));
     }
 
+    /// A failure is never silent: a Windows notification says so (SPEC F17).
     fn record(&self, result: Result<(), Failure>) {
         self.app.state::<LastFailure>().record(&result);
+        if result.is_err() {
+            use tauri_plugin_notification::NotificationExt;
+            let _ = self
+                .app
+                .notification()
+                .builder()
+                .title("手機提醒沒有送出")
+                .body("原因在「設定 → 手機提醒（Discord）」。")
+                .show();
+        }
     }
 }
 
