@@ -9,7 +9,7 @@ export default defineConfig(() => ({
   //
   // 1. prevent Vite from obscuring rust errors
   clearScreen: false,
-  // Four pages: the timer, settings, blocking-settings and intercept windows.
+  // The timer, settings, blocking-settings, intercept and calendar windows.
   build: {
     rolldownOptions: {
       input: {
@@ -17,6 +17,7 @@ export default defineConfig(() => ({
         settings: "settings.html",
         blocking: "blocking.html",
         intercept: "intercept.html",
+        calendar: "calendar.html",
       },
     },
   },

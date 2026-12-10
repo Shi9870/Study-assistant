@@ -614,6 +614,9 @@ button:disabled {
 .icon-stats svg {
   fill: currentColor;
 }
+.icon-calendar {
+  right: 82px;
+}
 .stats-head {
   display: flex;
   align-items: center;

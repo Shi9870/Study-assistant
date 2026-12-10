@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="stylesheet" href="/src/styles.css" />
+    <link rel="stylesheet" href="/src/calendar.css" />
+    <title>行事曆</title>
+    <script type="module" src="/src/calendar.ts"></script>
+  </head>
+  <body class="calendar">
+    <aside class="cal-side">
+      <h1>行事曆</h1>
+      <ul id="cal-list" class="cal-list"></ul>
+      <button id="cal-import" class="small" type="button">匯入行事曆（.ics）</button>
+      <button id="cal-rules" class="small ghost" type="button">分類規則</button>
+      <p class="hint left">匯入只讀取你選的檔案，不會連網。重新匯入同一個行事曆時，按它旁邊的「更新」。</p>
+    </aside>
+
+    <main class="cal-main">
+      <header class="cal-head">
+        <div class="cal-nav">
+          <button id="week-prev" class="small ghost" type="button" aria-label="上一週" title="上一週">←</button>
+          <button id="week-today" class="small" type="button">本週</button>
+          <button id="week-next" class="small ghost" type="button" aria-label="下一週" title="下一週">→</button>
+          <h2 id="week-label"></h2>
+        </div>
+        <button id="own-new" class="small primary" type="button">＋ 新增行程</button>
+      </header>
+
+      <p id="cal-empty" class="cal-empty" hidden>還沒有任何行程。按左邊的「匯入行事曆」選一個 .ics 檔，或按「＋ 新增行程」自己加。</p>
+
+      <div class="week" id="week">
+        <div class="week-days" id="week-days"></div>
+        <div class="week-allday" id="week-allday"></div>
+        <div class="week-scroll" id="week-scroll">
+          <div class="week-grid" id="week-grid">
+            <div class="week-hours" id="week-hours"></div>
+            <div class="week-cols" id="week-cols"></div>
+          </div>
+        </div>
+      </div>
+
+      <ul class="cal-legend" aria-label="分類">
+        <li><span class="swatch cat-busy"></span>忙碌</li>
+        <li><span class="swatch cat-exam"></span>考試</li>
+        <li><span class="swatch cat-deadline"></span>截止日</li>
+        <li><span class="swatch cat-holiday"></span>假日</li>
+        <li><span class="swatch cat-other"></span>其他</li>
+      </ul>
+    </main>
+
+    <!-- The user's own event -->
+    <dialog id="own-dialog" class="settings cal-dialog">
+      <form id="own-form" method="dialog">
+        <h2 id="own-heading">新增行程</h2>
+        <label>標題 <input id="own-title" type="text" maxlength="100" required /></label>
+        <label>地點（可不填） <input id="own-location" type="text" maxlength="100" /></label>
+        <label>分類 <select id="own-category"></select></label>
+        <label class="check"><input id="own-allday" type="checkbox" /> 全天</label>
+        <label>日期 <input id="own-date" type="date" /></label>
+        <div id="own-times" class="row-2">
+          <label>開始 <input id="own-start" type="time" /></label>
+          <label id="own-end-wrap">結束 <input id="own-end" type="time" /></label>
+        </div>
+        <label id="own-enddate-wrap" hidden>最後一天 <input id="own-enddate" type="date" /></label>
+        <p id="own-note" class="hint left"></p>
+        <p id="own-msg" class="hint warn left" role="alert"></p>
+        <div class="dialog-actions wrap">
+          <button id="own-delete" class="ghost danger" type="button">刪除</button>
+          <span class="spacer"></span>
+          <button id="own-cancel" class="ghost" type="button">取消</button>
+          <button id="own-save" class="primary" type="submit">儲存</button>
+        </div>
+      </form>
+    </dialog>
+
+    <!-- An imported event: read-only -->
+    <dialog id="info-dialog" class="settings cal-dialog">
+      <h2 id="info-title"></h2>
+      <p id="info-when" class="info-line"></p>
+      <p id="info-where" class="info-line"></p>
+      <p id="info-from" class="info-line"></p>
+      <p id="info-cat" class="info-line"></p>
+      <p class="hint left">匯入的行程不能在這裡修改。分類可以用「分類規則」調整；內容請在原本的行事曆改好後重新匯入。</p>
+      <div class="dialog-actions">
+        <button id="info-rules" class="ghost" type="button">分類規則</button>
+        <button id="info-close" class="primary" type="button">關閉</button>
+      </div>
+    </dialog>
+
+    <!-- Rename a calendar -->
+    <dialog id="rename-dialog" class="settings cal-dialog">
+      <form id="rename-form" method="dialog">
+        <h2>重新命名</h2>
+        <label>名稱 <input id="rename-input" type="text" maxlength="60" /></label>
+        <div class="dialog-actions">
+          <button id="rename-cancel" class="ghost" type="button">取消</button>
+          <button class="primary" type="submit">儲存</button>
+        </div>
+      </form>
+    </dialog>
+
+    <!-- Confirm a deletion -->
+    <dialog id="confirm-dialog" class="settings cal-dialog">
+      <h2 id="confirm-title"></h2>
+      <p id="confirm-text" class="hint left"></p>
+      <div class="dialog-actions">
+        <button id="confirm-no" class="ghost" type="button">取消</button>
+        <button id="confirm-yes" class="primary" type="button">刪除</button>
+      </div>
+    </dialog>
+
+    <!-- Keyword rules -->
+    <dialog id="rules-dialog" class="settings rules-dialog">
+      <h2>分類規則</h2>
+      <p class="hint left">
+        依標題分類匯入的行程：標題含有關鍵字就歸到那一類，不分大小寫，由上往下比對，第一條符合的生效。沒有符合的：有時間的算「忙碌」，全天的算「其他」。自己新增的行程不受規則影響。
+      </p>
+      <div class="rules-body">
+        <section>
+          <h3>規則</h3>
+          <ol id="rules-list" class="rules-list"></ol>
+          <button id="rules-add" class="small" type="button">＋ 新增規則</button>
+        </section>
+        <section>
+          <div class="rules-preview-head">
+            <h3>匯入的標題</h3>
+            <label class="check"><input id="rules-unmatched" type="checkbox" /> 只看沒有符合規則的</label>
+          </div>
+          <p id="rules-preview-empty" class="hint left" hidden>還沒有匯入的行程。</p>
+          <ul id="rules-preview" class="rules-preview"></ul>
+        </section>
+      </div>
+      <p id="rules-msg" class="hint warn left" role="alert"></p>
+      <div class="dialog-actions">
+        <button id="rules-cancel" class="ghost" type="button">取消</button>
+        <button id="rules-save" class="primary" type="button">儲存</button>
+      </div>
+    </dialog>
+
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  </body>
+</html>

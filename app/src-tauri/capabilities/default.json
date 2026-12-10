@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Capability for the timer, blocking-settings and intercept windows. Keep this list minimal.",
-  "windows": ["main", "blocking", "intercept"],
+  "description": "Capability for the timer, blocking-settings, intercept and calendar windows. Keep this list minimal.",
+  "windows": ["main", "blocking", "intercept", "calendar"],
   "permissions": ["core:default"]
 }

@@ -267,6 +267,9 @@ window.addEventListener("DOMContentLoaded", async () => {
     closeEarlyEnd();
   });
   $("overlay-stop").addEventListener("click", () => call("timer_stop"));
+  $("btn-calendar").addEventListener("click", () => {
+    invoke("open_calendar_window").catch(() => toast("無法開啟行事曆視窗"));
+  });
   $("btn-settings").addEventListener("click", () => {
     invoke("open_settings_window").catch(() => toast("無法開啟設定視窗"));
   });
