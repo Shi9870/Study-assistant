@@ -185,3 +185,7 @@ button:disabled { opacity: 0.5; cursor: not-allowed; filter: none; }
 .phone-steps { font-size: 13px; color: var(--muted); }
 .phone-steps summary { cursor: pointer; }
 .phone-steps ol { margin: 6px 0 0; padding-left: 20px; display: grid; gap: 4px; line-height: 1.5; }
+
+/* Idle pause card (idle detection) */
+.overlay.idle { background: color-mix(in srgb, var(--muted) 72%, transparent); }
+.overlay.idle .primary { background: var(--accent); border-color: var(--accent); }

@@ -48,6 +48,8 @@
         <label>短休息（分:秒）<input name="short" class="duration" type="text" inputmode="numeric" pattern="\d{1,3}(:[0-5]\d)?" placeholder="10:00" required /></label>
         <label>長休息（分:秒）<input name="long" class="duration" type="text" inputmode="numeric" pattern="\d{1,3}(:[0-5]\d)?" placeholder="30:00" required /></label>
         <label>每幾輪長休息<input name="every" type="number" min="1" max="12" required /></label>
+        <label>沒有操作幾分鐘後暫停<input name="idle" type="number" min="1" max="60" required /></label>
+        <p class="hint left">要先在下面的隱私權限打開「閒置偵測」才會生效。</p>
         <label class="check"><input name="auto" type="checkbox" />休息結束後自動開始專注</label>
         <label class="check"><input name="raise" type="checkbox" />時間到時把視窗帶到最前面</label>
         <label class="check"><input name="toast" type="checkbox" />時間到時顯示 Windows 通知</label>
@@ -142,6 +144,16 @@
         </div>
       </form>
     </dialog>
+
+    <div id="idle-overlay" class="overlay idle" hidden>
+      <div class="overlay-card">
+        <h2>你好像離開了</h2>
+        <p id="idle-text"></p>
+        <button id="idle-resume" class="primary" type="button">繼續專注</button>
+        <button id="idle-here" type="button">我剛剛其實在</button>
+        <button id="idle-away" class="ghost" type="button">離開一下</button>
+      </div>
+    </div>
 
     <div id="overlay" class="overlay" hidden>
       <div class="overlay-card">

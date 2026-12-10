@@ -12,7 +12,10 @@ import {
   REASON_LABEL,
   awayLabel,
   extendButton,
+  idleText,
+  parseIdleMinutes,
   parseMinutes,
+  WELCOME_NOTE,
   returnNote,
 } from "./away";
 
@@ -25,6 +28,7 @@ type Snapshot = {
   cyclePosition: number;
   longBreakEvery: number;
   away: AwaySnapshot | null;
+  idlePaused: boolean;
 };
 type TimerEvent = { type: string; phase?: Phase };
 
@@ -90,6 +94,10 @@ function frame() {
 const inFocus = (s: Snapshot | null) =>
   !!s && (s.state === "paused" || (s.state === "running" && s.phase === "focus"));
 let snap: Snapshot | null = null;
+/** Idle detection noticed the user is back during this time away. */
+let welcomed = false;
+/** Minutes without input before an idle pause (the backend's setting). */
+let idleMinutes = 5;
 
 // Ending focus early goes through the cooldown and code; ending a break
 // or the wait for the next round does not.
@@ -119,7 +127,10 @@ function render(s: Snapshot) {
     s.state === "paused" ? "已暫停" :
     s.state === "awaitingStart" ? "休息結束" : PHASE_LABEL[s.phase!];
   $("phase-label").textContent = label;
-  $("away-note").textContent = s.away ? returnNote(s.away.back, fmt) : "";
+  if (!s.away) welcomed = false;
+  $("away-note").textContent = s.away
+    ? [welcomed ? WELCOME_NOTE : "", returnNote(s.away.back, fmt)].filter(Boolean).join(" ")
+    : "";
   if (s.away && $<HTMLDialogElement>("away-dialog").open) $<HTMLDialogElement>("away-dialog").close();
 
   sync(s);
@@ -153,6 +164,8 @@ function render(s: Snapshot) {
     $<HTMLButtonElement>("btn-extend").disabled = !extend.enabled;
   }
   $("overlay").hidden = s.state !== "awaitingStart";
+  $("idle-overlay").hidden = !s.idlePaused;
+  if (s.idlePaused) $("idle-text").textContent = idleText(idleMinutes);
   setPickerLocked(s.state !== "idle" && s.state !== "awaitingStart");
 }
 
@@ -203,6 +216,9 @@ function mountAway() {
   $("away-cancel").addEventListener("click", () => $<HTMLDialogElement>("away-dialog").close());
   $("btn-away").addEventListener("click", openAway);
   $("overlay-away").addEventListener("click", openAway);
+  $("idle-away").addEventListener("click", openAway);
+  $("idle-resume").addEventListener("click", () => call("timer_resume"));
+  $("idle-here").addEventListener("click", () => call("idle_still_here"));
   $("btn-back").addEventListener("click", () => call("away_return"));
   $("btn-extend").addEventListener("click", () => call("away_extend"));
 }
@@ -241,6 +257,7 @@ function fillSettings() {
   f.short.value = fmt(active.timer.shortBreakMs);
   f.long.value = fmt(active.timer.longBreakMs);
   f.every.value = String(active.timer.longBreakEvery);
+  f.idle.value = String(idleMinutes);
   f.auto.checked = active.timer.autoStartFocus;
   const alerts = loadAlerts();
   f.raise.checked = alerts.raise;
@@ -254,6 +271,11 @@ function fillSettings() {
 async function saveSettings(e: SubmitEvent) {
   e.preventDefault();
   const f = (e.target as HTMLFormElement).elements as unknown as Record<string, HTMLInputElement>;
+  const idle = parseIdleMinutes(f.idle.value);
+  if (idle === null) {
+    $("settings-msg").textContent = "沒有操作的分鐘數是 1 到 60";
+    return;
+  }
   try {
     const next: TimerConfig = {
       focusMs: parseDuration(f.focus.value),
@@ -266,6 +288,8 @@ async function saveSettings(e: SubmitEvent) {
     savePrefs({ enabled: f.sound.checked, volume: Number(f.volume.value) });
     await saveAlerts({ raise: f.raise.checked, toast: f.toast.checked });
     await saveKeepAwake(f.keepAwake.checked);
+    await invoke("idle_threshold_set", { minutes: idle });
+    idleMinutes = idle;
     $("settings-msg").textContent = "";
     $<HTMLDialogElement>("settings").close();
     render(await invoke<Snapshot>("timer_snapshot"));
@@ -285,6 +309,11 @@ window.addEventListener("DOMContentLoaded", async () => {
   });
   await saveAlerts(loadAlerts());
   await saveKeepAwake(loadKeepAwake());
+  idleMinutes = await invoke<number>("idle_threshold_get");
+  await listen("away:welcome", () => {
+    welcomed = true;
+    if (snap) render(snap);
+  });
   const storageError = await invoke<string | null>("storage_status");
   if (storageError) $("error").textContent = "無法開啟本機資料庫，這次的變更不會被保存";
 
@@ -335,6 +364,7 @@ window.addEventListener("DOMContentLoaded", async () => {
       const cue: Cue | null =
         ev.type === "focusInterrupted" ? "interrupted" :
         ev.type === "awayTimeUp" ? "breakEnd" :
+        ev.type === "idlePaused" ? "interrupted" :
         ev.type !== "phaseCompleted" ? null :
         ev.phase === "focus" ? "focusEnd" : "breakEnd";
       if (cue) play(cue);

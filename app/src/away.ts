@@ -60,3 +60,18 @@ export function parseMinutes(text: string): number | null {
   const n = Number(text.trim());
   return n >= 1 && n <= MAX_MINUTES ? n : null;
 }
+
+/** Shown in the away view once idle detection notices the user is back. */
+export const WELCOME_NOTE = "歡迎回來！按「我回來了」繼續。";
+
+/** The "還在嗎？" card after an idle pause. */
+export function idleText(minutes: number): string {
+  return `${minutes} 分鐘沒有操作，這一輪先暫停了，沒在的時間已經補回來。`;
+}
+
+/** Minutes without input before an idle pause: whole numbers from 1 to 60. */
+export function parseIdleMinutes(text: string): number | null {
+  if (!/^\d{1,2}$/.test(text.trim())) return null;
+  const n = Number(text.trim());
+  return n >= 1 && n <= 60 ? n : null;
+}

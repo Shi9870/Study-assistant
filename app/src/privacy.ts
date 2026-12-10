@@ -6,7 +6,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
-export type Capability = "processMonitor" | "browserExtension" | "phoneReminder";
+export type Capability = "processMonitor" | "browserExtension" | "phoneReminder" | "idleDetection";
 
 type Info = {
   /** Switch label. */
@@ -42,6 +42,18 @@ export const CAPABILITIES: Record<Capability, Info> = {
       "Chrome 要求擴充功能有「讀取和變更網站資料」的權限，才能把網站導到說明頁。擴充功能不讀取網頁內容、不記錄瀏覽紀錄、不連網；它只會找出網址屬於被封鎖網域的分頁。",
       "本程式只把封鎖規則（網域與原因）傳給擴充功能，不接收你的瀏覽資料。",
       "你可以隨時在「設定」的隱私權限關閉它：登記會被移除，擴充功能就不再封鎖。不同意的話，網站封鎖不會啟用，其他功能照常使用。",
+    ],
+  },
+  idleDetection: {
+    label: "閒置偵測",
+    summary: "專注中太久沒有操作就自動暫停；離開一下時發現你回來了。關閉時不偵測。",
+    heading: "閒置偵測需要你的同意",
+    paragraphs: [
+      "啟用後，本程式每秒讀取一次「最後一次鍵盤或滑鼠輸入的時間」。只讀這個時間，不讀你按了哪個鍵、打了什麼字，也不讀滑鼠的位置。",
+      "專注中超過設定的分鐘數（預設 5 分鐘）沒有任何輸入，這一輪會自動暫停，並把最後一次輸入之後的時間補回來。如果你其實在（例如在看影片或讀紙本），按「我剛剛其實在」就會取消暫停，時間照原本的算。",
+      "離開一下的期間，如果離開超過 1 分鐘後偵測到輸入，會把主視窗帶到前面，讓你按「我回來了」。",
+      "不記錄你什麼時候有輸入，不連網，也不上傳任何資料。",
+      "你可以隨時在「設定」的隱私權限關閉它。不同意的話，閒置偵測不會啟用，其他功能照常使用。",
     ],
   },
   phoneReminder: {

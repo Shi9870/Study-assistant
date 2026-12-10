@@ -1,7 +1,7 @@
 // Runs with Node's built-in test runner (`npm test`); no extra packages.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type AwaySnapshot, awayLabel, extendButton, parseMinutes, returnNote } from "../src/away.ts";
+import { type AwaySnapshot, awayLabel, extendButton, idleText, parseIdleMinutes, parseMinutes, returnNote } from "../src/away.ts";
 
 const fmt = (ms: number) => {
   const s = Math.ceil(ms / 1000);
@@ -37,4 +37,14 @@ test("custom minutes are whole numbers from 1 to 180", () => {
   assert.equal(parseMinutes("15"), 15);
   assert.equal(parseMinutes(" 180 "), 180);
   for (const bad of ["0", "181", "1.5", "", "abc", "-3"]) assert.equal(parseMinutes(bad), null, bad);
+});
+
+test("the idle card says how long there was no input", () => {
+  assert.equal(idleText(5), "5 分鐘沒有操作，這一輪先暫停了，沒在的時間已經補回來。");
+});
+
+test("idle minutes are whole numbers from 1 to 60", () => {
+  assert.equal(parseIdleMinutes("5"), 5);
+  assert.equal(parseIdleMinutes("60"), 60);
+  for (const bad of ["0", "61", "2.5", "", "x"]) assert.equal(parseIdleMinutes(bad), null, bad);
 });
