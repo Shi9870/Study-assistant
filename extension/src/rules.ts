@@ -32,13 +32,25 @@ export function blockedPath(r: SiteRule): string {
 }
 
 /**
- * One redirect per blocked domain. Only page loads (main frames) are
- * redirected, so a video embedded in another site keeps working.
+ * The blocked page for `r`, carrying the address that was asked for after
+ * `#`, so the page can go back there once the site may be opened. The
+ * address stays in the tab; it is never sent to the app.
  */
-export function toDnr(rules: SiteRule[]): DnrRule[] {
+export function blockedUrl(base: string, r: SiteRule, original: string): string {
+  return `${base.replace(/\/$/, "")}${blockedPath(r)}#${original}`;
+}
+
+/**
+ * One redirect per blocked domain. Only page loads (main frames) are
+ * redirected, so a video embedded in another site keeps working. `base` is
+ * the extension's own origin (`chrome.runtime.getURL("")`).
+ */
+export function toDnr(rules: SiteRule[], base: string): DnrRule[] {
   return rules.map((r, i) => {
     const condition: chrome.declarativeNetRequest.RuleCondition = {
       requestDomains: [r.domain],
+      // Captures the whole address for the substitution below.
+      regexFilter: "^(https?://.*)$",
       resourceTypes: ["main_frame" as chrome.declarativeNetRequest.ResourceType],
     };
     if (r.except.length) condition.excludedRequestDomains = [...r.except];
@@ -47,11 +59,17 @@ export function toDnr(rules: SiteRule[]): DnrRule[] {
       priority: 1,
       action: {
         type: "redirect" as chrome.declarativeNetRequest.RuleActionType,
-        redirect: { extensionPath: blockedPath(r) },
+        redirect: { regexSubstitution: blockedUrl(base, r, "\\1") },
       },
       condition,
     };
   });
+}
+
+/** The address a blocked page was asked for, from its own address. */
+export function originalUrl(hash: string): string | null {
+  const url = hash.replace(/^#/, "");
+  return /^https?:\/\//.test(url) ? url : null;
 }
 
 /** The rule that blocks `host`, if any (what Chrome does with `toDnr`). */

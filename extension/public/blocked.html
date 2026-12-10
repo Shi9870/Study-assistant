@@ -10,9 +10,45 @@
   <body>
     <main>
       <h1 id="title">這個網站現在不能開啟</h1>
-      <p id="reason"></p>
+      <p id="reason" class="reason"></p>
       <p id="domain" class="domain"></p>
-      <p class="hint">封鎖由 Study Assistant 桌面程式決定；結束專注或到了開放時段，重新整理這一頁就能開啟。</p>
+      <dl id="facts" class="facts" hidden></dl>
+
+      <section id="unlock" class="panel" hidden>
+        <p id="unlock-wait" class="wait"></p>
+        <label id="unlock-reason-label" hidden>
+          為什麼現在需要開啟？
+          <textarea id="unlock-reason" rows="2" maxlength="200"></textarea>
+        </label>
+        <p id="unlock-error" class="note" role="alert"></p>
+        <div class="actions">
+          <button id="unlock-cancel" class="ghost" type="button">取消</button>
+          <button id="unlock-go" class="primary" type="button" disabled>繼續</button>
+        </div>
+      </section>
+
+      <section id="early" class="panel" hidden>
+        <p class="muted">先等 5 分鐘冷靜一下。時間到後會出現一段字串，照著輸入就會結束這一輪，並記為「提前結束」。</p>
+        <p id="early-wait" class="wait"></p>
+        <p id="early-code" class="code" hidden></p>
+        <input id="early-input" type="text" autocomplete="off" spellcheck="false" aria-label="輸入上面的字串" hidden />
+        <p id="early-error" class="note" role="alert"></p>
+        <div class="actions">
+          <button id="early-cancel" class="ghost" type="button">取消</button>
+          <button id="early-go" class="primary" type="button" disabled>結束這一輪</button>
+        </div>
+      </section>
+
+      <p id="done" class="done" role="status" hidden></p>
+
+      <div class="actions">
+        <button id="go-back" class="primary" type="button" hidden>回到原本的頁面</button>
+        <button id="start-focus" class="primary" type="button" hidden>開始一輪專注</button>
+        <button id="unlock-start" type="button" hidden>仍要開啟…</button>
+        <button id="early-start" type="button" hidden>提前結束這一輪…</button>
+      </div>
+
+      <p id="offline" class="note" hidden>連不上 Study Assistant 桌面程式，或還沒在它的「隱私權限」打開擴充功能連線。</p>
     </main>
   </body>
 </html>
