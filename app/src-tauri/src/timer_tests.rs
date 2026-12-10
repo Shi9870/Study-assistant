@@ -49,7 +49,8 @@ fn focus_then_short_break_then_waits_for_start() {
     let ev = run(&mut t, T0, T0 + 60 * MIN);
     assert!(ev.contains(&Event::PhaseCompleted {
         phase: Phase::Focus,
-        at: T0 + 50 * MIN
+        at: T0 + 50 * MIN,
+        length_ms: 50 * MIN
     }));
     assert!(ev.contains(&Event::PhaseStarted {
         phase: Phase::ShortBreak,
@@ -164,7 +165,8 @@ fn sleep_during_focus_interrupts_and_does_not_count() {
         ev,
         vec![Event::FocusInterrupted {
             at: T0 + 70 * MIN,
-            slept_ms: 60 * MIN
+            slept_ms: 60 * MIN,
+            focused_ms: 10 * MIN
         }]
     );
     assert_eq!(t.state(), State::Idle);
@@ -207,7 +209,8 @@ fn stop_during_focus_reports_early_end() {
     let ev = t.stop(T0 + 15 * MIN).unwrap();
     assert!(ev.contains(&Event::FocusEndedEarly {
         at: T0 + 15 * MIN,
-        remaining_ms: 35 * MIN
+        remaining_ms: 35 * MIN,
+        focused_ms: 15 * MIN
     }));
     assert_eq!(t.state(), State::Idle);
     assert!(t.stop(T0 + 16 * MIN).is_err());
@@ -319,7 +322,8 @@ fn stepping_away_holds_the_focus_round_and_coming_back_runs_it() {
     let ev = run(&mut t, T0 + 80 * MIN, T0 + 110 * MIN);
     assert!(ev.contains(&Event::PhaseCompleted {
         phase: Phase::Focus,
-        at: T0 + 110 * MIN
+        at: T0 + 110 * MIN,
+        length_ms: 50 * MIN
     }));
 }
 
@@ -456,7 +460,8 @@ fn ending_a_held_round_counts_as_ending_focus_early() {
     let ev = t.stop(T0 + 25 * MIN).unwrap();
     assert!(ev.contains(&Event::FocusEndedEarly {
         at: T0 + 25 * MIN,
-        remaining_ms: 30 * MIN
+        remaining_ms: 30 * MIN,
+        focused_ms: 20 * MIN
     }));
     assert_eq!(t.state(), State::Idle);
 }
@@ -610,4 +615,19 @@ fn leaving_from_an_idle_pause_keeps_the_given_back_time() {
     );
     t.come_back(T0 + 50 * MIN).unwrap();
     assert!(!t.idle_paused());
+}
+
+#[test]
+fn time_given_back_after_an_idle_pause_is_not_counted_as_focus() {
+    let mut t = Timer::new(cfg()).unwrap();
+    t.start(T0).unwrap();
+    run(&mut t, T0, T0 + 25 * MIN);
+    // No input since minute 20: 20 minutes focused, 30 left.
+    t.pause_idle(T0 + 25 * MIN, T0 + 20 * MIN).unwrap();
+    let ev = t.stop(T0 + 40 * MIN).unwrap();
+    assert!(ev.contains(&Event::FocusEndedEarly {
+        at: T0 + 40 * MIN,
+        remaining_ms: 30 * MIN,
+        focused_ms: 20 * MIN
+    }));
 }

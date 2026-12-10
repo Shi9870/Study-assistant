@@ -11,6 +11,10 @@ use rusqlite::params;
 use crate::storage::{Db, Result};
 use crate::timer::{Event, Millis, Phase};
 
+/// v7: time focused in each round. Rows from before this are left `NULL`:
+/// they still count as rounds, but their time is unknown.
+pub const MIGRATION_V7: &str = "ALTER TABLE sessions ADD COLUMN focused_ms INTEGER;";
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
     FocusCompleted,
@@ -37,6 +41,8 @@ pub struct Record {
     pub at: Millis,
     pub kind: Kind,
     pub amount_ms: Millis,
+    /// Time focused in the round (`None` for a skipped break).
+    pub focused_ms: Option<Millis>,
 }
 
 /// Picks the events worth logging. Pure, so it is tested without a database.
@@ -47,20 +53,32 @@ pub fn records_from(events: &[Event]) -> Vec<Record> {
             Event::PhaseCompleted {
                 phase: Phase::Focus,
                 at,
+                length_ms,
             } => Some(Record {
                 at,
                 kind: Kind::FocusCompleted,
                 amount_ms: 0,
+                focused_ms: Some(length_ms),
             }),
-            Event::FocusEndedEarly { at, remaining_ms } => Some(Record {
+            Event::FocusEndedEarly {
+                at,
+                remaining_ms,
+                focused_ms,
+            } => Some(Record {
                 at,
                 kind: Kind::FocusEndedEarly,
                 amount_ms: remaining_ms,
+                focused_ms: Some(focused_ms),
             }),
-            Event::FocusInterrupted { at, slept_ms } => Some(Record {
+            Event::FocusInterrupted {
+                at,
+                slept_ms,
+                focused_ms,
+            } => Some(Record {
                 at,
                 kind: Kind::FocusInterrupted,
                 amount_ms: slept_ms,
+                focused_ms: Some(focused_ms),
             }),
             Event::BreakSkipped {
                 at, remaining_ms, ..
@@ -68,6 +86,7 @@ pub fn records_from(events: &[Event]) -> Vec<Record> {
                 at,
                 kind: Kind::BreakSkipped,
                 amount_ms: remaining_ms,
+                focused_ms: None,
             }),
             _ => None,
         })
@@ -92,8 +111,15 @@ pub fn record(db: &Db, events: &[Event]) -> Result<()> {
         let tx = c.transaction()?;
         for r in &records {
             tx.execute(
-                "INSERT INTO sessions (at_ms, local_date, kind, amount_ms) VALUES (?1, ?2, ?3, ?4)",
-                params![r.at, local_date(r.at), r.kind.as_str(), r.amount_ms],
+                "INSERT INTO sessions (at_ms, local_date, kind, amount_ms, focused_ms)
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![
+                    r.at,
+                    local_date(r.at),
+                    r.kind.as_str(),
+                    r.amount_ms,
+                    r.focused_ms
+                ],
             )?;
         }
         tx.commit()?;
@@ -127,18 +153,22 @@ mod tests {
             Event::PhaseCompleted {
                 phase: Phase::Focus,
                 at: 2,
+                length_ms: 2,
             },
             Event::PhaseCompleted {
                 phase: Phase::ShortBreak,
                 at: 3,
+                length_ms: 3,
             },
             Event::FocusEndedEarly {
                 at: 4,
                 remaining_ms: 40,
+                focused_ms: 4,
             },
             Event::FocusInterrupted {
                 at: 5,
                 slept_ms: 50,
+                focused_ms: 5,
             },
             Event::BreakSkipped {
                 phase: Phase::LongBreak,
@@ -170,18 +200,22 @@ mod tests {
                 Event::PhaseCompleted {
                     phase: Phase::Focus,
                     at: now,
+                    length_ms: 1,
                 },
                 Event::PhaseCompleted {
                     phase: Phase::Focus,
                     at: now,
+                    length_ms: 1,
                 },
                 Event::FocusEndedEarly {
                     at: now,
                     remaining_ms: 1,
+                    focused_ms: 1,
                 },
                 Event::PhaseCompleted {
                     phase: Phase::Focus,
                     at: yesterday,
+                    length_ms: 1,
                 },
             ],
         )

@@ -153,9 +153,11 @@ pub enum Event {
         at: Millis,
         ends_at: Millis,
     },
+    /// `length_ms` is the full length of the phase (for focus: the time focused).
     PhaseCompleted {
         phase: Phase,
         at: Millis,
+        length_ms: Millis,
     },
     Paused {
         at: Millis,
@@ -169,6 +171,8 @@ pub enum Event {
     FocusEndedEarly {
         at: Millis,
         remaining_ms: Millis,
+        /// Time actually focused in this round before it ended.
+        focused_ms: Millis,
     },
     /// User skipped the rest of a break (logged for stats).
     BreakSkipped {
@@ -180,6 +184,8 @@ pub enum Event {
     FocusInterrupted {
         at: Millis,
         slept_ms: Millis,
+        /// Time focused in this round before the computer slept.
+        focused_ms: Millis,
     },
     AwaitingStart {
         at: Millis,
@@ -321,12 +327,18 @@ impl Timer {
             Some(slept_ms),
             State::Running {
                 phase: Phase::Focus,
-                ..
+                ends_at,
             },
         ) = (slept, self.state)
         {
             self.state = State::Idle;
-            ev.push(Event::FocusInterrupted { at: now, slept_ms });
+            // Left at the last tick before the sleep.
+            let left = ends_at - (now - slept_ms);
+            ev.push(Event::FocusInterrupted {
+                at: now,
+                slept_ms,
+                focused_ms: self.focused(left),
+            });
             return ev;
         }
 
@@ -343,7 +355,11 @@ impl Timer {
             if now < ends_at {
                 break;
             }
-            ev.push(Event::PhaseCompleted { phase, at: ends_at });
+            ev.push(Event::PhaseCompleted {
+                phase,
+                at: ends_at,
+                length_ms: self.phase_total,
+            });
             match phase {
                 Phase::Focus => {
                     self.completed_focus += 1;
@@ -600,6 +616,7 @@ impl Timer {
             ev.push(Event::FocusEndedEarly {
                 at: now,
                 remaining_ms,
+                focused_ms: self.focused(remaining_ms),
             });
         }
         self.state = State::Idle;
@@ -642,6 +659,13 @@ impl Timer {
             away,
             idle_paused: self.idle_paused(),
         }
+    }
+
+    /// Time focused in the current focus round, given what is left of it.
+    /// Time given back after an idle pause is part of what is left, so it
+    /// is not counted.
+    fn focused(&self, left: Millis) -> Millis {
+        (self.phase_total - left).clamp(0, self.phase_total)
     }
 
     fn begin(&mut self, phase: Phase, at: Millis, ev: &mut Vec<Event>) {

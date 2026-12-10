@@ -51,6 +51,8 @@ const MIGRATIONS: &[Step] = &[
     Step::Sql(crate::service_pending::MIGRATION_V5),
     // v6: local log of interceptions and unlocks.
     Step::Sql(crate::block_log::MIGRATION_V6),
+    // v7: time focused in each round, for the weekly stats.
+    Step::Sql(crate::sessions::MIGRATION_V7),
 ];
 
 #[derive(Debug)]

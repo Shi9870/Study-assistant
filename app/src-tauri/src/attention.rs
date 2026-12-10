@@ -94,14 +94,23 @@ mod tests {
         let focus_done = Event::PhaseCompleted {
             phase: Phase::Focus,
             at: 0,
+            length_ms: 1,
         };
         let break_done = Event::PhaseCompleted {
             phase: Phase::ShortBreak,
             at: 0,
+            length_ms: 1,
         };
         assert_eq!(time_up_message(&focus_done).unwrap().0, "專注結束");
         assert_eq!(time_up_message(&break_done).unwrap().0, "休息結束");
-        assert!(time_up_message(&Event::FocusInterrupted { at: 0, slept_ms: 1 }).is_some());
+        assert!(
+            time_up_message(&Event::FocusInterrupted {
+                at: 0,
+                slept_ms: 1,
+                focused_ms: 0,
+            })
+            .is_some()
+        );
         assert!(time_up_message(&Event::Stopped { at: 0 }).is_none());
         let skipped = Event::BreakSkipped {
             phase: Phase::ShortBreak,

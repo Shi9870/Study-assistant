@@ -27,6 +27,7 @@ mod service_store;
 pub mod services;
 pub mod sessions;
 mod site_rules;
+mod stats;
 pub mod storage;
 pub mod timer;
 mod tray;
@@ -391,6 +392,7 @@ pub fn run() {
             set_keep_awake,
             storage_status,
             focus_completed_today,
+            stats::stats_week,
             profile_commands::profiles_list,
             profile_commands::profile_select,
             profile_commands::profile_save,

@@ -198,11 +198,13 @@ mod tests {
         e.on_events(&[Event::PhaseCompleted {
             phase: Phase::ShortBreak,
             at: 1,
+            length_ms: 1,
         }]);
         assert!(e.status(1).is_some());
         e.on_events(&[Event::PhaseCompleted {
             phase: Phase::Focus,
             at: 2,
+            length_ms: 1,
         }]);
         assert!(e.status(2).is_none());
     }
