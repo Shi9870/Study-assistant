@@ -1,0 +1,407 @@
+use super::*;
+use crate::plan_settings::{Exception, Prefs};
+use crate::plan_tasks::{Priority, TaskInput};
+use crate::services::Window;
+
+/// A Monday. Times are on this machine's clock, as the app's are.
+fn today() -> NaiveDate {
+    NaiveDate::from_ymd_opt(2027, 1, 11).unwrap()
+}
+
+fn morning() -> Millis {
+    local_midnight(today(), &local_instant)
+}
+
+/// A database with the built-in profiles, as the app has after starting.
+fn new_db() -> Db {
+    let db = Db::open_in_memory().unwrap();
+    profiles::seed_builtins(&db).unwrap();
+    db
+}
+
+fn task(db: &Db, title: &str, rounds: u32) -> i64 {
+    let t = TaskInput {
+        title: title.into(),
+        rounds,
+        priority: Priority::Medium,
+        deadline_date: None,
+        deadline_time: None,
+        profile_id: None,
+        preferred: None,
+    };
+    plan_tasks::add(db, &plan_tasks::check(db, &t).unwrap(), 1).unwrap()
+}
+
+fn setup(rounds: u32) -> (Db, PendingProposal, i64) {
+    let db = new_db();
+    let id = task(&db, "讀論文", rounds);
+    (db, PendingProposal::default(), id)
+}
+
+fn stored_rounds(db: &Db) -> u32 {
+    blocks(db).unwrap().iter().map(|b| b.rounds).sum()
+}
+
+#[test]
+fn accepting_every_block_stores_them_and_clears_the_proposal() {
+    let (db, pending, id) = setup(6);
+    let p = make(&db, &pending, morning(), today()).unwrap();
+    assert!(p.blocks.len() >= 2, "{p:?}");
+    let all: Vec<usize> = (0..p.blocks.len()).collect();
+    assert_eq!(
+        accept(&db, &pending, &all, morning(), today()),
+        Ok(p.blocks.len())
+    );
+
+    let stored = blocks(&db).unwrap();
+    assert_eq!(stored.len(), p.blocks.len());
+    for (s, b) in stored.iter().zip(&p.blocks) {
+        assert_eq!(
+            (s.task_id, s.start_ms, s.end_ms, s.rounds),
+            (id, b.start_ms, b.end_ms, b.rounds)
+        );
+    }
+    assert_eq!(stored_rounds(&db), 6);
+    // Nothing waits any more.
+    assert_eq!(
+        accept(&db, &pending, &[0], morning(), today()),
+        Err(PlanError::NoProposal)
+    );
+    assert!(!reject(&pending));
+    // The task is fully planned, so the next proposal has nothing for it.
+    let again = make(&db, &pending, morning(), today()).unwrap();
+    assert!(
+        again.blocks.is_empty() && again.shortfalls.is_empty(),
+        "{again:?}"
+    );
+}
+
+#[test]
+fn reasons_are_kept_with_the_block() {
+    let (db, pending, _) = setup(2);
+    let p = make(&db, &pending, morning(), today()).unwrap();
+    accept(&db, &pending, &[0], morning(), today()).unwrap();
+    let reasons: String = db
+        .with(|c| Ok(c.query_row("SELECT reasons FROM plan_blocks", [], |r| r.get(0))?))
+        .unwrap();
+    assert_eq!(
+        reasons,
+        serde_json::to_string(&p.blocks[0].reasons).unwrap()
+    );
+}
+
+#[test]
+fn only_the_chosen_blocks_are_accepted() {
+    let (db, pending, _) = setup(8);
+    let p = make(&db, &pending, morning(), today()).unwrap();
+    assert!(p.blocks.len() >= 2, "{p:?}");
+    accept(&db, &pending, &[1], morning(), today()).unwrap();
+    let stored = blocks(&db).unwrap();
+    assert_eq!(stored.len(), 1);
+    assert_eq!(
+        (stored[0].start_ms, stored[0].rounds),
+        (p.blocks[1].start_ms, p.blocks[1].rounds)
+    );
+    // The rest is planned again around the accepted block.
+    let again = make(&db, &pending, morning(), today()).unwrap();
+    let planned: u32 = again.blocks.iter().map(|b| b.rounds).sum();
+    let missing: u32 = again.shortfalls.iter().map(|s| s.missing).sum();
+    assert_eq!(planned + missing, 8 - p.blocks[1].rounds);
+    assert!(
+        again
+            .blocks
+            .iter()
+            .all(|b| b.end_ms <= stored[0].start_ms || b.start_ms >= stored[0].end_ms)
+    );
+}
+
+#[test]
+fn a_bad_choice_writes_nothing() {
+    for chosen in [vec![], vec![0, 0], vec![99]] {
+        let (db, pending, _) = setup(4);
+        make(&db, &pending, morning(), today()).unwrap();
+        assert_eq!(
+            accept(&db, &pending, &chosen, morning(), today()),
+            Err(PlanError::InvalidSelection),
+            "{chosen:?}"
+        );
+        assert!(blocks(&db).unwrap().is_empty());
+        // The proposal is gone too; a new one has to be made.
+        assert_eq!(
+            accept(&db, &pending, &[0], morning(), today()),
+            Err(PlanError::NoProposal)
+        );
+    }
+}
+
+#[test]
+fn rejecting_drops_the_proposal() {
+    let (db, pending, _) = setup(4);
+    assert!(!reject(&pending));
+    make(&db, &pending, morning(), today()).unwrap();
+    assert!(reject(&pending));
+    assert_eq!(
+        accept(&db, &pending, &[0], morning(), today()),
+        Err(PlanError::NoProposal)
+    );
+    assert!(blocks(&db).unwrap().is_empty());
+}
+
+/// A change made to the stored data after a proposal.
+type Change = fn(&Db, i64);
+
+/// Each change to what the proposal was made from makes it stale.
+#[test]
+fn any_change_makes_the_proposal_stale() {
+    let changes: Vec<(&str, Change)> = vec![
+        ("new task", |db, _| {
+            task(db, "寫報告", 2);
+        }),
+        ("task edited", |db, id| {
+            db.with(|c| Ok(c.execute("UPDATE tasks SET rounds = 5 WHERE id = ?1", [id])?))
+                .unwrap();
+        }),
+        ("task done", |db, id| {
+            plan_tasks::set_done(db, id, true, 2).unwrap();
+        }),
+        ("calendar event", |db, _| {
+            db.with(|c| {
+                c.execute(
+                    "INSERT INTO calendars (name, imported_ms, manual) VALUES ('課表', 0, 1)",
+                    [],
+                )?;
+                c.execute(
+                    "INSERT INTO calendar_events (calendar_id, uid, title, location, start_ms, end_ms)
+                     VALUES (?1, 'u', '上課', '', 0, 1)",
+                    [c.last_insert_rowid()],
+                )?;
+                Ok(())
+            })
+            .unwrap();
+        }),
+        ("calendar rule", |db, _| {
+            db.with(|c| {
+                Ok(c.execute(
+                    "INSERT INTO calendar_rules (position, keyword, category) VALUES (0, '上課', 'busy')",
+                    [],
+                )?)
+            })
+            .unwrap();
+        }),
+        ("available time", |db, _| {
+            let mut a = plan_settings::availability(db).unwrap();
+            a.weekday = vec![Window {
+                start_min: 18 * 60,
+                end_min: 22 * 60,
+            }];
+            plan_settings::save_availability(db, &a).unwrap();
+        }),
+        ("limits", |db, _| {
+            let p = Prefs {
+                gap_min: 5,
+                ..plan_settings::prefs(db).unwrap()
+            };
+            plan_settings::save_prefs(db, &p).unwrap();
+        }),
+        ("date exception", |db, _| {
+            let e = Exception {
+                date: "2027-01-12".into(),
+                windows: vec![],
+            };
+            plan_settings::set_exception(db, &e, today()).unwrap();
+        }),
+        ("confirmed plan", |db, id| {
+            db.with(|c| {
+                Ok(c.execute(
+                    "INSERT INTO plan_blocks (task_id, start_ms, end_ms, rounds, reasons, confirmed_ms)
+                     VALUES (?1, 1, 2, 1, '[]', 0)",
+                    [id],
+                )?)
+            })
+            .unwrap();
+        }),
+        ("active profile", |db, _| {
+            db.set_setting(ACTIVE_KEY, "2").unwrap();
+        }),
+        ("profile timer", |db, _| {
+            db.with(|c| Ok(c.execute("UPDATE profiles SET data = data || ' '", [])?))
+                .unwrap();
+        }),
+    ];
+    for (what, change) in changes {
+        let (db, pending, id) = setup(4);
+        make(&db, &pending, morning(), today()).unwrap();
+        change(&db, id);
+        let before = blocks(&db).unwrap().len();
+        assert_eq!(
+            accept(&db, &pending, &[0], morning(), today()),
+            Err(PlanError::Stale),
+            "{what}"
+        );
+        assert_eq!(blocks(&db).unwrap().len(), before, "{what}");
+        assert_eq!(
+            accept(&db, &pending, &[0], morning(), today()),
+            Err(PlanError::NoProposal),
+            "{what}"
+        );
+    }
+}
+
+#[test]
+fn unrelated_settings_do_not_make_it_stale() {
+    let (db, pending, _) = setup(4);
+    make(&db, &pending, morning(), today()).unwrap();
+    db.set_setting("theme", "dark").unwrap();
+    assert_eq!(accept(&db, &pending, &[0], morning(), today()), Ok(1));
+}
+
+#[test]
+fn a_proposal_from_another_day_is_stale() {
+    let (db, pending, _) = setup(4);
+    make(&db, &pending, morning(), today()).unwrap();
+    let tomorrow = today() + Duration::days(1);
+    assert_eq!(
+        accept(&db, &pending, &[0], morning(), tomorrow),
+        Err(PlanError::Stale)
+    );
+    assert!(blocks(&db).unwrap().is_empty());
+}
+
+#[test]
+fn a_block_that_has_started_is_refused() {
+    let (db, pending, _) = setup(8);
+    let p = make(&db, &pending, morning(), today()).unwrap();
+    let later = p.blocks[0].start_ms + 1;
+    assert_eq!(
+        accept(&db, &pending, &[0, 1], later, today()),
+        Err(PlanError::Stale)
+    );
+    // All or nothing: the later block was not written either.
+    assert!(blocks(&db).unwrap().is_empty());
+}
+
+#[test]
+fn past_exceptions_do_not_make_every_proposal_stale() {
+    let (db, pending, _) = setup(4);
+    let yesterday = Exception {
+        date: "2027-01-10".into(),
+        windows: vec![],
+    };
+    plan_settings::set_exception(&db, &yesterday, today() - Duration::days(1)).unwrap();
+    make(&db, &pending, morning(), today()).unwrap();
+    assert_eq!(accept(&db, &pending, &[0], morning(), today()), Ok(1));
+}
+
+#[test]
+fn deleting_a_task_removes_its_blocks() {
+    let (db, pending, id) = setup(4);
+    make(&db, &pending, morning(), today()).unwrap();
+    accept(&db, &pending, &[0], morning(), today()).unwrap();
+    assert!(plan_tasks::delete(&db, id).unwrap());
+    assert!(blocks(&db).unwrap().is_empty());
+}
+
+#[test]
+fn rounds_left_count_every_planned_block_and_skip_done_tasks() {
+    let db = new_db();
+    let a = task(&db, "讀論文", 5);
+    let b = task(&db, "寫報告", 2);
+    plan_tasks::set_done(&db, b, true, 2).unwrap();
+    let planned = [
+        // One in the past counts too.
+        PlanBlock {
+            id: 1,
+            task_id: a,
+            start_ms: 0,
+            end_ms: 1,
+            rounds: 2,
+        },
+        PlanBlock {
+            id: 2,
+            task_id: a,
+            start_ms: 10,
+            end_ms: 11,
+            rounds: 4,
+        },
+    ];
+    let tasks = engine_tasks(
+        &db,
+        &plan_tasks::list(&db).unwrap(),
+        &planned,
+        &local_instant,
+    );
+    assert_eq!(tasks.len(), 1);
+    assert_eq!((tasks[0].id, tasks[0].rounds_left), (a, 0));
+}
+
+#[test]
+fn tasks_use_their_own_profile_timer_or_the_active_one() {
+    let db = new_db();
+    let plain = task(&db, "讀論文", 2);
+    let mut profile = profiles::list(&db).unwrap()[1].clone();
+    profile.data.timer.focus_ms = 50 * 60_000;
+    profile.data.timer.short_break_ms = 10 * 60_000;
+    let data = serde_json::to_string(&profile.data).unwrap();
+    db.with(|c| {
+        Ok(c.execute(
+            "UPDATE profiles SET data = ?1 WHERE id = ?2",
+            params![data, profile.id],
+        )?)
+    })
+    .unwrap();
+    let other = TaskInput {
+        title: "寫報告".into(),
+        rounds: 2,
+        priority: Priority::Medium,
+        deadline_date: None,
+        deadline_time: None,
+        profile_id: profile.id,
+        preferred: None,
+    };
+    let own = plan_tasks::add(&db, &plan_tasks::check(&db, &other).unwrap(), 1).unwrap();
+    let active = profile_commands::active(&db).unwrap().data.timer;
+    let tasks = engine_tasks(&db, &plan_tasks::list(&db).unwrap(), &[], &local_instant);
+    let find = |id| tasks.iter().find(|t| t.id == id).unwrap();
+    assert_eq!(find(plain).focus_ms, active.focus_ms);
+    assert_eq!(find(own).focus_ms, profile.data.timer.focus_ms);
+    assert_eq!(find(own).short_break_ms, profile.data.timer.short_break_ms);
+}
+
+#[test]
+fn a_date_only_deadline_is_the_end_of_that_day() {
+    let db = new_db();
+    let id = task(&db, "讀論文", 2);
+    let mut t = plan_tasks::get(&db, id).unwrap().unwrap();
+    assert_eq!(deadline_ms(&t, &local_instant), None);
+    t.deadline_date = Some("2027-01-12".into());
+    assert_eq!(
+        deadline_ms(&t, &local_instant),
+        Some(local_midnight(today() + Duration::days(2), &local_instant))
+    );
+    t.deadline_time = Some("09:30".into());
+    let wall = NaiveDate::from_ymd_opt(2027, 1, 12)
+        .unwrap()
+        .and_hms_opt(9, 30, 0)
+        .unwrap();
+    assert_eq!(deadline_ms(&t, &local_instant), local_instant(wall));
+}
+
+#[test]
+fn a_deadline_in_a_skipped_hour_moves_to_the_next_real_time() {
+    // Clocks jump from 02:00 to 03:00.
+    let local = |dt: chrono::NaiveDateTime| {
+        let skipped = dt.date() == NaiveDate::from_ymd_opt(2027, 3, 14).unwrap()
+            && (2..3).contains(&chrono::Timelike::hour(&dt));
+        (!skipped).then(|| dt.and_utc().timestamp_millis())
+    };
+    let db = new_db();
+    let id = task(&db, "讀論文", 2);
+    let mut t = plan_tasks::get(&db, id).unwrap().unwrap();
+    t.deadline_date = Some("2027-03-14".into());
+    t.deadline_time = Some("02:30".into());
+    let three = NaiveDate::from_ymd_opt(2027, 3, 14)
+        .unwrap()
+        .and_hms_opt(3, 0, 0)
+        .unwrap();
+    assert_eq!(deadline_ms(&t, &local), local(three));
+}

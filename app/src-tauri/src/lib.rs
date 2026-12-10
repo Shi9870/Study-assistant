@@ -22,9 +22,8 @@ mod monitor;
 pub mod native;
 pub mod open_hours;
 mod phone;
-// Not used by a command until the proposal commands land.
-#[allow(dead_code)]
 mod plan_engine;
+mod plan_proposals;
 mod plan_settings;
 mod plan_tasks;
 pub mod processes;
@@ -353,6 +352,7 @@ pub fn run() {
         .manage(intercept::UnlockWaits::default())
         .manage(intercept::Covering::default())
         .manage(early_end::EarlyEnd::default())
+        .manage(plan_proposals::PendingProposal::default())
         .manage(keep_awake::KeepAwake::default())
         .manage(phone::LastFailure::default())
         .manage(idle::Watch::default())
@@ -441,6 +441,9 @@ pub fn run() {
             plan_settings::plan_settings_set,
             plan_settings::plan_exception_set,
             plan_settings::plan_exception_delete,
+            plan_proposals::plan_propose,
+            plan_proposals::plan_accept,
+            plan_proposals::plan_reject,
             programs::store_apps_list,
             consent::consent_get,
             consent::consent_set,

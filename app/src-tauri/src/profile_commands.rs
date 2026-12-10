@@ -15,7 +15,7 @@ use crate::services::{self, Service};
 use crate::storage::Db;
 use crate::timer::State as TimerState;
 
-const ACTIVE_KEY: &str = "active_profile_id";
+pub(crate) const ACTIVE_KEY: &str = "active_profile_id";
 
 /// The active profile, falling back to the first one if the stored id is
 /// missing or was deleted.

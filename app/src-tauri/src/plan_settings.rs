@@ -15,8 +15,8 @@ pub const MIGRATION_V12: &str = "CREATE TABLE plan_exceptions (
          windows TEXT NOT NULL
      );";
 
-const AVAILABILITY_KEY: &str = "plan.availability";
-const PREFS_KEY: &str = "plan.prefs";
+pub(crate) const AVAILABILITY_KEY: &str = "plan.availability";
+pub(crate) const PREFS_KEY: &str = "plan.prefs";
 pub const MAX_WINDOWS: usize = 6;
 /// Exceptions can be set up to a year ahead.
 pub const MAX_DAYS_AHEAD: i64 = 366;

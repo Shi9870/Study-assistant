@@ -64,6 +64,8 @@ const MIGRATIONS: &[Step] = &[
     Step::Sql(crate::plan_tasks::MIGRATION_V11),
     // v12: dates whose planning times differ from the usual.
     Step::Sql(crate::plan_settings::MIGRATION_V12),
+    // v13: the confirmed plan (blocks accepted from proposals).
+    Step::Sql(crate::plan_proposals::MIGRATION_V13),
 ];
 
 #[derive(Debug)]
