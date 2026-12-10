@@ -57,20 +57,6 @@ body.blocking {
 .svc-hours { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .svc-day { display: grid; gap: 6px; align-content: start; padding: 8px 10px; border-radius: 8px; background: var(--card); }
 .svc-day h3 { margin: 0; font-size: 13px; }
-/* The 24-hour dial (hours-editor.ts) */
-.dial { width: 100%; max-width: 230px; justify-self: center; touch-action: none; user-select: none; }
-.dial-track { fill: none; stroke: var(--track); stroke-width: 16; }
-.dial-tick { stroke: var(--muted); stroke-width: 1; opacity: 0.6; }
-.dial-hour { fill: var(--muted); font-size: 10px; text-anchor: middle; dominant-baseline: middle; }
-.dial-center { fill: var(--fg); font-size: 17px; text-anchor: middle; font-variant-numeric: tabular-nums; }
-.dial-center-sub { fill: var(--muted); font-size: 11px; text-anchor: middle; }
-.dial-arc { fill: none; stroke: var(--rest); stroke-width: 16; stroke-linecap: butt; cursor: grab; opacity: 0.85; }
-.dial-arc:active { cursor: grabbing; }
-.dial-handle { fill: var(--card); stroke: var(--rest); stroke-width: 3; cursor: pointer; }
-.dial-handle.end { fill: var(--rest); }
-.dial-handle:focus { outline: none; stroke: var(--accent); stroke-width: 4; }
-.dial-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; font-variant-numeric: tabular-nums; }
-.dial-list li { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
 .svc-form select { padding: 3px 4px; }
 
 .consent-bar {
@@ -105,3 +91,25 @@ body.blocking {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
   padding: 8px 12px; border-radius: 8px; background: color-mix(in srgb, var(--accent) 12%, var(--card));
 }
+
+/* Open hours: a 24-hour bar, and wheel pickers per window (hours-editor.ts, wheel.ts) */
+.timeline { display: grid; gap: 2px; }
+.timeline-bar { position: relative; height: 12px; border-radius: 6px; background: var(--track); overflow: hidden; }
+.timeline-open { position: absolute; top: 0; bottom: 0; background: var(--rest); }
+.timeline-scale { position: relative; height: 14px; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.timeline-scale span { position: absolute; transform: translateX(-50%); }
+.timeline-scale span:first-child { transform: none; }
+.timeline-scale span:last-child { transform: translateX(-100%); }
+.window-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.window-row { display: grid; gap: 2px; }
+.window-wheels { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.window-text { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.time-wheels { display: inline-flex; align-items: center; gap: 2px; font-weight: 600; }
+.wheel {
+  width: 44px; border: 1px solid var(--track); border-radius: 8px; background: var(--card);
+  cursor: ns-resize; user-select: none; touch-action: none; overflow: hidden;
+  font-variant-numeric: tabular-nums; text-align: center;
+}
+.wheel:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.wheel-row { height: 28px; line-height: 28px; color: var(--muted); opacity: 0.55; font-weight: 400; }
+.wheel-row.chosen { color: var(--fg); opacity: 1; font-weight: 600; background: color-mix(in srgb, var(--rest) 18%, transparent); }

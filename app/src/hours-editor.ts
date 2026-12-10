@@ -1,22 +1,20 @@
-// Open-hours editor for one day type (weekday or weekend): a 24-hour dial.
-// Each open window is an arc. Drag either end to change it, or drag the arc
-// to move the whole window. Ends snap to 15 minutes. The handles also take
-// arrow keys: 5 minutes a press, 1 hour with Shift.
+// Open-hours editor for one day type (weekday or weekend). Each open window
+// is set with wheel pickers, start and end, hours and minutes (5-minute
+// steps); a 24-hour bar above shows the open time at a glance.
 //
 // Rules match the backend: start < 24:00, end <= 24:00, start != end, and an
 // end at or before the start runs past midnight.
+
+import { makeWheel } from "./wheel.ts";
 
 export type TimeWindow = { startMin: number; endMin: number };
 export type DayRule = { kind: "unrestricted" } | { kind: "windows"; windows: TimeWindow[] };
 
 const DAY = 24 * 60;
-const SNAP = 15;
 const pad = (n: number) => String(n).padStart(2, "0");
 const at = (m: number) => `${pad(Math.floor(m / 60))}:${pad(m % 60)}`;
 const wrap = (m: number) => ((m % DAY) + DAY) % DAY;
 const crossesMidnight = (w: TimeWindow) => w.endMin <= w.startMin;
-/** Window length in minutes (a full day when start and end share a point). */
-const length = (w: TimeWindow) => wrap(w.endMin - w.startMin) || DAY;
 
 /** "18:00–24:00、12:00–13:00", or a whole-day phrase. */
 export function describeDay(rule: DayRule): string {
@@ -28,7 +26,8 @@ export function describeDay(rule: DayRule): string {
 }
 
 /**
- * Moves one end of `w` to `min` (any value, wrapped onto the clock).
+ * Moves one end of `w` to `min` (any value, wrapped onto the clock; an end at
+ * 00:00 means 24:00).
  * Returns null if that would make start and end meet.
  */
 export function moveEnd(w: TimeWindow, end: "start" | "end", min: number): TimeWindow | null {
@@ -38,163 +37,62 @@ export function moveEnd(w: TimeWindow, end: "start" | "end", min: number): TimeW
   return end === "start" ? { startMin: m, endMin: w.endMin } : { startMin: w.startMin, endMin: m === 0 ? DAY : m };
 }
 
-/** Shifts the whole window by `delta` minutes, keeping its length. */
-export function shift(w: TimeWindow, delta: number): TimeWindow {
-  const startMin = wrap(w.startMin + delta);
-  const end = wrap(startMin + length(w));
-  return { startMin, endMin: end === 0 ? DAY : end };
+
+export const MINUTE_STEP = 5;
+export const HOUR_LABELS = Array.from({ length: 24 }, (_, h) => pad(h));
+export const MINUTE_LABELS = Array.from({ length: 60 / MINUTE_STEP }, (_, i) => pad(i * MINUTE_STEP));
+
+/** Wheel positions for a time: hour 0-23, minute index (24:00 shows as 00:00). */
+export function wheelPos(min: number): { hour: number; minute: number } {
+  const m = wrap(min);
+  return { hour: Math.floor(m / 60), minute: Math.floor((m % 60) / MINUTE_STEP) };
 }
 
-const snap = (m: number) => Math.round(m / SNAP) * SNAP;
-
-// ---- the dial ----
-
-const SVG = "http://www.w3.org/2000/svg";
-const R = 80; // ring radius
-function svg<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number> = {}) {
-  const e = document.createElementNS(SVG, tag);
-  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v));
-  return e;
+/** The window with one end set from its wheels, or null if start and end would meet. */
+export function fromWheels(w: TimeWindow, end: "start" | "end", hour: number, minute: number): TimeWindow | null {
+  return moveEnd(w, end, hour * 60 + minute * MINUTE_STEP);
 }
-function point(min: number, r = R): [number, number] {
-  const a = (min / DAY) * 2 * Math.PI;
-  return [r * Math.sin(a), -r * Math.cos(a)];
+
+/** Stretches of the day a window covers, in minutes; one past midnight is two. */
+export function segments(w: TimeWindow): [number, number][] {
+  if (!crossesMidnight(w)) return [[w.startMin, w.endMin]];
+  return w.endMin > 0 ? [[w.startMin, DAY], [0, w.endMin]] : [[w.startMin, DAY]];
 }
-function arcPath(w: TimeWindow): string {
-  const len = length(w);
-  if (len === DAY) {
-    // A full circle cannot be one arc: draw two halves.
-    const [x0, y0] = point(w.startMin);
-    const [x1, y1] = point(w.startMin + DAY / 2);
-    return `M ${x0} ${y0} A ${R} ${R} 0 1 1 ${x1} ${y1} A ${R} ${R} 0 1 1 ${x0} ${y0}`;
+
+export const SAME_TIME = "開始和結束不能是同一個時間";
+
+/** "18:00 到 24:00", with （到隔天） for a window past midnight. */
+export function windowText(w: TimeWindow): string {
+  return `${at(w.startMin)} 到 ${at(w.endMin)}${crossesMidnight(w) ? "（到隔天）" : ""}`;
+}
+
+// ---- the 24-hour bar (read only) ----
+
+function timeline(windows: TimeWindow[]): { el: HTMLElement; refresh: () => void } {
+  const el = document.createElement("div");
+  el.className = "timeline";
+  el.setAttribute("aria-hidden", "true"); // the rows below say the same in words
+  const bar = document.createElement("div");
+  bar.className = "timeline-bar";
+  const scale = document.createElement("div");
+  scale.className = "timeline-scale";
+  for (const h of [0, 6, 12, 18, 24]) {
+    const t = document.createElement("span");
+    t.textContent = String(h);
+    t.style.left = `${(h / 24) * 100}%`;
+    scale.append(t);
   }
-  const [x0, y0] = point(w.startMin);
-  const [x1, y1] = point(w.endMin);
-  return `M ${x0} ${y0} A ${R} ${R} 0 ${len > DAY / 2 ? 1 : 0} 1 ${x1} ${y1}`;
-}
-
-/** Clock minute under the pointer. */
-function minuteAt(el: SVGSVGElement, e: PointerEvent): number {
-  const r = el.getBoundingClientRect();
-  const x = e.clientX - (r.left + r.width / 2);
-  const y = e.clientY - (r.top + r.height / 2);
-  const a = Math.atan2(x, -y); // 0 at the top, clockwise
-  return wrap(((a < 0 ? a + 2 * Math.PI : a) / (2 * Math.PI)) * DAY);
-}
-
-/**
- * The dial for `windows`. `changed` runs after every move (the dial updates
- * itself in place, so a drag is never interrupted by a re-render).
- */
-function dial(windows: TimeWindow[], changed: () => void): { el: SVGSVGElement; refresh: () => void } {
-  const el = svg("svg", { viewBox: "-118 -118 236 236", class: "dial", role: "group", "aria-label": "開放時段" });
-  el.append(svg("circle", { r: R, class: "dial-track" }));
-  for (let h = 0; h < 24; h++) {
-    const [x0, y0] = point(h * 60, R + 12);
-    const [x1, y1] = point(h * 60, R + (h % 3 === 0 ? 17 : 15));
-    el.append(svg("line", { x1: x0, y1: y0, x2: x1, y2: y1, class: "dial-tick" }));
-    if (h % 3 === 0) {
-      const [tx, ty] = point(h * 60, R + 28);
-      const t = svg("text", { x: tx, y: ty, class: "dial-hour" });
-      t.textContent = String(h);
-      el.append(t);
-    }
-  }
-  const center = svg("text", { x: 0, y: -4, class: "dial-center" });
-  const centerSub = svg("text", { x: 0, y: 16, class: "dial-center-sub" });
-  el.append(center, centerSub);
-
-  let current = 0; // the window shown in the middle
-  const showCenter = () => {
-    const w = windows[current];
-    if (!w) return;
-    center.textContent = `${at(w.startMin)}–${at(w.endMin)}`;
-    centerSub.textContent = crossesMidnight(w) ? "到隔天" : windows.length > 1 ? `第 ${current + 1} 段` : "";
-  };
-
-  const parts = windows.map((_, i) => {
-    const arc = svg("path", { class: "dial-arc" });
-    const handle = (end: "start" | "end") => {
-      const h = svg("circle", { r: 9, class: `dial-handle ${end}`, tabindex: 0, role: "slider" });
-      h.setAttribute("aria-label", `第 ${i + 1} 段${end === "start" ? "開始" : "結束"}`);
-      h.setAttribute("aria-valuemin", "0");
-      h.setAttribute("aria-valuemax", String(DAY));
-      const set = (next: TimeWindow | null) => {
-        if (!next) return;
-        windows[i] = next;
-        current = i;
-        refresh();
-        changed();
-      };
-      h.addEventListener("pointerdown", (e) => {
-        e.preventDefault();
-        h.setPointerCapture(e.pointerId);
-        h.focus();
-        current = i;
-        showCenter();
-      });
-      h.addEventListener("pointermove", (e) => {
-        if (!h.hasPointerCapture(e.pointerId)) return;
-        set(moveEnd(windows[i], end, snap(minuteAt(el, e))));
-      });
-      h.addEventListener("focus", () => {
-        current = i;
-        showCenter();
-      });
-      h.addEventListener("keydown", (e) => {
-        const step = e.shiftKey ? 60 : 5;
-        const dir = e.key === "ArrowUp" || e.key === "ArrowRight" ? 1 : e.key === "ArrowDown" || e.key === "ArrowLeft" ? -1 : 0;
-        if (!dir) return;
-        e.preventDefault();
-        const w = windows[i];
-        set(moveEnd(w, end, (end === "start" ? w.startMin : w.endMin) + dir * step));
-      });
-      return h;
-    };
-    const start = handle("start");
-    const end = handle("end");
-
-    // Dragging the arc moves the whole window.
-    let grab: { from: number; window: TimeWindow } | null = null;
-    arc.addEventListener("pointerdown", (e) => {
-      e.preventDefault();
-      arc.setPointerCapture(e.pointerId);
-      grab = { from: minuteAt(el, e), window: { ...windows[i] } };
-      current = i;
-      showCenter();
-    });
-    arc.addEventListener("pointermove", (e) => {
-      if (!grab || !arc.hasPointerCapture(e.pointerId)) return;
-      let delta = minuteAt(el, e) - grab.from;
-      if (delta > DAY / 2) delta -= DAY;
-      if (delta < -DAY / 2) delta += DAY;
-      windows[i] = shift(grab.window, snap(delta));
-      refresh();
-      changed();
-    });
-    arc.addEventListener("pointerup", () => (grab = null));
-    return { arc, start, end };
-  });
-  for (const p of parts) el.append(p.arc);
-  for (const p of parts) el.append(p.start, p.end);
-
-  function refresh() {
-    windows.forEach((w, i) => {
-      const p = parts[i];
-      p.arc.setAttribute("d", arcPath(w));
-      for (const [h, m] of [
-        [p.start, w.startMin],
-        [p.end, w.endMin],
-      ] as const) {
-        const [x, y] = point(m);
-        h.setAttribute("cx", String(x));
-        h.setAttribute("cy", String(y));
-        h.setAttribute("aria-valuenow", String(m));
-        h.setAttribute("aria-valuetext", at(m));
-      }
-    });
-    showCenter();
-  }
+  el.append(bar, scale);
+  const refresh = () =>
+    bar.replaceChildren(
+      ...windows.flatMap(segments).map(([from, to]) => {
+        const s = document.createElement("span");
+        s.className = "timeline-open";
+        s.style.left = `${(from / DAY) * 100}%`;
+        s.style.width = `${((to - from) / DAY) * 100}%`;
+        return s;
+      }),
+    );
   refresh();
   return { el, refresh };
 }
@@ -213,6 +111,65 @@ type Mode = "unrestricted" | "windows" | "closed";
 function modeOf(rule: DayRule): Mode {
   if (rule.kind === "unrestricted") return "unrestricted";
   return rule.windows.length ? "windows" : "closed";
+}
+
+/** One window: start wheels, end wheels, its text, and 移除. */
+function windowRow(
+  windows: TimeWindow[],
+  i: number,
+  changed: () => void,
+  remove: () => void,
+): HTMLLIElement {
+  const li = document.createElement("li");
+  li.className = "window-row";
+  const text = document.createElement("span");
+  text.className = "window-text";
+  const note = document.createElement("span");
+  note.className = "hint warn";
+  note.setAttribute("role", "status");
+  const show = () => (text.textContent = windowText(windows[i]));
+
+  const pickers = (end: "start" | "end") => {
+    const pos = wheelPos(end === "start" ? windows[i].startMin : windows[i].endMin);
+    const box = document.createElement("span");
+    box.className = "time-wheels";
+    let hour = pos.hour;
+    let minute = pos.minute;
+    const pick = (h: number, m: number) => {
+      const next = fromWheels(windows[i], end, h, m);
+      if (!next) {
+        note.textContent = SAME_TIME;
+        return false;
+      }
+      note.textContent = "";
+      windows[i] = next;
+      [hour, minute] = [h, m];
+      show();
+      changed();
+      return true;
+    };
+    const word = end === "start" ? "開始" : "結束";
+    const h = makeWheel(HOUR_LABELS, hour, `第 ${i + 1} 段${word}的時`, (v) => pick(v, minute));
+    const m = makeWheel(MINUTE_LABELS, minute, `第 ${i + 1} 段${word}的分`, (v) => pick(hour, v));
+    const colon = document.createElement("span");
+    colon.textContent = ":";
+    box.append(h.el, colon, m.el);
+    return box;
+  };
+
+  const wheels = document.createElement("div");
+  wheels.className = "window-wheels";
+  const to = document.createElement("span");
+  to.textContent = "到";
+  const removeBtn = document.createElement("button");
+  removeBtn.type = "button";
+  removeBtn.className = "ghost small";
+  removeBtn.textContent = "移除";
+  removeBtn.addEventListener("click", remove);
+  wheels.append(pickers("start"), to, pickers("end"), removeBtn);
+  li.append(wheels, text, note);
+  show();
+  return li;
 }
 
 /**
@@ -242,34 +199,26 @@ export function renderDay(box: HTMLElement, title: string, get: () => DayRule, s
   if (rule.kind === "windows" && rule.windows.length) {
     const windows = rule.windows.map((w) => ({ ...w }));
     const save = () => set({ kind: "windows", windows: windows.map((w) => ({ ...w })) });
+    const bar = timeline(windows);
     const list = document.createElement("ul");
-    list.className = "dial-list";
-    const labels: HTMLSpanElement[] = [];
-    const relabel = () =>
-      windows.forEach((w, i) => {
-        labels[i].textContent = `${at(w.startMin)} 到 ${at(w.endMin)}${crossesMidnight(w) ? "（到隔天）" : ""}`;
-      });
-    const d = dial(windows, () => {
-      relabel();
-      save();
-    });
+    list.className = "window-list";
     windows.forEach((_, i) => {
-      const li = document.createElement("li");
-      const label = document.createElement("span");
-      labels.push(label);
-      const remove = document.createElement("button");
-      remove.type = "button";
-      remove.className = "ghost small";
-      remove.textContent = "移除";
-      remove.addEventListener("click", () => {
-        windows.splice(i, 1);
-        save(); // no windows left shows as "整天不開放"
-        render();
-      });
-      li.append(label, remove);
-      list.append(li);
+      list.append(
+        windowRow(
+          windows,
+          i,
+          () => {
+            bar.refresh();
+            save();
+          },
+          () => {
+            windows.splice(i, 1);
+            save(); // no windows left shows as "整天不開放"
+            render();
+          },
+        ),
+      );
     });
-    relabel();
     const add = document.createElement("button");
     add.type = "button";
     add.className = "ghost small";
@@ -279,7 +228,7 @@ export function renderDay(box: HTMLElement, title: string, get: () => DayRule, s
       save();
       render();
     });
-    children.push(d.el, list, add);
+    children.push(bar.el, list, add);
   }
   box.replaceChildren(...children);
 }

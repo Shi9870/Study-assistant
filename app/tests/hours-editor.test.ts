@@ -1,53 +1,60 @@
 // Runs with Node's built-in test runner (`npm test`); no extra packages.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { describeDay, moveEnd, shift } from "../src/hours-editor.ts";
+import { describeDay, fromWheels, moveEnd, segments, wheelPos, windowText } from "../src/hours-editor.ts";
 
 const DAY = 1440;
 
-test("dragging the end to the top of the dial means 24:00", () => {
+test("an end at 00:00 means 24:00", () => {
   assert.deepEqual(moveEnd({ startMin: 18 * 60, endMin: 22 * 60 }, "end", 0), { startMin: 1080, endMin: DAY });
   assert.deepEqual(moveEnd({ startMin: 18 * 60, endMin: 22 * 60 }, "end", DAY), { startMin: 1080, endMin: DAY });
-});
-
-test("dragging the start to the top of the dial means 00:00", () => {
   assert.deepEqual(moveEnd({ startMin: 60, endMin: 120 }, "start", DAY), { startMin: 0, endMin: 120 });
 });
 
 test("start and end may not meet", () => {
   assert.equal(moveEnd({ startMin: 60, endMin: 120 }, "end", 60), null);
   assert.equal(moveEnd({ startMin: 0, endMin: 120 }, "start", 120 + DAY), null);
-  // 24:00 and 00:00 are the same point on the dial.
+  // 24:00 and 00:00 are the same time of day.
   assert.equal(moveEnd({ startMin: 0, endMin: DAY }, "start", 0 - DAY), null);
 });
 
-test("keyboard steps wrap around midnight", () => {
-  assert.deepEqual(moveEnd({ startMin: 0, endMin: 120 }, "start", -5), { startMin: 1435, endMin: 120 });
-  assert.deepEqual(moveEnd({ startMin: 60, endMin: DAY }, "end", DAY + 5), { startMin: 60, endMin: 5 });
+test("the wheels show a time as hour and 5-minute step", () => {
+  assert.deepEqual(wheelPos(18 * 60 + 35), { hour: 18, minute: 7 });
+  assert.deepEqual(wheelPos(DAY), { hour: 0, minute: 0 });
+  assert.deepEqual(wheelPos(7), { hour: 0, minute: 1 });
 });
 
-test("moving a window keeps its length and can cross midnight", () => {
-  assert.deepEqual(shift({ startMin: 18 * 60, endMin: DAY }, 60), { startMin: 19 * 60, endMin: 60 });
-  assert.deepEqual(shift({ startMin: 23 * 60, endMin: 60 }, 60), { startMin: 0, endMin: 120 });
-  assert.deepEqual(shift({ startMin: 23 * 60, endMin: 60 }, -60), { startMin: 22 * 60, endMin: DAY });
+test("turning a wheel sets that end, and refuses a window of no length", () => {
+  const w = { startMin: 18 * 60, endMin: DAY };
+  assert.deepEqual(fromWheels(w, "end", 2, 6), { startMin: 1080, endMin: 150 });
+  assert.deepEqual(fromWheels(w, "start", 9, 0), { startMin: 540, endMin: DAY });
+  assert.equal(fromWheels(w, "start", 0, 0), null);
+  assert.equal(fromWheels({ startMin: 60, endMin: 120 }, "end", 1, 0), null);
 });
 
 test("results always pass the backend's rules", () => {
   const ok = (w: { startMin: number; endMin: number }) =>
     w.startMin >= 0 && w.startMin < DAY && w.endMin > 0 && w.endMin <= DAY && w.startMin !== w.endMin;
-  for (let s = 0; s < DAY; s += 45) {
-    for (let d = -DAY; d <= DAY; d += 35) {
-      assert.ok(ok(shift({ startMin: s, endMin: wrapEnd(s + 90) }, d)));
-      const m = moveEnd({ startMin: s, endMin: wrapEnd(s + 90) }, "end", s + d);
-      if (m) assert.ok(ok(m));
+  for (let h = 0; h < 24; h++) {
+    for (let m = 0; m < 12; m++) {
+      for (const end of ["start", "end"] as const) {
+        const r = fromWheels({ startMin: 600, endMin: 660 }, end, h, m);
+        if (r) assert.ok(ok(r), JSON.stringify(r));
+      }
     }
   }
 });
 
-function wrapEnd(m: number) {
-  const w = m % DAY;
-  return w === 0 ? DAY : w;
-}
+test("the bar splits a window past midnight in two", () => {
+  assert.deepEqual(segments({ startMin: 600, endMin: 660 }), [[600, 660]]);
+  assert.deepEqual(segments({ startMin: 1080, endMin: 120 }), [[1080, DAY], [0, 120]]);
+  assert.deepEqual(segments({ startMin: 1080, endMin: DAY }), [[1080, DAY]]);
+});
+
+test("a window reads as words", () => {
+  assert.equal(windowText({ startMin: 1080, endMin: DAY }), "18:00 到 24:00");
+  assert.equal(windowText({ startMin: 1080, endMin: 120 }), "18:00 到 02:00（到隔天）");
+});
 
 test("describes a day for the intercept window", () => {
   assert.equal(describeDay({ kind: "unrestricted" }), "不限時段");
