@@ -1,9 +1,13 @@
 # Study-assistant
 
 免費、開源、完全在本機運作的 Windows 專注工具：番茄鐘、專注時段封鎖程式與網站、等 AI 回應時接手注意力。
-完整規格見 [docs/](docs/) 內的 Scoping Document。
+完整規格見 [docs/SPEC.md](docs/SPEC.md)，重要的架構決策與理由見 [docs/adr/](docs/adr/)。
 
-目前進度：**階段 0（技術驗證）**：Tauri 2 主程式骨架與 MV3 擴充功能骨架。
+## 目前狀態
+
+**開發中，尚未發布（0.1.0 之前）。** 第一階段（MVP）的計時、專注設定檔、程式與網站封鎖、開放時段、快捷鍵、離開狀態與週統計已經可以使用，詳見 [CHANGELOG](CHANGELOG.md)。還沒有安裝檔，需要自己建置。
+
+只支援 Windows 10／11（x64）。
 
 ## 專案結構
 
@@ -14,8 +18,11 @@ app/                Tauri 2 桌面主程式（Rust + Vite/TypeScript）
 extension/          瀏覽器擴充功能（Manifest V3, TypeScript）
   public/           manifest.json、靜態頁面
   src/              service worker、內容腳本
-docs/               規格文件
+docs/               規格文件（SPEC.md）
+  adr/              架構決策紀錄（ADR）
 scripts/            專案內虛擬環境（setup / activate）
+.githooks/          pre-commit hook（格式檢查與 gitleaks）
+.github/            CI、Dependabot、Issue 與 PR 範本
 ```
 
 ## 開發環境（專案內虛擬環境）
@@ -38,7 +45,7 @@ scripts/            專案內虛擬環境（setup / activate）
 ### 第一次設定
 
 ```powershell
-.\scripts\setup.ps1          # 下載 Node.js（驗證 SHA-256）並安裝 npm 依賴
+.\scripts\setup.ps1          # 下載 Node.js 與 gitleaks（驗證 SHA-256）、安裝 npm 依賴、啟用 git hook
 ```
 
 ### 每次開發
@@ -49,8 +56,19 @@ npm run dev                  # 啟動 Tauri 主程式（開發模式）
 npm run ext:build            # 建置擴充功能到 extension/build/
 npm run typecheck            # 型別檢查
 npm test                     # 前端與擴充功能的測試
+npm run lint                 # eslint
+npm run format:check         # prettier
 deactivate                   # 離開環境
 ```
+
+### 建置
+
+```powershell
+. .\scripts\activate.ps1
+npm run build                # 建置擴充功能與桌面程式（安裝檔在 app/src-tauri/target/release/bundle/）
+```
+
+參與開發的流程與規則見 [CONTRIBUTING.md](CONTRIBUTING.md)。
 
 在 VS Code 開這個資料夾時，新開的終端機會自動啟用環境（見 `.vscode/settings.json`）。
 
@@ -91,3 +109,11 @@ Bot 金鑰只存在 Windows 認證管理員（`控制台 → 認證管理員 →
 - 主視窗右上角 ⚙ 旁的長條圖按鈕：週一到週日每天的專注時間，以及本週的完成輪數、提早結束、攔下程式與解鎖次數；← → 切換前後週。
 - 專注時間算實際專注的部分（提早結束的那一輪也算已專注的時間，閒置自動暫停補回的時間不算）。加上這個功能之前的舊紀錄只有輪數、沒有時間。
 - 資料只存在本機。
+
+## 安全
+
+發現安全問題請照 [SECURITY.md](SECURITY.md) 私下回報，不要開公開的 Issue。
+
+## 授權
+
+**尚未決定**，會在 MIT 與 GPL-3.0 之間選一個。決定之前 repo 裡沒有 LICENSE 檔，依著作權法預設保留所有權利：可以閱讀程式碼與回報問題，但請先不要重新散布或用在其他專案。

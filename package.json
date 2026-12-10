@@ -1,7 +1,7 @@
 {
   "name": "study-assistant",
   "private": true,
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Local-first focus timer for Windows: Pomodoro, app/site blocking, AI-wait mode",
   "workspaces": [
     "app",
