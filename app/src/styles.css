@@ -267,4 +267,4 @@ button:disabled { opacity: 0.5; cursor: not-allowed; filter: none; }
 .drawer .hint.warn { margin: 0; }
 
 /* 防呆 (blocked.ts): looks unusable, but still answers a click with the reason */
-.blocked, button.blocked:hover { opacity: 0.5; cursor: not-allowed; filter: none; }
+.unusable, button.unusable:hover { opacity: 0.5; cursor: not-allowed; filter: none; }

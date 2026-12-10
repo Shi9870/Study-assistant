@@ -41,5 +41,5 @@ export function setBlocked(el: Target, reason: string | null, say: (reason: stri
     el.removeAttribute("aria-disabled");
     el.title = el.dataset.title ?? "";
   }
-  el.classList.toggle("blocked", !!reason);
+  el.classList.toggle("unusable", !!reason);
 }

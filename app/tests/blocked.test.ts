@@ -35,7 +35,7 @@ test("a blocked control says why on click and does not act", () => {
   assert.equal(b.acted(), 0);
   assert.equal(b.el.title, "已經是本週");
   assert.equal(b.attrs.get("aria-disabled"), "true");
-  assert.ok(b.classes.has("blocked"));
+  assert.ok(b.classes.has("unusable"));
 });
 
 test("unblocked, it acts again and gets its own tooltip back", () => {
@@ -46,7 +46,7 @@ test("unblocked, it acts again and gets its own tooltip back", () => {
   assert.equal(b.acted(), 1);
   assert.equal(b.el.title, "下一週");
   assert.equal(b.attrs.has("aria-disabled"), false);
-  assert.equal(b.classes.has("blocked"), false);
+  assert.equal(b.classes.has("unusable"), false);
 });
 
 test("the reason can change while it stays blocked", () => {
