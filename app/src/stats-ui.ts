@@ -97,6 +97,11 @@ function renderChart(week: Week) {
     const bar = document.createElement("div");
     bar.className = "stats-bar";
     bar.style.height = `${heights[i]}%`;
+    // The day's total, shown above the bar on hover or keyboard focus.
+    const tip = document.createElement("span");
+    tip.className = "stats-tip";
+    tip.textContent = formatDuration(day.focusMs);
+    bar.append(tip);
     plot.append(bar);
     const label = document.createElement("span");
     label.className = "stats-label";
