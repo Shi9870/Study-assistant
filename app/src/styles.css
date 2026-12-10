@@ -92,11 +92,6 @@ button.small { font-size: 13px; padding: 4px 12px; }
 
 /* Profile picker and editor */
 .profile-bar { position: absolute; top: 10px; left: 12px; display: flex; align-items: center; gap: 2px; }
-.profile-bar select {
-  font: inherit; font-size: 13px; padding: 3px 6px; max-width: 150px;
-  border: 1px solid var(--track); border-radius: 999px; background: var(--card); color: var(--fg);
-}
-.profile-bar select:disabled { opacity: 0.6; cursor: not-allowed; }
 .icon-inline { padding: 2px 8px; font-size: 15px; border: none; background: transparent; color: var(--muted); }
 .settings input[type="text"]:not(.duration), .settings textarea, .settings select {
   font: inherit; padding: 4px 8px; border-radius: 6px;
@@ -240,3 +235,33 @@ button:disabled { opacity: 0.5; cursor: not-allowed; filter: none; }
   opacity: 0; pointer-events: none; transition: opacity 0.1s;
 }
 .stats-col:hover .stats-tip, .stats-col:focus-visible .stats-tip { opacity: 1; }
+
+/* Profile side panel (profiles-ui.ts): slides in from the left over the timer */
+.profile-open {
+  display: flex; align-items: center; gap: 8px; max-width: 220px; padding: 4px 12px 4px 10px;
+  font-size: 13px; border-radius: 999px; background: var(--card); color: var(--fg);
+}
+.profile-open #profile-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.drawer {
+  margin: 0; inset: 0 auto 0 0; width: min(240px, 80vw); height: 100vh; max-height: 100vh;
+  border: none; border-radius: 0 14px 14px 0; padding: 14px 12px;
+  background: var(--card); color: var(--fg); box-shadow: 4px 0 24px #0004; --phase: var(--accent);
+}
+.drawer[open] { display: flex; flex-direction: column; gap: 10px; animation: drawer-in 0.18s ease-out; }
+.drawer::backdrop { background: #0004; }
+@keyframes drawer-in { from { transform: translateX(-100%); } }
+.drawer-head { display: flex; align-items: center; justify-content: space-between; }
+.drawer-head h2 { margin: 0; font-size: 16px; }
+.profile-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; overflow: auto; }
+.profile-item { display: flex; align-items: center; gap: 2px; }
+.profile-pick {
+  flex: 1; min-width: 0; text-align: left; font-size: 14px; padding: 8px 10px;
+  border: none; border-radius: 8px; background: transparent; color: var(--fg);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.profile-pick:hover { background: color-mix(in srgb, var(--track) 60%, transparent); filter: none; }
+.profile-pick[aria-current="true"] { background: var(--track); font-weight: 600; }
+.profile-pick[aria-current="true"]::before { content: "● "; color: var(--accent); }
+.profile-pick[aria-disabled="true"] { color: var(--muted); cursor: not-allowed; }
+.drawer #profile-new { align-self: flex-start; }
+.drawer .hint.warn { margin: 0; }

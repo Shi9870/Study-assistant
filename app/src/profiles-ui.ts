@@ -31,6 +31,8 @@ export type Ctx = {
   set: (p: Profile) => void;
   /** Re-render after the active profile changed (timer lengths may differ). */
   refresh: () => Promise<void>;
+  /** Says something briefly (a refusal or a result). */
+  notify: (message: string) => void;
 };
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -52,27 +54,77 @@ export function errorText(err: unknown): string {
 
 const lines = (text: string) => text.split("\n").map((s) => s.trim()).filter(Boolean);
 
-async function load(ctx: Ctx) {
-  const list = await invoke<ProfileList>("profiles_list");
-  const active = list.profiles.find((p) => p.id === list.activeId) ?? list.profiles[0];
-  ctx.set(active);
-  const select = $<HTMLSelectElement>("profile-select");
-  select.replaceChildren(
-    ...list.profiles.map((p) => {
-      const o = document.createElement("option");
-      o.value = String(p.id);
-      o.textContent = p.name; // textContent only: names are user input
-      return o;
-    }),
-  );
-  select.value = String(active.id);
+export const LOCK_REASON = "專注中或休息中不能切換設定檔，這一輪結束後再換。";
+
+/** How one profile shows in the side panel. */
+export function pickState(p: Profile, activeId: number | null, locked: boolean) {
+  const current = p.id === activeId;
+  const blocked = locked && !current;
+  return { current, blocked, title: current ? "使用中" : blocked ? LOCK_REASON : `切換到「${p.name}」` };
 }
 
-/** The picker is locked unless idle or waiting to start (matches the backend). */
-export function setPickerLocked(locked: boolean) {
-  const select = $<HTMLSelectElement>("profile-select");
-  select.disabled = locked;
-  select.title = locked ? "專注中或休息中不能切換設定檔" : "專注設定檔";
+// The side panel (a <dialog>, so Esc, focus and the window keys behave).
+let ctxRef: Ctx;
+let profiles: Profile[] = [];
+let locked = false;
+const drawer = () => $<HTMLDialogElement>("profile-drawer");
+
+async function load(ctx: Ctx) {
+  const list = await invoke<ProfileList>("profiles_list");
+  profiles = list.profiles;
+  const active = list.profiles.find((p) => p.id === list.activeId) ?? list.profiles[0];
+  ctx.set(active);
+  renderList();
+}
+
+async function pick(p: Profile) {
+  if (p.id === ctxRef.get().id) return drawer().close();
+  if (locked) return ctxRef.notify(LOCK_REASON);
+  try {
+    ctxRef.set(await invoke<Profile>("profile_select", { id: p.id }));
+    renderList();
+    await ctxRef.refresh();
+    drawer().close();
+  } catch (err) {
+    ctxRef.notify(errorText(err));
+  }
+}
+
+function renderList() {
+  const active = ctxRef.get();
+  $("profile-name").textContent = active.name; // textContent only: names are user input
+  $("profile-lock").hidden = !locked;
+  $("profile-list").replaceChildren(
+    ...profiles.map((p) => {
+      const s = pickState(p, active.id, locked);
+      const li = document.createElement("li");
+      li.className = "profile-item";
+      const choose = document.createElement("button");
+      choose.type = "button";
+      choose.className = "profile-pick";
+      choose.textContent = p.name;
+      choose.title = s.title;
+      choose.setAttribute("aria-current", String(s.current));
+      if (s.blocked) choose.setAttribute("aria-disabled", "true");
+      choose.addEventListener("click", () => void pick(p));
+      const edit = document.createElement("button");
+      edit.type = "button";
+      edit.className = "icon-inline";
+      edit.textContent = "✎";
+      edit.title = `編輯「${p.name}」`;
+      edit.setAttribute("aria-label", edit.title);
+      edit.addEventListener("click", () => void openEditor(p));
+      li.append(choose, edit);
+      return li;
+    }),
+  );
+}
+
+/** Switching is locked unless idle or waiting to start (matches the backend). */
+export function setPickerLocked(next: boolean) {
+  if (next === locked) return;
+  locked = next;
+  if (ctxRef) renderList();
 }
 
 const form = () =>
@@ -142,7 +194,9 @@ async function fillEditor(p: Profile) {
   );
   review = [...p.reviewAllow];
   renderReview();
-  $<HTMLButtonElement>("profile-delete").hidden = p.builtin;
+  $("profile-title").textContent = p.id === null ? "新增設定檔" : "編輯設定檔";
+  $<HTMLButtonElement>("profile-delete").hidden = p.builtin || p.id === null;
+  $<HTMLButtonElement>("profile-copy").hidden = p.id === null;
   $("profile-msg").textContent = "";
   await updateAiWarning();
 }
@@ -159,30 +213,55 @@ function readEditor(base: Profile): Profile {
   };
 }
 
+/** The profile open in the editor (not always the active one). */
+let editing: Profile;
+
+async function openEditor(p: Profile) {
+  editing = p;
+  try {
+    await fillEditor(p);
+    $<HTMLDialogElement>("profile-dialog").showModal();
+  } catch (err) {
+    ctxRef.notify(errorText(err));
+  }
+}
+
+/** A new profile starts from the active one's settings, with no name. */
+function blankProfile(): Profile {
+  return { ...ctxRef.get(), id: null, builtin: false, name: "", reviewAllow: [] };
+}
+
+/** After creating a profile: use it, unless a round is going on. */
+async function switchToNew(saved: Profile) {
+  if (locked) {
+    ctxRef.notify(`已建立「${saved.name}」。${LOCK_REASON}`);
+    return;
+  }
+  await invoke("profile_select", { id: saved.id }).catch(() => {});
+}
+
 export async function initProfiles(ctx: Ctx) {
+  ctxRef = ctx;
   await load(ctx);
   const dialog = $<HTMLDialogElement>("profile-dialog");
   const fail = (err: unknown) => ($("profile-msg").textContent = errorText(err));
+  /** Reloads the list (and the timer, if the active profile changed). */
+  const reload = async () => {
+    await load(ctx);
+    await ctx.refresh();
+  };
 
-  $<HTMLSelectElement>("profile-select").addEventListener("change", async (e) => {
-    const select = e.target as HTMLSelectElement;
-    try {
-      ctx.set(await invoke<Profile>("profile_select", { id: Number(select.value) }));
-      await ctx.refresh();
-    } catch (err) {
-      select.value = String(ctx.get().id);
-      $("error").textContent = errorText(err);
-    }
+  $("btn-profiles").addEventListener("click", () => {
+    renderList();
+    drawer().showModal();
   });
+  // A click on the dimmed area outside the panel closes it.
+  drawer().addEventListener("click", (e) => {
+    if (e.target === drawer()) drawer().close();
+  });
+  $("profile-close").addEventListener("click", () => drawer().close());
+  $("profile-new").addEventListener("click", () => void openEditor(blankProfile()));
 
-  $("btn-profile-edit").addEventListener("click", async () => {
-    try {
-      await fillEditor(ctx.get());
-      dialog.showModal();
-    } catch (err) {
-      $("error").textContent = errorText(err);
-    }
-  });
   $("profile-services").addEventListener("change", updateAiWarning);
   $("profile-manage-services").addEventListener("click", () => {
     invoke("open_blocking_window").catch(() => {
@@ -199,8 +278,9 @@ export async function initProfiles(ctx: Ctx) {
   $<HTMLFormElement>("profile-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     try {
-      await invoke<Profile>("profile_save", { profile: readEditor(ctx.get()) });
-      await load(ctx);
+      const saved = await invoke<Profile>("profile_save", { profile: readEditor(editing) });
+      if (editing.id === null) await switchToNew(saved);
+      await reload();
       dialog.close();
     } catch (err) {
       fail(err);
@@ -208,16 +288,16 @@ export async function initProfiles(ctx: Ctx) {
   });
 
   $("profile-copy").addEventListener("click", async () => {
-    const draft = readEditor(ctx.get());
-    if (draft.name === ctx.get().name) draft.name = `${draft.name}（副本）`;
+    const draft = readEditor(editing);
+    if (draft.name === editing.name) draft.name = `${draft.name}（副本）`;
     try {
       const saved = await invoke<Profile>("profile_save", {
         profile: { ...draft, id: null, builtin: false },
       });
-      await invoke("profile_select", { id: saved.id }).catch(() => {});
-      await load(ctx);
-      await ctx.refresh();
-      await fillEditor(ctx.get());
+      await switchToNew(saved);
+      await reload();
+      editing = saved;
+      await fillEditor(saved);
     } catch (err) {
       fail(err);
     }
@@ -236,9 +316,8 @@ export async function initProfiles(ctx: Ctx) {
       return;
     }
     try {
-      await invoke("profile_delete", { id: ctx.get().id });
-      await load(ctx);
-      await ctx.refresh();
+      await invoke("profile_delete", { id: editing.id });
+      await reload();
       dialog.close();
     } catch (err) {
       fail(err);

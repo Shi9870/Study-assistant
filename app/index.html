@@ -10,8 +10,7 @@
   <body>
     <main class="timer" data-phase="idle">
       <div class="profile-bar">
-        <select id="profile-select" aria-label="專注設定檔" title="專注設定檔"></select>
-        <button id="btn-profile-edit" class="icon-inline" type="button" aria-label="編輯設定檔" title="編輯設定檔">✎</button>
+        <button id="btn-profiles" class="profile-open" type="button" aria-haspopup="dialog" title="設定檔"><span aria-hidden="true">☰</span><span id="profile-name"></span></button>
       </div>
       <button id="btn-stats" class="icon icon-stats" type="button" aria-label="週統計" title="週統計"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="2" y="8" width="3" height="6" rx="1" /><rect x="6.5" y="4" width="3" height="10" rx="1" /><rect x="11" y="6" width="3" height="8" rx="1" /></svg></button>
       <button id="btn-settings" class="icon" type="button" aria-label="計時設定" title="計時設定">⚙</button>
@@ -77,9 +76,19 @@
       <div id="early-end-box" class="early-end"></div>
     </dialog>
 
+    <dialog id="profile-drawer" class="drawer" aria-labelledby="profile-drawer-title">
+      <div class="drawer-head">
+        <h2 id="profile-drawer-title">設定檔</h2>
+        <button id="profile-close" class="icon-inline" type="button" aria-label="收起" title="收起">✕</button>
+      </div>
+      <p id="profile-lock" class="hint warn" hidden>專注中或休息中不能切換設定檔，這一輪結束後再換。</p>
+      <ul id="profile-list" class="profile-list"></ul>
+      <button id="profile-new" class="small ghost" type="button">＋ 新增設定檔</button>
+    </dialog>
+
     <dialog id="profile-dialog" class="settings">
       <form id="profile-form">
-        <h2>編輯設定檔</h2>
+        <h2 id="profile-title">編輯設定檔</h2>
         <label>名稱<input name="name" type="text" maxlength="30" required /></label>
         <fieldset class="services-box">
           <legend>專注時封鎖的服務</legend>

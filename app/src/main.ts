@@ -225,6 +225,7 @@ window.addEventListener("DOMContentLoaded", async () => {
       void emit("profile:changed"); // keeps an open settings window in step
     },
     refresh: async () => render(await invoke<Snapshot>("timer_snapshot")),
+    notify: (message) => toast(message),
   });
   await saveAlerts(loadAlerts());
   await saveKeepAwake(loadKeepAwake());
