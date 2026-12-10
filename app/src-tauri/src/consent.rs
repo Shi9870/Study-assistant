@@ -16,6 +16,8 @@ pub enum Capability {
     ProcessMonitor,
     /// Letting the Chrome extension ask for site blocking rules.
     BrowserExtension,
+    /// Sending the away reminder to the phone through the user's Discord bot.
+    PhoneReminder,
 }
 
 impl Capability {
@@ -23,6 +25,7 @@ impl Capability {
         match self {
             Self::ProcessMonitor => "consent.process_monitor",
             Self::BrowserExtension => "consent.browser_extension",
+            Self::PhoneReminder => "consent.phone_reminder",
         }
     }
 
@@ -31,6 +34,7 @@ impl Capability {
         match self {
             Self::ProcessMonitor => 1,
             Self::BrowserExtension => 1,
+            Self::PhoneReminder => 1,
         }
     }
 }

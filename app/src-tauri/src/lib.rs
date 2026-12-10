@@ -4,6 +4,7 @@ mod blocking_prefs;
 mod blocking_window;
 mod browser_link;
 mod consent;
+mod discord;
 pub mod domains;
 mod early_end;
 mod intercept;
@@ -13,10 +14,12 @@ mod loosening;
 mod monitor;
 pub mod native;
 pub mod open_hours;
+mod phone;
 pub mod processes;
 mod profile_commands;
 pub mod profiles;
 pub mod programs;
+mod secrets;
 mod service_pending;
 mod service_store;
 pub mod services;
@@ -50,6 +53,13 @@ fn publish(app: &AppHandle, events: &[Event], snap: &Snapshot) {
         app.state::<early_end::EarlyEnd>().on_events(events);
         let _ = app.emit("timer:events", events);
         attention::on_events(app, events);
+        if let Some(away) = &snap.away {
+            for e in events {
+                if let Event::AwayTimeUp { at } = e {
+                    phone::on_time_up(app, *at, away);
+                }
+            }
+        }
     }
     let _ = app.emit("timer:snapshot", snap);
     tray::update(app, snap);
@@ -187,10 +197,21 @@ fn away_start(
     })
 }
 
-/// "再 5 分鐘" (at most twice).
+/// The deadline of the time away, while away.
+pub(crate) fn away_until(app: &AppHandle) -> Option<Millis> {
+    let t = app.state::<AppTimer>();
+    let t = t.0.lock().unwrap_or_else(|e| e.into_inner());
+    t.snapshot(now_ms()).away.map(|a| a.until_ms)
+}
+
+/// "再 5 分鐘" (at most twice). Also from the phone.
+pub(crate) fn extend_away(app: &AppHandle) -> Result<Snapshot, TimerError> {
+    act(app, Timer::extend_away)
+}
+
 #[tauri::command]
 fn away_extend(app: AppHandle) -> Result<Snapshot, TimerError> {
-    act(&app, Timer::extend_away)
+    extend_away(&app)
 }
 
 /// "我回來了". Also from the tray menu.
@@ -289,6 +310,7 @@ pub fn run() {
         .manage(intercept::Covering::default())
         .manage(early_end::EarlyEnd::default())
         .manage(keep_awake::KeepAwake::default())
+        .manage(phone::LastFailure::default())
         .setup(|app| {
             let (db, error) = open_db(app);
             let _ = profiles::seed_builtins(&db);
@@ -349,6 +371,11 @@ pub fn run() {
             programs::store_apps_list,
             consent::consent_get,
             consent::consent_set,
+            phone::phone_status,
+            phone::phone_set_token,
+            phone::phone_clear_token,
+            phone::phone_set_user,
+            phone::phone_test,
             blocking_prefs::blocking_prefs_get,
             blocking_prefs::blocking_prefs_save,
             blocking_prefs::blocking_prefs_cancel,
