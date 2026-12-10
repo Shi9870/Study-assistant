@@ -20,3 +20,4 @@
 | [0012](0012-rule-based-scheduling.md) | 排程預設規則式，LLM 選配 | 提議中 |
 | [0013](0013-code-signing-and-update-keys.md) | 程式碼簽章、獨立更新金鑰、私鑰不落地 | 提議中 |
 | [0014](0014-camera-detection-experimental.md) | 鏡頭偵測是實驗性功能，以獨立行程執行 | 提議中 |
+| [0016](0016-schedule-proposals-and-user-autonomy.md) | 排程只產生提案，使用者保有決定權；第一版只有規則式引擎 | 已接受 |
