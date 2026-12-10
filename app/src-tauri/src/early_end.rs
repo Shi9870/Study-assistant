@@ -11,14 +11,16 @@ use std::sync::Mutex;
 
 use serde::Serialize;
 
-use crate::timer::{Event, Millis, Phase, State};
+use crate::timer::{Away, AwayReturn, Event, Millis, Phase, State};
 
 pub const COOLDOWN_MS: Millis = 5 * 60_000;
 const CODE_LEN: usize = 10;
 /// No 0/O, 1/I/L: easy to read and type.
 const ALPHABET: &[u8] = b"ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 
-/// Focus is running or paused (only focus can be paused).
+/// A focus round is on: running, paused (only focus can be paused), or
+/// held while the user is away. Blocking and the early-end friction apply
+/// in all three.
 pub fn in_focus(state: State) -> bool {
     matches!(
         state,
@@ -26,6 +28,10 @@ pub fn in_focus(state: State) -> bool {
             phase: Phase::Focus,
             ..
         } | State::Paused { .. }
+            | State::Away(Away {
+                back: AwayReturn::Focus { .. },
+                ..
+            })
     )
 }
 
@@ -213,5 +219,21 @@ mod tests {
             ends_at: 1
         }));
         assert!(!in_focus(State::Idle));
+    }
+
+    #[test]
+    fn a_round_held_while_away_still_counts_as_focus() {
+        let away = |back| {
+            State::Away(Away {
+                reason: crate::timer::AwayReason::Bathroom,
+                since: 0,
+                until: 1,
+                back,
+                announced: false,
+            })
+        };
+        assert!(in_focus(away(AwayReturn::Focus { remaining: 1 })));
+        assert!(!in_focus(away(AwayReturn::Idle)));
+        assert!(!in_focus(away(AwayReturn::AwaitingStart)));
     }
 }

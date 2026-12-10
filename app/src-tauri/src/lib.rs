@@ -205,7 +205,7 @@ fn open_db(app: &tauri::App) -> (Db, Option<String>) {
 /// displayed second), keeping the countdown exact without flooding IPC.
 fn spawn_tick_loop(app: AppHandle) {
     std::thread::spawn(move || {
-        let mut last_shown: Option<(Snapshot, Millis)> = None;
+        let mut last_shown: Option<(Snapshot, Millis, Millis)> = None;
         loop {
             std::thread::sleep(Duration::from_millis(200));
             let timer = app.state::<AppTimer>();
@@ -215,12 +215,19 @@ fn spawn_tick_loop(app: AppHandle) {
                 (t.tick(now), t.snapshot(now))
             };
             let second = snap.remaining_ms.map_or(-1, |ms| (ms + 999) / 1000);
+            // Overtime away also counts up by the second.
+            let over = snap.away.as_ref().map_or(0, |a| a.overtime_ms / 1000);
             let shown = (
                 Snapshot {
                     remaining_ms: None,
+                    away: snap.away.clone().map(|a| timer::AwaySnapshot {
+                        overtime_ms: 0,
+                        ..a
+                    }),
                     ..snap.clone()
                 },
                 second,
+                over,
             );
             if !events.is_empty() || last_shown.as_ref() != Some(&shown) {
                 publish(&app, &events, &snap);

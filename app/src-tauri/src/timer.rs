@@ -11,6 +11,9 @@
 //! - A gap between ticks longer than `SLEEP_GAP_MS` means the machine slept.
 //!   A running focus that spans such a gap is "interrupted": back to Idle, not completed.
 //! - Ending focus early and skipping breaks are reported as events so they can be logged.
+//! - Stepping away (F17) holds a focus round paused with its time left, uses up a
+//!   break, and leaves the long-break count alone. A held round still counts as
+//!   focus for blocking and for the early-end friction.
 
 use serde::{Deserialize, Serialize};
 
@@ -88,7 +91,46 @@ pub enum State {
     },
     /// A break has ended; the "back to work" overlay is showing.
     AwaitingStart,
+    /// The user stepped away (SPEC F17). The focus round, if any, is held
+    /// paused; blocking stays as it was.
+    Away(Away),
 }
+
+/// Why the user stepped away; only changes the label.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum AwayReason {
+    Bathroom,
+    Shower,
+    Meal,
+    Other,
+}
+
+/// Where "我回來了" leads.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum AwayReturn {
+    Idle,
+    /// The focus round left, held with this much time left.
+    Focus {
+        remaining: Millis,
+    },
+    /// A break was going (it counts as used) or had ended.
+    AwaitingStart,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Away {
+    pub reason: AwayReason,
+    pub since: Millis,
+    pub until: Millis,
+    pub back: AwayReturn,
+    /// "時間到" was already announced for the current `until`.
+    pub announced: bool,
+}
+
+/// The longest one may step away at once (and the longest extension).
+pub const AWAY_MAX_MS: Millis = 180 * MINUTE;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(
@@ -136,6 +178,24 @@ pub enum Event {
     Stopped {
         at: Millis,
     },
+    AwayStarted {
+        at: Millis,
+        until: Millis,
+        reason: AwayReason,
+    },
+    AwayExtended {
+        at: Millis,
+        until: Millis,
+    },
+    /// The time away is up (announced once per `until`).
+    AwayTimeUp {
+        at: Millis,
+    },
+    /// "我回來了".
+    Returned {
+        at: Millis,
+        away_ms: Millis,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -169,6 +229,18 @@ pub struct Snapshot {
     /// Completed focus sessions in the current long-break cycle.
     pub cycle_position: u32,
     pub long_break_every: u32,
+    /// Set while away.
+    pub away: Option<AwaySnapshot>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AwaySnapshot {
+    pub reason: AwayReason,
+    pub until_ms: Millis,
+    /// Past `until_ms` (0 before).
+    pub overtime_ms: Millis,
+    pub back: AwayReturn,
 }
 
 pub struct Timer {
@@ -229,6 +301,14 @@ impl Timer {
             self.state = State::Idle;
             ev.push(Event::FocusInterrupted { at: now, slept_ms });
             return ev;
+        }
+
+        if let State::Away(a) = &mut self.state
+            && !a.announced
+            && now >= a.until
+        {
+            a.announced = true;
+            ev.push(Event::AwayTimeUp { at: now });
         }
 
         // Catch up on every phase that ended, using real elapsed time.
@@ -334,6 +414,86 @@ impl Timer {
         }
     }
 
+    /// Step away for `ms` from any state but away. A running or paused focus
+    /// round is held with its time left; a break counts as used. The
+    /// long-break count is not touched.
+    pub fn leave(&mut self, now: Millis, reason: AwayReason, ms: Millis) -> Res {
+        if !(1..=AWAY_MAX_MS).contains(&ms) {
+            return Err(TimerError::InvalidTransition {
+                action: "step away",
+            });
+        }
+        let mut ev = self.tick(now);
+        let back = match self.state {
+            State::Idle => AwayReturn::Idle,
+            State::Running {
+                phase: Phase::Focus,
+                ends_at,
+            } => AwayReturn::Focus {
+                remaining: ends_at - now,
+            },
+            State::Paused { remaining } => AwayReturn::Focus { remaining },
+            State::Running { .. } | State::AwaitingStart => AwayReturn::AwaitingStart,
+            State::Away(_) => {
+                return Err(TimerError::InvalidTransition {
+                    action: "step away",
+                });
+            }
+        };
+        let until = now + ms;
+        self.state = State::Away(Away {
+            reason,
+            since: now,
+            until,
+            back,
+            announced: false,
+        });
+        ev.push(Event::AwayStarted {
+            at: now,
+            until,
+            reason,
+        });
+        Ok(ev)
+    }
+
+    /// "再 N 分鐘": counted from now if the time is already up.
+    pub fn extend_away(&mut self, now: Millis, ms: Millis) -> Res {
+        if !(1..=AWAY_MAX_MS).contains(&ms) {
+            return Err(TimerError::InvalidTransition { action: "extend" });
+        }
+        let mut ev = self.tick(now);
+        let State::Away(a) = &mut self.state else {
+            return Err(TimerError::InvalidTransition { action: "extend" });
+        };
+        a.until = a.until.max(now) + ms;
+        a.announced = false;
+        ev.push(Event::AwayExtended {
+            at: now,
+            until: a.until,
+        });
+        Ok(ev)
+    }
+
+    /// "我回來了": a held focus round comes back paused, ready to resume.
+    pub fn come_back(&mut self, now: Millis) -> Res {
+        let mut ev = self.tick(now);
+        let State::Away(a) = self.state else {
+            return Err(TimerError::InvalidTransition {
+                action: "come back",
+            });
+        };
+        self.state = match a.back {
+            AwayReturn::Idle => State::Idle,
+            AwayReturn::Focus { remaining } => State::Paused { remaining },
+            AwayReturn::AwaitingStart => State::AwaitingStart,
+        };
+        ev.push(Event::Returned {
+            at: now,
+            away_ms: now - a.since,
+        });
+        Ok(ev)
+    }
+
     /// Back to Idle from any state. Ending focus early is reported for stats.
     /// (The friction before ending focus early, F3/F6, is enforced by the caller.)
     pub fn stop(&mut self, now: Millis) -> Res {
@@ -345,6 +505,10 @@ impl Timer {
                 ends_at,
             } => Some(ends_at - now),
             State::Paused { remaining } => Some(remaining),
+            State::Away(Away {
+                back: AwayReturn::Focus { remaining },
+                ..
+            }) => Some(remaining),
             _ => None,
         };
         if let Some(remaining_ms) = remaining {
@@ -366,10 +530,21 @@ impl Timer {
             }
             State::Paused { remaining } => ("paused", Some(Phase::Focus), Some(remaining)),
             State::AwaitingStart => ("awaitingStart", None, None),
+            State::Away(a) => ("away", None, Some((a.until - now).max(0))),
         };
         let total_ms = match self.state {
             State::Running { .. } | State::Paused { .. } => self.phase_total,
             State::Idle | State::AwaitingStart => self.cfg.focus_ms,
+            State::Away(a) => a.until - a.since,
+        };
+        let away = match self.state {
+            State::Away(a) => Some(AwaySnapshot {
+                reason: a.reason,
+                until_ms: a.until,
+                overtime_ms: (now - a.until).max(0),
+                back: a.back,
+            }),
+            _ => None,
         };
         Snapshot {
             state,
@@ -378,6 +553,7 @@ impl Timer {
             total_ms,
             cycle_position: self.completed_focus % self.cfg.long_break_every,
             long_break_every: self.cfg.long_break_every,
+            away,
         }
     }
 
