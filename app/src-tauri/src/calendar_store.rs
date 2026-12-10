@@ -340,6 +340,18 @@ pub fn list(db: &Db) -> Result<Vec<Calendar>, StorageError> {
     })
 }
 
+/// Renames a calendar; the stored name, or `None` if there is no such calendar.
+pub fn rename(db: &Db, id: CalendarId, name: &str) -> Result<Option<String>, StorageError> {
+    let name = clean_name(name);
+    db.with(|c| {
+        let found = c.execute(
+            "UPDATE calendars SET name = ?2 WHERE id = ?1",
+            params![id, name],
+        )?;
+        Ok((found == 1).then_some(name))
+    })
+}
+
 /// Deletes a calendar and its events. `false` if there was no such calendar.
 pub fn delete(db: &Db, id: CalendarId) -> Result<bool, StorageError> {
     db.with(|c| Ok(c.execute("DELETE FROM calendars WHERE id = ?1", [id])? == 1))
@@ -531,6 +543,15 @@ pub fn calendar_week(db: State<Db>, start: String) -> Result<Vec<ShownEvent>, Ca
         from + Duration::days(7),
         local_instant,
     )?)
+}
+
+#[tauri::command]
+pub fn calendar_rename(
+    db: State<Db>,
+    id: CalendarId,
+    name: String,
+) -> Result<String, CalendarError> {
+    rename(&db, id, &name)?.ok_or(CalendarError::UnknownCalendar)
 }
 
 #[tauri::command]

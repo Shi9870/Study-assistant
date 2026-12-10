@@ -5,6 +5,7 @@ mod blocking_window;
 mod browser_link;
 mod calendar_rules;
 mod calendar_store;
+mod calendar_window;
 mod consent;
 mod discord;
 pub mod domains;
@@ -415,6 +416,8 @@ pub fn run() {
             calendar_store::calendar_list,
             calendar_store::calendar_import,
             calendar_store::calendar_delete,
+            calendar_store::calendar_rename,
+            calendar_window::open_calendar_window,
             calendar_store::calendar_week,
             calendar_store::calendar_own_add,
             calendar_store::calendar_own_update,

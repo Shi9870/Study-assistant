@@ -628,3 +628,23 @@ fn only_own_events_can_be_changed_or_deleted() {
     assert!(!delete_own(&db, own).unwrap());
     assert!(!update_own(&db, 9999, &edit).unwrap());
 }
+
+#[test]
+fn calendars_can_be_renamed() {
+    let db = Db::open_in_memory().unwrap();
+    let p = parsed(vec![]);
+    let id = import(
+        &db,
+        Target::New("TimeEdit-2025, Ko-20261210".into()),
+        &p,
+        0,
+        as_utc,
+    )
+    .unwrap()
+    .calendar
+    .id;
+    assert_eq!(rename(&db, id, "  課表 ").unwrap().as_deref(), Some("課表"));
+    assert_eq!(list(&db).unwrap()[0].name, "課表");
+    assert_eq!(rename(&db, id, "").unwrap().as_deref(), Some("行事曆"));
+    assert_eq!(rename(&db, 999, "x").unwrap(), None);
+}
