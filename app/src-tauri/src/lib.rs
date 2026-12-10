@@ -357,6 +357,7 @@ pub fn run() {
                 .or_else(|_| Timer::new(TimerConfig::default()))
                 .expect("default timer config is valid");
             app.manage(AppTimer(Mutex::new(timer)));
+            app.manage(hotkeys::Bindings::load(&db));
             app.manage(db);
             app.manage(StorageStatus(error));
             tray::setup(app)?;
@@ -422,6 +423,9 @@ pub fn run() {
             hotkeys::hotkeys_status,
             hotkeys::hotkeys_set_enabled,
             hotkeys::hotkey_press,
+            hotkeys::hotkeys_capture,
+            hotkeys::hotkey_set,
+            hotkeys::hotkeys_reset,
             blocking_prefs::blocking_prefs_get,
             blocking_prefs::blocking_prefs_save,
             blocking_prefs::blocking_prefs_cancel,
