@@ -1,0 +1,11 @@
+# Build output and generated files
+.tools/
+node_modules/
+dist/
+target/
+extension/build/
+app/src-tauri/gen/
+package-lock.json
+
+# Prose: prettier would pad the wide Chinese tables and rewrap the text
+*.md
