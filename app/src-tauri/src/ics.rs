@@ -54,6 +54,8 @@ impl Skipped {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Parsed {
+    /// The calendar's own name (`X-WR-CALNAME`), if it has one.
+    pub name: Option<String>,
     pub events: Vec<Event>,
     pub skipped: Skipped,
 }
@@ -110,6 +112,10 @@ pub fn parse(text: &str) -> Result<Parsed, IcsError> {
                 }
             }
             _ if stack.last().map(String::as_str) == Some("VEVENT") => raw.take(prop),
+            "X-WR-CALNAME" if stack.last().map(String::as_str) == Some("VCALENDAR") => {
+                let name = first_line(&unescape(&prop.value));
+                out.name = (!name.is_empty()).then_some(name);
+            }
             _ => {}
         }
     }

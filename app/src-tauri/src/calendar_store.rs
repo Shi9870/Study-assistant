@@ -1,0 +1,375 @@
+//! Imported calendars: read-only local copies of .ics files.
+//!
+//! Importing never connects anywhere: the user picks a file, it is read once
+//! and the events are copied into the local database. Re-importing into the
+//! same calendar replaces all of its events, so events removed at the source
+//! (a cancelled class) disappear here too.
+//!
+//! Timed events are stored as instants (ms since the epoch, UTC); all-day
+//! events as local dates with an exclusive end, so a holiday stays on its
+//! date whatever the time zone.
+
+use chrono::{Duration, Local, NaiveDate, NaiveDateTime, TimeZone};
+use rusqlite::{OptionalExtension, params};
+use serde::Serialize;
+use tauri::{AppHandle, State};
+use tauri_plugin_dialog::DialogExt;
+
+use crate::ics::{self, When};
+use crate::storage::{Db, StorageError};
+use crate::timer::Millis;
+
+/// v8: imported calendars and their events.
+pub const MIGRATION_V8: &str = "CREATE TABLE calendars (
+         id          INTEGER PRIMARY KEY,
+         name        TEXT NOT NULL,
+         imported_ms INTEGER NOT NULL
+     );
+     CREATE TABLE calendar_events (
+         id          INTEGER PRIMARY KEY,
+         calendar_id INTEGER NOT NULL REFERENCES calendars (id) ON DELETE CASCADE,
+         uid         TEXT NOT NULL,
+         title       TEXT NOT NULL,
+         location    TEXT NOT NULL,
+         start_ms    INTEGER,
+         end_ms      INTEGER,
+         start_date  TEXT,
+         end_date    TEXT,
+         UNIQUE (calendar_id, uid),
+         CHECK ((start_ms IS NULL) = (start_date IS NOT NULL))
+     );
+     CREATE INDEX calendar_events_by_time ON calendar_events (start_ms, end_ms);
+     CREATE INDEX calendar_events_by_date ON calendar_events (start_date, end_date);";
+
+/// Calendar names are cut to this many characters.
+pub const MAX_NAME: usize = 60;
+
+pub type CalendarId = i64;
+
+/// When an event happens, as stored.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Span {
+    Timed { start_ms: Millis, end_ms: Millis },
+    AllDay { start: NaiveDate, end: NaiveDate },
+}
+
+/// Turns a parsed time into a stored one. `local` gives the instant of a
+/// wall-clock time on this machine; passed in so tests need no time zone.
+pub fn span(e: &ics::Event, local: impl Fn(NaiveDateTime) -> Option<Millis>) -> Option<Span> {
+    // A wall-clock time that does not exist (skipped by a DST change) is
+    // read as one hour later, the way clocks moved.
+    let instant = |w: When| match w {
+        When::Utc(ms) => Some(ms),
+        When::Floating(dt) => local(dt).or_else(|| local(dt + Duration::hours(1))),
+        When::Date(_) => None,
+    };
+    match (e.start, e.end) {
+        (When::Date(start), When::Date(end)) => Some(Span::AllDay { start, end }),
+        (s, e) => {
+            let (start_ms, end_ms) = (instant(s)?, instant(e)?);
+            Some(Span::Timed {
+                start_ms,
+                end_ms: end_ms.max(start_ms),
+            })
+        }
+    }
+}
+
+/// The instant of a wall-clock time in the machine's time zone; the earlier
+/// one when the time occurs twice (DST ending).
+pub fn local_instant(dt: NaiveDateTime) -> Option<Millis> {
+    Local
+        .from_local_datetime(&dt)
+        .earliest()
+        .map(|t| t.timestamp_millis())
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Calendar {
+    pub id: CalendarId,
+    pub name: String,
+    pub imported_ms: Millis,
+    pub events: u32,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SkippedCounts {
+    pub recurring: usize,
+    pub time_zone: usize,
+    pub cancelled: usize,
+    pub invalid: usize,
+}
+
+impl From<ics::Skipped> for SkippedCounts {
+    fn from(s: ics::Skipped) -> Self {
+        Self {
+            recurring: s.recurring,
+            time_zone: s.time_zone,
+            cancelled: s.cancelled,
+            invalid: s.invalid,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportSummary {
+    pub calendar: Calendar,
+    pub skipped: SkippedCounts,
+}
+
+#[derive(Debug, PartialEq, Eq, Serialize)]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum CalendarError {
+    /// Larger than `ics::MAX_BYTES`.
+    TooLarge {
+        max_mb: usize,
+    },
+    /// Not an iCalendar file.
+    NotCalendar,
+    /// The file could not be read.
+    Unreadable,
+    /// The calendar to replace no longer exists.
+    UnknownCalendar,
+    Storage {
+        message: String,
+    },
+}
+
+impl From<StorageError> for CalendarError {
+    fn from(e: StorageError) -> Self {
+        Self::Storage {
+            message: e.to_string(),
+        }
+    }
+}
+
+impl From<rusqlite::Error> for CalendarError {
+    fn from(e: rusqlite::Error) -> Self {
+        StorageError::from(e).into()
+    }
+}
+
+impl From<ics::IcsError> for CalendarError {
+    fn from(e: ics::IcsError) -> Self {
+        match e {
+            ics::IcsError::TooLarge => Self::TooLarge {
+                max_mb: ics::MAX_BYTES / (1024 * 1024),
+            },
+            ics::IcsError::NotCalendar => Self::NotCalendar,
+        }
+    }
+}
+
+/// Where an import goes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Target {
+    /// A new calendar with this name.
+    New(String),
+    /// Replace every event of an existing calendar; its name is kept.
+    Replace(CalendarId),
+}
+
+pub fn clean_name(name: &str) -> String {
+    let name: String = name
+        .trim()
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(MAX_NAME)
+        .collect();
+    if name.is_empty() {
+        "行事曆".to_string()
+    } else {
+        name
+    }
+}
+
+/// Stores `parsed` into `target` in one transaction. Events whose time cannot
+/// be placed are counted as invalid.
+pub fn import(
+    db: &Db,
+    target: Target,
+    parsed: &ics::Parsed,
+    now: Millis,
+    local: impl Fn(NaiveDateTime) -> Option<Millis>,
+) -> Result<ImportSummary, CalendarError> {
+    let mut skipped = parsed.skipped;
+    let rows: Vec<(&ics::Event, Span)> = parsed
+        .events
+        .iter()
+        .filter_map(|e| match span(e, &local) {
+            Some(s) => Some((e, s)),
+            None => {
+                skipped.invalid += 1;
+                None
+            }
+        })
+        .collect();
+
+    let id = db.with(|c| {
+        let tx = c.transaction()?;
+        let id = match &target {
+            Target::New(name) => {
+                tx.execute(
+                    "INSERT INTO calendars (name, imported_ms) VALUES (?1, ?2)",
+                    params![clean_name(name), now],
+                )?;
+                Some(tx.last_insert_rowid())
+            }
+            Target::Replace(id) => {
+                let found = tx.execute(
+                    "UPDATE calendars SET imported_ms = ?2 WHERE id = ?1",
+                    params![id, now],
+                )?;
+                if found == 1 {
+                    tx.execute("DELETE FROM calendar_events WHERE calendar_id = ?1", [id])?;
+                    Some(*id)
+                } else {
+                    None
+                }
+            }
+        };
+        let Some(id) = id else {
+            return Ok(None);
+        };
+        {
+            // The same id twice in one file: the later one wins.
+            let mut insert = tx.prepare(
+                "INSERT INTO calendar_events
+                     (calendar_id, uid, title, location, start_ms, end_ms, start_date, end_date)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+                 ON CONFLICT (calendar_id, uid) DO UPDATE SET
+                     title = excluded.title, location = excluded.location,
+                     start_ms = excluded.start_ms, end_ms = excluded.end_ms,
+                     start_date = excluded.start_date, end_date = excluded.end_date",
+            )?;
+            for (e, s) in &rows {
+                let (start_ms, end_ms, start_date, end_date) = match *s {
+                    Span::Timed { start_ms, end_ms } => (Some(start_ms), Some(end_ms), None, None),
+                    Span::AllDay { start, end } => (
+                        None,
+                        None,
+                        Some(start.format("%Y-%m-%d").to_string()),
+                        Some(end.format("%Y-%m-%d").to_string()),
+                    ),
+                };
+                insert.execute(params![
+                    id, e.uid, e.title, e.location, start_ms, end_ms, start_date, end_date
+                ])?;
+            }
+        }
+        tx.commit()?;
+        Ok(Some(id))
+    })?;
+    let id = id.ok_or(CalendarError::UnknownCalendar)?;
+    let calendar = get(db, id)?.ok_or(CalendarError::UnknownCalendar)?;
+    Ok(ImportSummary {
+        calendar,
+        skipped: skipped.into(),
+    })
+}
+
+const SELECT_CALENDAR: &str = "SELECT c.id, c.name, c.imported_ms,
+            (SELECT COUNT(*) FROM calendar_events e WHERE e.calendar_id = c.id)
+     FROM calendars c";
+
+fn calendar_row(r: &rusqlite::Row) -> rusqlite::Result<Calendar> {
+    Ok(Calendar {
+        id: r.get(0)?,
+        name: r.get(1)?,
+        imported_ms: r.get(2)?,
+        events: r.get(3)?,
+    })
+}
+
+pub fn get(db: &Db, id: CalendarId) -> Result<Option<Calendar>, StorageError> {
+    db.with(|c| {
+        Ok(c.query_row(
+            &format!("{SELECT_CALENDAR} WHERE c.id = ?1"),
+            [id],
+            calendar_row,
+        )
+        .optional()?)
+    })
+}
+
+pub fn list(db: &Db) -> Result<Vec<Calendar>, StorageError> {
+    db.with(|c| {
+        let mut stmt = c.prepare(&format!("{SELECT_CALENDAR} ORDER BY c.id"))?;
+        let rows = stmt.query_map([], calendar_row)?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    })
+}
+
+/// Deletes a calendar and its events. `false` if there was no such calendar.
+pub fn delete(db: &Db, id: CalendarId) -> Result<bool, StorageError> {
+    db.with(|c| Ok(c.execute("DELETE FROM calendars WHERE id = ?1", [id])? == 1))
+}
+
+/// Reads and parses a picked file, refusing large ones before reading them.
+pub fn read_file(path: &std::path::Path) -> Result<ics::Parsed, CalendarError> {
+    let size = std::fs::metadata(path)
+        .map_err(|_| CalendarError::Unreadable)?
+        .len();
+    if size > ics::MAX_BYTES as u64 {
+        return Err(ics::IcsError::TooLarge.into());
+    }
+    let bytes = std::fs::read(path).map_err(|_| CalendarError::Unreadable)?;
+    Ok(ics::parse(&String::from_utf8_lossy(&bytes))?)
+}
+
+#[tauri::command]
+pub fn calendar_list(db: State<Db>) -> Result<Vec<Calendar>, CalendarError> {
+    Ok(list(&db)?)
+}
+
+/// Opens the file picker and imports the chosen .ics file into a new
+/// calendar, or in place of the events of `replace`. `None` if the user
+/// cancelled.
+#[tauri::command]
+pub async fn calendar_import(
+    app: AppHandle,
+    db: State<'_, Db>,
+    replace: Option<CalendarId>,
+) -> Result<Option<ImportSummary>, CalendarError> {
+    let picked = tauri::async_runtime::spawn_blocking(move || {
+        app.dialog()
+            .file()
+            .set_title("選擇要匯入的行事曆")
+            .add_filter("iCalendar 行事曆", &["ics", "ical", "ifb", "icalendar"])
+            .blocking_pick_file()
+    })
+    .await
+    .map_err(|_| CalendarError::Unreadable)?;
+    let Some(path) = picked.and_then(|p| p.into_path().ok()) else {
+        return Ok(None);
+    };
+    let parsed = read_file(&path)?;
+    let target = match replace {
+        Some(id) => Target::Replace(id),
+        None => Target::New(
+            parsed
+                .name
+                .clone()
+                .or_else(|| path.file_stem().map(|s| s.to_string_lossy().into_owned()))
+                .unwrap_or_default(),
+        ),
+    };
+    let now = chrono::Utc::now().timestamp_millis();
+    import(&db, target, &parsed, now, local_instant).map(Some)
+}
+
+#[tauri::command]
+pub fn calendar_delete(db: State<Db>, id: CalendarId) -> Result<bool, CalendarError> {
+    Ok(delete(&db, id)?)
+}
+
+#[cfg(test)]
+#[path = "calendar_store_tests.rs"]
+mod tests;

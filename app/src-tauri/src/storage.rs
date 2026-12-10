@@ -53,6 +53,8 @@ const MIGRATIONS: &[Step] = &[
     Step::Sql(crate::block_log::MIGRATION_V6),
     // v7: time focused in each round, for the weekly stats.
     Step::Sql(crate::sessions::MIGRATION_V7),
+    // v8: imported calendars and their events.
+    Step::Sql(crate::calendar_store::MIGRATION_V8),
 ];
 
 #[derive(Debug)]

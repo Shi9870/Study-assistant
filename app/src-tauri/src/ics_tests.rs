@@ -297,3 +297,13 @@ fn durations() {
     assert_eq!(parse_duration("P1M"), None);
     assert_eq!(parse_duration("-PT1H"), None);
 }
+
+#[test]
+fn reads_the_calendar_name() {
+    let text = "BEGIN:VCALENDAR\r\nX-WR-CALNAME:Timetable\\, spring\r\nEND:VCALENDAR\r\n";
+    assert_eq!(
+        parse(text).unwrap().name.as_deref(),
+        Some("Timetable, spring")
+    );
+    assert_eq!(parse(&cal("")).unwrap().name, None);
+}
