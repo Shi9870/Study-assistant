@@ -1,5 +1,6 @@
-//! What happens when time is up (focus or break ended, or focus interrupted by
-//! sleep): bring the window to the front and/or show a Windows notification.
+//! What happens when time is up (focus or break ended, focus interrupted by
+//! sleep, or the time away is up): bring the window to the front and/or show
+//! a Windows notification.
 //! Each is a user setting, both default on. Only clock-driven events trigger
 //! them, never the user's own clicks.
 //!
@@ -40,6 +41,7 @@ pub fn time_up_message(ev: &Event) -> Option<(&'static str, &'static str)> {
         } => Some(("專注結束", "休息一下，起來走走吧。")),
         Event::PhaseCompleted { .. } => Some(("休息結束", "回來繼續吧。")),
         Event::FocusInterrupted { .. } => Some(("專注中斷", "電腦睡著了，這一輪不計入完成。")),
+        Event::AwayTimeUp { .. } => Some(("離開時間到了", "回來後按「我回來了」，或再延長一下。")),
         _ => None,
     }
 }
@@ -109,5 +111,21 @@ mod tests {
             ends_at: 1,
         };
         assert!(time_up_message(&started).is_none());
+    }
+
+    #[test]
+    fn away_time_up_alerts_but_the_user_s_own_clicks_do_not() {
+        assert_eq!(
+            time_up_message(&Event::AwayTimeUp { at: 0 }).map(|m| m.0),
+            Some("離開時間到了")
+        );
+        let started = Event::AwayStarted {
+            at: 0,
+            until: 1,
+            reason: crate::timer::AwayReason::Bathroom,
+        };
+        assert!(time_up_message(&started).is_none());
+        assert!(time_up_message(&Event::AwayExtended { at: 0, until: 1 }).is_none());
+        assert!(time_up_message(&Event::Returned { at: 0, away_ms: 1 }).is_none());
     }
 }

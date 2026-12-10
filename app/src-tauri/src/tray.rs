@@ -1,19 +1,34 @@
 //! System tray icon (F1): tooltip shows the phase and remaining time; left click
-//! opens the window; menu has "show" and "quit". Closing the window hides it to
-//! the tray so the timer keeps running; quitting is done from the tray menu.
+//! opens the window; menu has "show", "I'm back" (only while away) and "quit".
+//! Closing the window hides it to the tray so the timer keeps running; quitting
+//! is done from the tray menu.
+
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{App, AppHandle, Manager};
+use tauri::{App, AppHandle, Manager, Wry};
 
 use crate::timer::{Phase, Snapshot};
 
 const TRAY_ID: &str = "main";
 
+/// The "I'm back" menu item, enabled only while away. `enabled` remembers what
+/// was last set so the menu is touched only when it changes.
+struct BackItem {
+    item: MenuItem<Wry>,
+    enabled: AtomicBool,
+}
+
 pub fn setup(app: &App) -> tauri::Result<()> {
     let show = MenuItem::with_id(app, "show", "顯示視窗", true, None::<&str>)?;
+    let back = MenuItem::with_id(app, "back", "我回來了", false, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "結束程式", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&show, &quit])?;
+    let menu = Menu::with_items(app, &[&show, &back, &quit])?;
+    app.manage(BackItem {
+        item: back,
+        enabled: AtomicBool::new(false),
+    });
 
     let mut tray = TrayIconBuilder::with_id(TRAY_ID)
         .tooltip("Study Assistant")
@@ -21,6 +36,9 @@ pub fn setup(app: &App) -> tauri::Result<()> {
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id.as_ref() {
             "show" => show_main(app),
+            "back" => {
+                let _ = crate::come_back(app);
+            }
             "quit" => app.exit(0),
             _ => {}
         })
@@ -52,6 +70,12 @@ pub fn show_main(app: &AppHandle) {
 pub fn update(app: &AppHandle, snap: &Snapshot) {
     if let Some(tray) = app.tray_by_id(TRAY_ID) {
         let _ = tray.set_tooltip(Some(tooltip(snap)));
+    }
+    if let Some(back) = app.try_state::<BackItem>() {
+        let away = snap.away.is_some();
+        if back.enabled.swap(away, Ordering::Relaxed) != away {
+            let _ = back.item.set_enabled(away);
+        }
     }
 }
 

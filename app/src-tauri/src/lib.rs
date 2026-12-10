@@ -7,6 +7,7 @@ mod consent;
 pub mod domains;
 mod early_end;
 mod intercept;
+mod keep_awake;
 mod link;
 mod loosening;
 mod monitor;
@@ -52,6 +53,8 @@ fn publish(app: &AppHandle, events: &[Event], snap: &Snapshot) {
     }
     let _ = app.emit("timer:snapshot", snap);
     tray::update(app, snap);
+    app.state::<keep_awake::KeepAwake>()
+        .update(snap.away.is_some());
 }
 
 /// Runs one timer action under the lock, then publishes the result.
@@ -170,6 +173,53 @@ fn focus_end_finish(app: AppHandle, code: String) -> Result<Snapshot, early_end:
     end_focus_finish(&app, &code)
 }
 
+const MINUTE_MS: Millis = 60_000;
+
+/// "離開": bathroom, shower, meal or a custom length (minutes).
+#[tauri::command]
+fn away_start(
+    app: AppHandle,
+    reason: timer::AwayReason,
+    minutes: u32,
+) -> Result<Snapshot, TimerError> {
+    act(&app, |t, now| {
+        t.leave(now, reason, Millis::from(minutes) * MINUTE_MS)
+    })
+}
+
+/// "再 N 分鐘".
+#[tauri::command]
+fn away_extend(app: AppHandle, minutes: u32) -> Result<Snapshot, TimerError> {
+    act(&app, |t, now| {
+        t.extend_away(now, Millis::from(minutes) * MINUTE_MS)
+    })
+}
+
+/// "我回來了". Also from the tray menu.
+pub(crate) fn come_back(app: &AppHandle) -> Result<Snapshot, TimerError> {
+    act(app, Timer::come_back)
+}
+
+#[tauri::command]
+fn away_return(app: AppHandle) -> Result<Snapshot, TimerError> {
+    come_back(&app)
+}
+
+/// The keep-awake setting, sent by the UI on start and on change.
+#[tauri::command]
+fn set_keep_awake(app: AppHandle, enabled: bool) {
+    let away = app
+        .state::<AppTimer>()
+        .0
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .snapshot(now_ms())
+        .away
+        .is_some();
+    app.state::<keep_awake::KeepAwake>()
+        .set_enabled(enabled, away);
+}
+
 /// Set when the database could not be opened; the app then runs on an
 /// in-memory database and the UI warns that changes will not be saved.
 struct StorageStatus(Option<String>);
@@ -247,6 +297,7 @@ pub fn run() {
         .manage(intercept::UnlockWaits::default())
         .manage(intercept::Covering::default())
         .manage(early_end::EarlyEnd::default())
+        .manage(keep_awake::KeepAwake::default())
         .setup(|app| {
             let (db, error) = open_db(app);
             let _ = profiles::seed_builtins(&db);
@@ -285,6 +336,10 @@ pub fn run() {
             focus_end_status,
             focus_end_cancel,
             focus_end_finish,
+            away_start,
+            away_extend,
+            away_return,
+            set_keep_awake,
             storage_status,
             focus_completed_today,
             profile_commands::profiles_list,
