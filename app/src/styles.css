@@ -107,8 +107,6 @@ button.small { font-size: 13px; padding: 4px 12px; }
 .services-box legend { padding: 0 4px; }
 .check-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 4px 8px; }
 .settings .check-grid label { justify-content: flex-start; gap: 6px; }
-.review-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }
-.review-list li { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-family: Consolas, "Cascadia Mono", monospace; font-size: 13px; }
 .dialog-actions .spacer { flex: 1; }
 .settings .link-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .services-box button.manage { margin-top: 8px; width: 100%; }

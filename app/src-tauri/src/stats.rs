@@ -20,8 +20,6 @@ pub struct DayStats {
     pub focus_ms: Millis,
     pub completed: u32,
     pub ended_early: u32,
-    /// Rounds logged before focus time was recorded: counted, time unknown.
-    pub untimed: u32,
     pub interceptions: u32,
     pub unlocks: u32,
 }
@@ -60,8 +58,7 @@ pub fn week(db: &Db, start: NaiveDate) -> Result<Week> {
             "SELECT local_date,
                     COALESCE(SUM(focused_ms), 0),
                     SUM(kind = 'focusCompleted'),
-                    SUM(kind = 'focusEndedEarly'),
-                    SUM(kind <> 'breakSkipped' AND focused_ms IS NULL)
+                    SUM(kind = 'focusEndedEarly')
              FROM sessions WHERE local_date BETWEEN ?1 AND ?2
              GROUP BY local_date",
         )?;
@@ -71,17 +68,15 @@ pub fn week(db: &Db, start: NaiveDate) -> Result<Week> {
                 r.get::<_, Millis>(1)?,
                 r.get::<_, u32>(2)?,
                 r.get::<_, u32>(3)?,
-                r.get::<_, u32>(4)?,
             ))
         })?;
         Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
     })?;
-    for (date, focus_ms, completed, ended_early, untimed) in rounds {
+    for (date, focus_ms, completed, ended_early) in rounds {
         if let Some(d) = days.iter_mut().find(|d| d.date == date) {
             d.focus_ms = focus_ms;
             d.completed = completed;
             d.ended_early = ended_early;
-            d.untimed = untimed;
         }
     }
     for c in block_log::counts_between(db, from, to)? {
@@ -174,7 +169,6 @@ mod tests {
         assert_eq!(w.days[6].date, "2026-12-13");
         let m = &w.days[0];
         assert_eq!((m.focus_ms, m.completed, m.ended_early), (70 * MIN, 1, 1));
-        assert_eq!(m.untimed, 0);
         assert_eq!(w.days[2].focus_ms, 10 * MIN);
         assert_eq!(
             w.days[1],
@@ -188,7 +182,7 @@ mod tests {
     }
 
     #[test]
-    fn rounds_from_before_the_time_was_logged_count_without_time() {
+    fn rounds_from_before_the_time_was_logged_count_as_rounds_only() {
         let db = Db::open_in_memory().unwrap();
         let tue = noon("2026-12-08");
         db.with(|c| {
@@ -201,7 +195,7 @@ mod tests {
         })
         .unwrap();
         let d = &week(&db, date("2026-12-07")).unwrap().days[1];
-        assert_eq!((d.completed, d.untimed, d.focus_ms), (1, 1, 0));
+        assert_eq!((d.completed, d.focus_ms), (1, 0));
     }
 
     #[test]

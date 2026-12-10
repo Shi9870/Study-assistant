@@ -52,7 +52,7 @@ export function returnNote(back: AwayReturn, fmt: (ms: number) => string): strin
 export function extendButton(left: number): { text: string; blocked: string | null } {
   return left > 0
     ? { text: `再 5 分鐘（還能 ${left} 次）`, blocked: null }
-    : { text: "已延長 2 次", blocked: "每次離開最多延長 2 次。回來後按「我回來了」。" };
+    : { text: "已延長 2 次", blocked: "每次離開最多延長 2 次" };
 }
 
 /** Whole minutes from 1 to 180, or null. */

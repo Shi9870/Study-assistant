@@ -9,7 +9,6 @@ export type DayStats = {
   focusMs: number;
   completed: number;
   endedEarly: number;
-  untimed: number;
   interceptions: number;
   unlocks: number;
 };
@@ -50,7 +49,6 @@ export function totals(days: DayStats[]) {
     focusMs: sum((d) => d.focusMs),
     completed: sum((d) => d.completed),
     endedEarly: sum((d) => d.endedEarly),
-    untimed: sum((d) => d.untimed),
     interceptions: sum((d) => d.interceptions),
     unlocks: sum((d) => d.unlocks),
   };
@@ -62,10 +60,6 @@ export function dayLine(day: DayStats, index: number): string {
   parts.push(`完成 ${day.completed} 輪`);
   if (day.endedEarly > 0) parts.push(`提早結束 ${day.endedEarly} 輪`);
   return parts.join(" · ");
-}
-
-export function untimedNote(untimed: number): string {
-  return untimed > 0 ? `其中 ${untimed} 輪是較早的紀錄，當時還沒記下時間，只算進輪數。` : "";
 }
 
 /** Today as YYYY-MM-DD in local time. */
@@ -136,7 +130,6 @@ function renderTotals(week: Week) {
       return [dt, dd];
     }).flat(),
   );
-  el("stats-note").textContent = untimedNote(t.untimed);
 }
 
 let weeksAgo = 0;
@@ -144,7 +137,7 @@ let weeksAgo = 0;
 async function load() {
   const msg = el("stats-msg");
   msg.textContent = "";
-  setBlocked(el("stats-next"), weeksAgo === 0 ? "已經是本週，沒有下一週可以看" : null, (r) => (msg.textContent = r));
+  setBlocked(el("stats-next"), weeksAgo === 0 ? "不能到未來><" : null, (r) => (msg.textContent = r));
   try {
     const week = await invoke<Week>("stats_week", { weeksAgo });
     el("stats-title").textContent = weeksAgo === 0 ? `本週 ${weekTitle(week)}` : weekTitle(week);

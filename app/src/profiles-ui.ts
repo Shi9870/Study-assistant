@@ -18,8 +18,6 @@ export type Profile = {
   /** Extra blocked domains, browser only. */
   otherDomains: string[];
   aiWait: string;
-  /** Old "always allow" entries the user still has to review. */
-  reviewAllow: string[];
 };
 type Service = { id: number; name: string };
 export type ProfileList = { profiles: Profile[]; activeId: number | null };
@@ -54,7 +52,7 @@ export function errorText(err: unknown): string {
 
 const lines = (text: string) => text.split("\n").map((s) => s.trim()).filter(Boolean);
 
-export const LOCK_REASON = "專注中或休息中不能切換設定檔，這一輪結束後再換。";
+export const LOCK_REASON = "專注中或休息中不能切換設定檔";
 
 /** How one profile shows in the side panel. */
 export function pickState(p: Profile, activeId: number | null, locked: boolean) {
@@ -130,30 +128,6 @@ export function setPickerLocked(next: boolean) {
 const form = () =>
   $<HTMLFormElement>("profile-form").elements as unknown as Record<string, HTMLInputElement>;
 
-/** Old allow-list entries still shown in the open editor. */
-let review: string[] = [];
-
-function renderReview() {
-  $("profile-review").hidden = review.length === 0;
-  $("profile-review-list").replaceChildren(
-    ...review.map((domain) => {
-      const li = document.createElement("li");
-      const text = document.createElement("span");
-      text.textContent = domain; // textContent only: imported user data
-      const remove = document.createElement("button");
-      remove.type = "button";
-      remove.className = "ghost small";
-      remove.textContent = "移除";
-      remove.addEventListener("click", () => {
-        review = review.filter((d) => d !== domain);
-        renderReview();
-      });
-      li.append(text, remove);
-      return li;
-    }),
-  );
-}
-
 function checkedServices(): number[] {
   return [...document.querySelectorAll<HTMLInputElement>("#profile-services input:checked")].map(
     (c) => Number(c.value),
@@ -192,8 +166,6 @@ async function fillEditor(p: Profile) {
       return label;
     }),
   );
-  review = [...p.reviewAllow];
-  renderReview();
   $("profile-title").textContent = p.id === null ? "新增設定檔" : "編輯設定檔";
   $<HTMLButtonElement>("profile-delete").hidden = p.builtin || p.id === null;
   $<HTMLButtonElement>("profile-copy").hidden = p.id === null;
@@ -209,7 +181,6 @@ function readEditor(base: Profile): Profile {
     blockedServices: checkedServices(),
     otherDomains: lines(f.otherDomains.value),
     aiWait: f.aiWait.value,
-    reviewAllow: review,
   };
 }
 
@@ -228,7 +199,7 @@ async function openEditor(p: Profile) {
 
 /** A new profile starts from the active one's settings, with no name. */
 function blankProfile(): Profile {
-  return { ...ctxRef.get(), id: null, builtin: false, name: "", reviewAllow: [] };
+  return { ...ctxRef.get(), id: null, builtin: false, name: "" };
 }
 
 /** After creating a profile: use it, unless a round is going on. */

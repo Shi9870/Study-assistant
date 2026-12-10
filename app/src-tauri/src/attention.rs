@@ -42,10 +42,7 @@ pub fn time_up_message(ev: &Event) -> Option<(&'static str, &'static str)> {
         Event::PhaseCompleted { .. } => Some(("休息結束", "回來繼續吧。")),
         Event::FocusInterrupted { .. } => Some(("專注中斷", "電腦睡著了，這一輪不計入完成。")),
         Event::AwayTimeUp { .. } => Some(("離開時間到了", "回來後按「我回來了」，或再延長一下。")),
-        Event::IdlePaused { .. } => Some((
-            "你好像離開了",
-            "專注先暫停了，沒在的時間已經補回來。回來後按「繼續專注」。",
-        )),
+        Event::IdlePaused { .. } => Some(("你好像離開了", "專注先暫停了，沒在的時間已經補回來")),
         _ => None,
     }
 }

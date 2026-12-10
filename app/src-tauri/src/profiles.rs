@@ -11,7 +11,6 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::domains;
-use crate::services::{self, Service};
 use crate::storage::{Db, StorageError};
 use crate::timer::TimerConfig;
 
@@ -37,10 +36,6 @@ pub struct ProfileData {
     /// Extra blocked domains, browser only.
     pub other_domains: Vec<String>,
     pub ai_wait: AiWait,
-    /// "Always allow" entries from before the service library that did not
-    /// match a built-in service. Shown in the editor until the user removes
-    /// them; they no longer have any effect.
-    pub review_allow: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -308,10 +303,9 @@ pub fn forget_service(c: &Connection, service_id: i64) -> rusqlite::Result<()> {
 
 /// Converts a profile body from before the service library (SPEC "資料遷移"):
 /// - "封鎖的網站" (`siteBlock`) becomes "其他網域";
-/// - an "一律允許的網站" (`siteAllow`) entry covered by a built-in service
-///   is dropped, any other is kept for the user to review;
+/// - "一律允許的網站" (`siteAllow`) has no place any more and is dropped;
 /// - the old program lists were never editable and are dropped.
-pub fn convert_v1(old: &Value, templates: &[Service]) -> ProfileData {
+pub fn convert_v1(old: &Value) -> ProfileData {
     let strings = |key: &str| -> Vec<String> {
         old.get(key)
             .and_then(Value::as_array)
@@ -333,35 +327,19 @@ pub fn convert_v1(old: &Value, templates: &[Service]) -> ProfileData {
             other_domains.push(d);
         }
     }
-    let builtin = |d: &str| {
-        templates
-            .iter()
-            .any(|t| t.domains.iter().any(|td| domains::covers(td, d)))
-    };
-    let mut review_allow: Vec<String> = Vec::new();
-    for d in strings("siteAllow")
-        .iter()
-        .filter_map(|d| normalize_domain(d))
-    {
-        if !builtin(&d) && !review_allow.contains(&d) {
-            review_allow.push(d);
-        }
-    }
     ProfileData {
         timer: serde_json::from_value(field("timer")).unwrap_or_default(),
         blocked_services: vec![],
         other_domains,
         ai_wait: serde_json::from_value(field("aiWait")).unwrap_or_default(),
-        review_allow,
     }
 }
 
 /// Schema v4: profiles move to the service-library format.
 pub fn migrate_v4(tx: &Transaction) -> rusqlite::Result<()> {
-    let templates = services::builtin_templates();
     rewrite_all(tx, |data| {
         let old: Value = serde_json::from_str(data).unwrap_or(Value::Null);
-        let new = convert_v1(&old, &templates);
+        let new = convert_v1(&old);
         Some(serde_json::to_string(&new).expect("profile data serializes"))
     })
 }

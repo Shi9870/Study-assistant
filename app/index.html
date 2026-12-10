@@ -64,7 +64,6 @@
       <div id="stats-chart" class="stats-chart" aria-label="每天的專注時間"></div>
       <p id="stats-day" class="stats-day"></p>
       <dl id="stats-totals" class="stats-totals"></dl>
-      <p id="stats-note" class="hint left"></p>
       <span id="stats-msg" class="hint warn"></span>
       <div class="dialog-actions">
         <button id="stats-close" class="ghost" type="button">關閉</button>
@@ -81,7 +80,7 @@
         <h2 id="profile-drawer-title">設定檔</h2>
         <button id="profile-close" class="icon-inline" type="button" aria-label="收起" title="收起">✕</button>
       </div>
-      <p id="profile-lock" class="hint warn" hidden>專注中或休息中不能切換設定檔，這一輪結束後再換。</p>
+      <p id="profile-lock" class="hint warn" hidden>專注中或休息中不能切換設定檔</p>
       <ul id="profile-list" class="profile-list"></ul>
       <button id="profile-new" class="small ghost" type="button">＋ 新增設定檔</button>
     </dialog>
@@ -98,10 +97,6 @@
         <label class="stack">其他網域（一行一個，只作用在瀏覽器）
           <textarea name="otherDomains" rows="2" spellcheck="false" placeholder="twitch.tv"></textarea>
         </label>
-        <div id="profile-review" class="stack" hidden>
-          <span class="hint left">舊版的「一律允許的網站」已不再使用，請確認後移除：</span>
-          <ul id="profile-review-list" class="review-list"></ul>
-        </div>
         <p id="profile-ai-warn" class="hint warn" hidden></p>
         <label>等 AI 時顯示
           <select name="aiWait">
@@ -110,7 +105,7 @@
             <option value="countdown">倒數畫面</option>
           </select>
         </label>
-        <p class="hint left">程式封鎖要先在「管理服務與開放時段」裡同意才會生效；網站封鎖尚未完成，目前只會儲存網域清單。</p>
+        <p class="hint left">程式封鎖和網站封鎖都要先在設定的「隱私權限」同意才會生效；網站封鎖需要安裝本程式的瀏覽器擴充功能。</p>
         <span id="profile-msg" class="hint warn"></span>
         <div class="dialog-actions wrap">
           <button id="profile-delete" class="ghost danger" type="button">刪除</button>

@@ -137,7 +137,7 @@ fn old_blocked_sites_become_other_domains() {
             "siteBlock":["youtube.com","twitch.tv"],"siteAllow":[],
             "appBlock":[{"name":"X","exe":"x.exe"}],"appAllow":[],"aiWait":"reviewCards"}"#,
     );
-    let new = convert_v1(&old, &services::builtin_templates());
+    let new = convert_v1(&old);
     assert_eq!(new.other_domains, ["youtube.com", "twitch.tv"]);
     assert!(new.blocked_services.is_empty());
     assert_eq!(new.timer.focus_ms, 1_500_000);
@@ -146,17 +146,17 @@ fn old_blocked_sites_become_other_domains() {
 }
 
 #[test]
-fn old_allowed_sites_matching_a_builtin_service_are_dropped_others_kept_for_review() {
+fn old_allowed_sites_are_dropped() {
     let old = old_profile(
         r#"{"siteAllow":["open.spotify.com","music.youtube.com","notion.so","bad domain"]}"#,
     );
-    let new = convert_v1(&old, &services::builtin_templates());
-    assert_eq!(new.review_allow, ["notion.so"]);
+    let new = convert_v1(&old);
+    assert_eq!(new, ProfileData::default());
 }
 
 #[test]
 fn unreadable_old_data_falls_back_to_defaults() {
-    let new = convert_v1(&Value::Null, &services::builtin_templates());
+    let new = convert_v1(&Value::Null);
     assert_eq!(new, ProfileData::default());
 }
 
@@ -178,7 +178,6 @@ fn migration_rewrites_every_stored_profile() {
     .unwrap();
     let all = list(&db).unwrap();
     assert_eq!(all[0].data.other_domains, ["youtube.com"]);
-    assert!(all[0].data.review_allow.is_empty());
     assert_eq!(all[0].data.ai_wait, AiWait::Predict);
     assert_eq!(all[1].data, ProfileData::default());
 }

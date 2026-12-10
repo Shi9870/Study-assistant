@@ -11,7 +11,6 @@ const profile = (id: number, name: string): Profile => ({
   blockedServices: [],
   otherDomains: [],
   aiWait: "predict",
-  reviewAllow: [],
 });
 
 test("the active profile is marked and never blocked", () => {
