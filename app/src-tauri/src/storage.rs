@@ -60,6 +60,8 @@ const MIGRATIONS: &[Step] = &[
     // v10: when each calendar holiday first became one (open hours use it
     // only from the next day).
     Step::Sql(crate::holiday_eligibility::MIGRATION_V10),
+    // v11: tasks for daily planning.
+    Step::Sql(crate::plan_tasks::MIGRATION_V11),
 ];
 
 #[derive(Debug)]

@@ -638,7 +638,7 @@ pub struct CheckedEvent {
     pub span: Span,
 }
 
-fn clean_text(s: &str, max: usize) -> Option<String> {
+pub(crate) fn clean_text(s: &str, max: usize) -> Option<String> {
     let s: String = s.chars().filter(|c| !c.is_control()).collect();
     let s = s.trim();
     (s.chars().count() <= max).then(|| s.to_string())

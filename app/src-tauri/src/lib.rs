@@ -22,6 +22,7 @@ mod monitor;
 pub mod native;
 pub mod open_hours;
 mod phone;
+mod plan_tasks;
 pub mod processes;
 mod profile_commands;
 pub mod profiles;
@@ -427,6 +428,11 @@ pub fn run() {
             calendar_rules::calendar_rules_get,
             calendar_rules::calendar_rules_set,
             calendar_rules::calendar_rules_preview,
+            plan_tasks::tasks_list,
+            plan_tasks::task_add,
+            plan_tasks::task_update,
+            plan_tasks::task_set_done,
+            plan_tasks::task_delete,
             programs::store_apps_list,
             consent::consent_get,
             consent::consent_set,
