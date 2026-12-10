@@ -8,6 +8,7 @@ mod discord;
 pub mod domains;
 mod early_end;
 mod hotkeys;
+pub mod ics;
 mod idle;
 mod intercept;
 mod keep_awake;
