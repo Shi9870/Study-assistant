@@ -7,6 +7,7 @@ import { setBlocked } from "./blocked.ts";
 import { mountPropose } from "./plan-propose-ui.ts";
 import { mountPlanSettings } from "./plan-settings-ui.ts";
 import { mountTasks, loadTasks } from "./plan-tasks-ui.ts";
+import { type PlanItem, type PlannedView, planItem, plannedText } from "./proposal-model.ts";
 import { makeToast } from "./toast.ts";
 import {
   type Calendar,
@@ -51,6 +52,8 @@ const PX_PER_HOUR = 48;
 let monday = mondayOf(new Date());
 let calendars: Calendar[] = [];
 let events: ShownEvent[] = [];
+/** Confirmed blocks of the week: shown, not edited here yet. */
+let planned: PlannedView[] = [];
 
 // ---------------------------------------------------------------- loading
 
@@ -60,7 +63,11 @@ async function loadCalendars() {
 }
 
 async function loadWeek() {
-  events = await invoke<ShownEvent[]>("calendar_week", { start: isoDate(monday) });
+  const start = isoDate(monday);
+  [events, planned] = await Promise.all([
+    invoke<ShownEvent[]>("calendar_week", { start }),
+    invoke<PlannedView[]>("plan_blocks_week", { start }),
+  ]);
   renderWeek();
 }
 
@@ -105,7 +112,8 @@ function renderSide() {
 }
 
 function updateEmpty() {
-  const nothing = calendars.every((c) => c.events === 0) && events.length === 0;
+  const nothing =
+    calendars.every((c) => c.events === 0) && events.length === 0 && planned.length === 0;
   $("cal-empty").hidden = !nothing;
 }
 
@@ -212,7 +220,7 @@ function renderWeek() {
   }
 
   // Timed events
-  const segs = timedSegments(events, monday);
+  const segs = timedSegments<ShownEvent | PlanItem>([...events, ...planned.map(planItem)], monday);
   const [h0, h1] = hourRange(segs);
   const height = (h1 - h0) * PX_PER_HOUR;
   const hours = $("week-hours");
@@ -240,7 +248,10 @@ function renderWeek() {
       });
       for (const s of segs.filter((x) => x.day === day)) {
         const top = ((s.startMin - h0 * 60) / 60) * PX_PER_HOUR;
-        const item = eventElement(s.event, s.point ? "point" : "block");
+        const item =
+          "plan" in s.event
+            ? plannedElement(s.event)
+            : eventElement(s.event, s.point ? "point" : "block");
         item.style.top = `${top}px`;
         if (!s.point) {
           item.style.height = `${Math.max(((s.endMin - s.startMin) / 60) * PX_PER_HOUR - 2, 16)}px`;
@@ -312,6 +323,21 @@ function eventElement(e: ShownEvent, shape: "bar" | "block" | "point"): HTMLButt
     .filter(Boolean)
     .join("\n");
   b.addEventListener("click", () => (e.editable ? openOwn(e) : openInfo(e)));
+  return b;
+}
+
+/** A confirmed block: drawn apart from events, read-only for now. */
+function plannedElement(p: PlannedView): HTMLElement {
+  const b = el("div", "ev ev-block plan");
+  if (p.taskDone) b.classList.add("done");
+  b.tabIndex = 0;
+  const text = plannedText(p);
+  b.title = text;
+  b.setAttribute("aria-label", text.split("\n").join("，"));
+  b.append(
+    el("span", "ev-title", p.title),
+    el("span", "ev-time", `${clockTime(p.startMs)}–${clockTime(p.endMs)}・${p.rounds} 輪`),
+  );
   return b;
 }
 
@@ -633,7 +659,7 @@ function mount() {
     void closeRules();
   });
 
-  mountTasks({ toast, confirm: confirmDialog });
+  mountTasks({ toast, confirm: confirmDialog, changed: () => void refresh() });
   mountPlanSettings({ toast, confirm: confirmDialog });
   mountPropose({ toast, changed: () => void refresh() });
 

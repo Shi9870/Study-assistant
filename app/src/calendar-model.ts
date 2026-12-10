@@ -112,8 +112,11 @@ export function clockTime(ms: number): string {
 
 // ---- timed events in the week grid ----
 
-export type Segment = {
-  event: ShownEvent;
+/** What the week grid lays out: calendar events and planned blocks. */
+export type Timed = { allDay: boolean; startMs: number | null; endMs: number | null };
+
+export type Segment<T extends Timed = ShownEvent> = {
+  event: T;
   /** 0 = Monday. */
   day: number;
   startMin: number;
@@ -131,12 +134,12 @@ const POINT_MINUTES = 20;
  * Cuts timed events into one piece per day of the week starting at
  * `monday`, then puts overlapping pieces side by side.
  */
-export function timedSegments(events: ShownEvent[], monday: Date): Segment[] {
-  const out: Segment[] = [];
+export function timedSegments<T extends Timed>(events: T[], monday: Date): Segment<T>[] {
+  const out: Segment<T>[] = [];
   for (let day = 0; day < 7; day++) {
     const dayStart = addDays(monday, day).getTime();
     const dayEnd = addDays(monday, day + 1).getTime();
-    const pieces: Segment[] = [];
+    const pieces: Segment<T>[] = [];
     for (const event of events) {
       if (event.allDay || event.startMs === null || event.endMs === null) continue;
       const point = event.endMs <= event.startMs;
@@ -156,10 +159,10 @@ export function timedSegments(events: ShownEvent[], monday: Date): Segment[] {
 }
 
 /** Greedy lanes; every piece of an overlapping cluster gets the same width. */
-function layOut(pieces: Segment[]): Segment[] {
-  const end = (s: Segment) => Math.max(s.endMin, s.startMin + (s.point ? POINT_MINUTES : 1));
+function layOut<T extends Timed>(pieces: Segment<T>[]): Segment<T>[] {
+  const end = (s: Segment<T>) => Math.max(s.endMin, s.startMin + (s.point ? POINT_MINUTES : 1));
   pieces.sort((a, b) => a.startMin - b.startMin || end(b) - end(a));
-  let cluster: Segment[] = [];
+  let cluster: Segment<T>[] = [];
   let laneEnds: number[] = [];
   let clusterEnd = -1;
   const close = () => {
@@ -184,7 +187,7 @@ function layOut(pieces: Segment[]): Segment[] {
 }
 
 /** The hours to draw: 8 to 22, widened to fit every piece. */
-export function hourRange(segments: Segment[], from = 8, to = 22): [number, number] {
+export function hourRange(segments: Segment<Timed>[], from = 8, to = 22): [number, number] {
   let lo = from;
   let hi = to;
   for (const s of segments) {

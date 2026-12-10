@@ -5,11 +5,14 @@ import {
   type ProposedBlock,
   blockTime,
   groupByDay,
+  planItem,
+  plannedText,
   proposalErrorText,
   reasonTexts,
   shortfallText,
   titleLookup,
 } from "../src/proposal-model.ts";
+import { timedSegments } from "../src/calendar-model.ts";
 
 /** Local time on a day in January 2027 (the 11th is a Monday). */
 const at = (day: number, h: number, m = 0) => new Date(2027, 0, day, h, m).getTime();
@@ -100,4 +103,43 @@ test("proposal errors have their own words; others fall back", () => {
   assert.match(proposalErrorText({ type: "noProposal" }), /失效/);
   assert.equal(proposalErrorText({ type: "invalidSelection" }), "請至少勾選一個時段。");
   assert.equal(proposalErrorText({ type: "storage", message: "x" }), "存檔失敗，請再試一次");
+});
+
+test("a confirmed block reads as the plan, noting a finished task", () => {
+  const p = {
+    id: 1,
+    taskId: 1,
+    title: "讀論文",
+    startMs: at(11, 19),
+    endMs: at(11, 20, 55),
+    rounds: 2,
+    taskDone: false,
+  };
+  assert.equal(plannedText(p), "讀論文\n1/11（一） 19:00–20:55・2 輪\n已確認的計畫");
+  assert.equal(
+    plannedText({ ...p, taskDone: true, endMs: at(12, 0, 30) }),
+    "讀論文\n1/11（一） 19:00–00:30（到隔天）・2 輪\n已確認的計畫（任務已完成）",
+  );
+});
+
+test("confirmed blocks share the week's lanes with events", () => {
+  const monday = new Date(2027, 0, 11);
+  const event = { allDay: false, startMs: at(11, 19), endMs: at(11, 21), title: "上課" };
+  const plan = planItem({
+    id: 1,
+    taskId: 1,
+    title: "讀論文",
+    startMs: at(11, 20),
+    endMs: at(11, 22),
+    rounds: 2,
+    taskDone: false,
+  });
+  const segs = timedSegments<typeof event | typeof plan>([event, plan], monday);
+  assert.deepEqual(
+    segs.map((s) => ["plan" in s.event, s.day, s.lane, s.lanes]),
+    [
+      [false, 0, 0, 2],
+      [true, 0, 1, 2],
+    ],
+  );
 });

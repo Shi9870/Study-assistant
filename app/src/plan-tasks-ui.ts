@@ -22,6 +22,8 @@ type ProfileList = { profiles: Profile[]; activeId: number | null };
 export type TaskDeps = {
   toast: (text: string) => void;
   confirm: (title: string, text: string, yes: string) => Promise<boolean>;
+  /** A task was saved, finished or deleted: the week shows its blocks. */
+  changed: () => void;
 };
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -91,6 +93,7 @@ async function setDone(t: Task, done: boolean) {
     deps.toast(planErrorText(e));
   }
   await loadTasks();
+  deps.changed();
 }
 
 function fillOptions() {
@@ -170,6 +173,7 @@ async function saveTask() {
     $<HTMLDialogElement>("task-dialog").close();
     deps.toast("任務已儲存");
     await loadTasks();
+    deps.changed();
   } catch (e) {
     $("task-msg").textContent = planErrorText(e);
   }
@@ -177,12 +181,17 @@ async function saveTask() {
 
 async function deleteTask() {
   if (!editing) return;
-  const sure = await deps.confirm(`刪除「${editing.title}」？`, "刪除後無法復原。", "刪除");
+  const sure = await deps.confirm(
+    `刪除「${editing.title}」？`,
+    "刪除後無法復原。已排入計畫的時段也會一起刪除。",
+    "刪除",
+  );
   if (!sure) return;
   try {
     await invoke("task_delete", { id: editing.id });
     $<HTMLDialogElement>("task-dialog").close();
     await loadTasks();
+    deps.changed();
   } catch (e) {
     $("task-msg").textContent = planErrorText(e);
   }

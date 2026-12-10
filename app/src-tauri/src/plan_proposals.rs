@@ -50,6 +50,7 @@ pub enum PlanError {
     Stale,
     /// The choice names a block the proposal does not have, or none.
     InvalidSelection,
+    InvalidDate,
     Storage {
         message: String,
     },
@@ -364,6 +365,49 @@ pub fn reject(pending: &PendingProposal) -> bool {
     pending.take().is_some()
 }
 
+// ---- the confirmed plan in the week view ---------------------------------------
+
+/// A confirmed block with its task, for showing; read-only for now.
+#[derive(Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlannedView {
+    pub id: i64,
+    pub task_id: i64,
+    pub title: String,
+    pub start_ms: Millis,
+    pub end_ms: Millis,
+    pub rounds: u32,
+    pub task_done: bool,
+}
+
+/// Confirmed blocks that overlap `from_ms`..`to_ms`, in time order.
+pub fn blocks_between(
+    db: &Db,
+    from_ms: Millis,
+    to_ms: Millis,
+) -> Result<Vec<PlannedView>, StorageError> {
+    db.with(|c| {
+        let mut stmt = c.prepare(
+            "SELECT b.id, b.task_id, t.title, b.start_ms, b.end_ms, b.rounds, t.done_ms IS NOT NULL
+             FROM plan_blocks b JOIN tasks t ON t.id = b.task_id
+             WHERE b.start_ms < ?2 AND b.end_ms > ?1
+             ORDER BY b.start_ms, b.id",
+        )?;
+        let rows = stmt.query_map(params![from_ms, to_ms], |r| {
+            Ok(PlannedView {
+                id: r.get(0)?,
+                task_id: r.get(1)?,
+                title: r.get(2)?,
+                start_ms: r.get(3)?,
+                end_ms: r.get(4)?,
+                rounds: r.get(5)?,
+                task_done: r.get(6)?,
+            })
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    })
+}
+
 // ---- commands ---------------------------------------------------------------------
 
 #[derive(Debug, Serialize)]
@@ -415,6 +459,17 @@ pub fn plan_accept(
 #[tauri::command]
 pub fn plan_reject(pending: State<PendingProposal>) -> bool {
     reject(&pending)
+}
+
+/// The confirmed blocks of the local week starting on `start` (YYYY-MM-DD).
+#[tauri::command]
+pub fn plan_blocks_week(db: State<Db>, start: String) -> Result<Vec<PlannedView>, PlanError> {
+    let from = NaiveDate::parse_from_str(&start, "%Y-%m-%d").map_err(|_| PlanError::InvalidDate)?;
+    let (a, b) = (
+        local_midnight(from, &local_instant),
+        local_midnight(from + Duration::days(7), &local_instant),
+    );
+    Ok(blocks_between(&db, a, b)?)
 }
 
 #[cfg(test)]

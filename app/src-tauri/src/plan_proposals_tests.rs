@@ -405,3 +405,33 @@ fn a_deadline_in_a_skipped_hour_moves_to_the_next_real_time() {
         .unwrap();
     assert_eq!(deadline_ms(&t, &local), local(three));
 }
+
+#[test]
+fn the_week_shows_blocks_that_overlap_it_with_their_task() {
+    let db = new_db();
+    let a = task(&db, "讀論文", 4);
+    let b = task(&db, "寫報告", 2);
+    let insert = |task: i64, start: Millis, end: Millis| {
+        db.with(|c| {
+            Ok(c.execute(
+                "INSERT INTO plan_blocks (task_id, start_ms, end_ms, rounds, reasons, confirmed_ms)
+                 VALUES (?1, ?2, ?3, 1, '[]', 0)",
+                params![task, start, end],
+            )?)
+        })
+        .unwrap();
+    };
+    insert(a, 50, 100); // ends where the range starts
+    insert(a, 90, 120); // runs into it
+    insert(b, 150, 160);
+    insert(b, 200, 260); // starts where it ends
+    plan_tasks::set_done(&db, b, true, 2).unwrap();
+    let shown = blocks_between(&db, 100, 200).unwrap();
+    assert_eq!(
+        shown
+            .iter()
+            .map(|v| (v.title.as_str(), v.start_ms, v.task_done))
+            .collect::<Vec<_>>(),
+        [("讀論文", 90, false), ("寫報告", 150, true)]
+    );
+}

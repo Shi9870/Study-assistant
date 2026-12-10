@@ -120,3 +120,27 @@ export function proposalErrorText(err: unknown): string {
       return planErrorText(err);
   }
 }
+
+// ---- the confirmed plan in the week view ----
+
+export type PlannedView = {
+  id: number;
+  taskId: number;
+  title: string;
+  startMs: number;
+  endMs: number;
+  rounds: number;
+  taskDone: boolean;
+};
+
+/** A confirmed block as the week grid lays it out. */
+export type PlanItem = PlannedView & { allDay: false; plan: true };
+
+export const planItem = (p: PlannedView): PlanItem => ({ ...p, allDay: false, plan: true });
+
+/** "讀論文\n1/11（一）19:00–20:55・2 輪\n已確認的計畫" */
+export function plannedText(p: PlannedView): string {
+  const day = shortDate(isoDate(new Date(p.startMs)));
+  const when = `${day} ${blockTime({ ...p, reasons: [] })}・${p.rounds} 輪`;
+  return [p.title, when, p.taskDone ? "已確認的計畫（任務已完成）" : "已確認的計畫"].join("\n");
+}
