@@ -47,12 +47,6 @@ body.blocking {
 }
 .svc-apps .detail { display: block; font-size: 12px; color: var(--muted); word-break: break-all; }
 
-.svc-preview { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
-.svc-preview ul { list-style: none; margin: 0; padding: 8px 10px; border-radius: 8px; background: var(--card); }
-.svc-preview li { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; }
-.svc-preview .host { font-family: Consolas, "Cascadia Mono", monospace; word-break: break-all; }
-.svc-preview .blocked { color: var(--accent); white-space: nowrap; }
-.svc-preview .open { color: var(--rest); white-space: nowrap; }
 
 .svc-hours { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .svc-day { display: grid; gap: 6px; align-content: start; padding: 8px 10px; border-radius: 8px; background: var(--card); }

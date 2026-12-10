@@ -24,7 +24,6 @@ export type Service = {
 type Pending = { from: string; service: Service | null };
 type Entry = Service & { pending: Pending | null };
 type Outcome = { type: "applied"; service: Service | null } | { type: "scheduled"; from: string };
-type PreviewGroup = { domain: string; lines: { host: string; blocked: boolean }[] };
 type ServiceError = { type: string; value?: string; reason?: string; domain?: string; exe?: string };
 type PickedProgram = { matcher: AppMatcher; requiresAdmin: boolean; protected: boolean };
 type StoreApp = { name: string; matcher: AppMatcher };
@@ -233,36 +232,18 @@ function renderPending() {
   }
 }
 
+/** Checks the domain lists as they are typed; only a problem is shown. */
 async function updatePreview() {
   const f = form();
   const msg = $("svc-preview-msg");
-  const box = $("svc-preview");
   try {
-    const groups = await invoke<PreviewGroup[]>("service_preview", {
+    await invoke("service_preview", {
       domains: lines(f.domains.value),
       exceptions: lines(f.exceptions.value),
     });
-    msg.textContent = groups.length ? "" : "沒有封鎖的網域。";
-    box.replaceChildren(
-      ...groups.map((g) => {
-        const ul = document.createElement("ul");
-        for (const l of g.lines) {
-          const li = document.createElement("li");
-          const host = document.createElement("span");
-          host.className = "host";
-          host.textContent = l.host;
-          const verdict = document.createElement("span");
-          verdict.className = l.blocked ? "blocked" : "open";
-          verdict.textContent = l.blocked ? "會擋" : "不擋";
-          li.append(host, verdict);
-          ul.append(li);
-        }
-        return ul;
-      }),
-    );
+    msg.textContent = "";
   } catch (err) {
     msg.textContent = errorText(err);
-    box.replaceChildren();
   }
 }
 
