@@ -225,6 +225,100 @@ mod tests {
         assert_eq!(v, "kept");
     }
 
+    /// v9 -> v10: holiday records start empty, are filled from the calendar
+    /// at the first start, and keep their times over later starts.
+    #[test]
+    fn upgrading_to_holiday_records_backfills_once() {
+        use crate::holiday_eligibility::{eligible_between, sync};
+        use chrono::{NaiveDate, NaiveDateTime};
+
+        let day = |d| NaiveDate::from_ymd_opt(2027, 1, d).unwrap();
+        let at = |d, h| {
+            day(d)
+                .and_hms_opt(h, 0, 0)
+                .unwrap()
+                .and_utc()
+                .timestamp_millis()
+        };
+        let as_utc = |dt: NaiveDateTime| Some(dt.and_utc().timestamp_millis());
+        let marks = |db: &Db| -> Vec<(String, i64)> {
+            db.with(|c| {
+                let mut stmt =
+                    c.prepare("SELECT date, since_ms FROM holiday_marks ORDER BY date")?;
+                let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+                Ok(rows.collect::<rusqlite::Result<_>>()?)
+            })
+            .unwrap()
+        };
+
+        let dir = std::env::temp_dir().join(format!("sa-test-v10-{}", std::process::id()));
+        let path = dir.join("upgrade.db");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        // A database left by the previous version, with the user's own
+        // holiday on the 14th and 15th.
+        {
+            let mut conn = Connection::open(&path).unwrap();
+            conn.pragma_update(None, "foreign_keys", "ON").unwrap();
+            for (i, step) in MIGRATIONS[..9].iter().enumerate() {
+                let tx = conn.transaction().unwrap();
+                match step {
+                    Step::Sql(sql) => tx.execute_batch(sql).unwrap(),
+                    Step::Rust(f) => f(&tx).unwrap(),
+                }
+                tx.pragma_update(None, "user_version", i as u32 + 1)
+                    .unwrap();
+                tx.commit().unwrap();
+            }
+            conn.execute_batch(
+                "INSERT INTO calendars (id, name, imported_ms, manual) VALUES (1, '我的行程', 0, 1);
+                 INSERT INTO calendar_events
+                     (calendar_id, uid, title, location, start_date, end_date, category)
+                 VALUES (1, 'own:1', 'Trip', '', '2027-01-14', '2027-01-16', 'holiday');",
+            )
+            .unwrap();
+        }
+
+        // First start of the new version on the 14th.
+        let db = Db::open(&path).unwrap();
+        assert_eq!(
+            db.with(|c| schema_version(c)).unwrap(),
+            MIGRATIONS.len() as u32
+        );
+        assert!(marks(&db).is_empty());
+        sync(&db, day(14), at(14, 10)).unwrap();
+        assert_eq!(
+            marks(&db),
+            [
+                ("2027-01-14".to_string(), at(14, 10)),
+                ("2027-01-15".to_string(), at(14, 10))
+            ]
+        );
+        // Today's holiday counts only from tomorrow, once.
+        let eligible = eligible_between(&db, day(13), day(17), as_utc).unwrap();
+        assert_eq!(eligible.into_iter().collect::<Vec<_>>(), [day(15)]);
+        drop(db);
+
+        // Started again the same evening: nothing changes.
+        let db = Db::open(&path).unwrap();
+        assert_eq!(
+            db.with(|c| schema_version(c)).unwrap(),
+            MIGRATIONS.len() as u32
+        );
+        sync(&db, day(14), at(14, 18)).unwrap();
+        assert_eq!(marks(&db)[1], ("2027-01-15".to_string(), at(14, 10)));
+        drop(db);
+
+        // And the next morning.
+        let db = Db::open(&path).unwrap();
+        sync(&db, day(15), at(15, 8)).unwrap();
+        let eligible = eligible_between(&db, day(14), day(17), as_utc).unwrap();
+        assert_eq!(eligible.into_iter().collect::<Vec<_>>(), [day(15)]);
+        assert_eq!(marks(&db)[1], ("2027-01-15".to_string(), at(14, 10)));
+        drop(db);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn refuses_a_database_from_a_newer_app_version() {
         let mut conn = Connection::open_in_memory().unwrap();
