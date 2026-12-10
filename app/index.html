@@ -13,6 +13,7 @@
         <select id="profile-select" aria-label="專注設定檔" title="專注設定檔"></select>
         <button id="btn-profile-edit" class="icon-inline" type="button" aria-label="編輯設定檔" title="編輯設定檔">✎</button>
       </div>
+      <button id="btn-stats" class="icon icon-stats" type="button" aria-label="週統計" title="週統計"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="2" y="8" width="3" height="6" rx="1" /><rect x="6.5" y="4" width="3" height="10" rx="1" /><rect x="11" y="6" width="3" height="8" rx="1" /></svg></button>
       <button id="btn-settings" class="icon" type="button" aria-label="計時設定" title="計時設定">⚙</button>
       <p id="phase-label" class="phase-label">準備開始</p>
 
@@ -109,6 +110,22 @@
           <button id="away-cancel" class="ghost" type="button">取消</button>
         </div>
       </form>
+    </dialog>
+
+    <dialog id="stats-dialog" class="settings stats">
+      <div class="stats-head">
+        <button id="stats-prev" class="small ghost" type="button" aria-label="上一週" title="上一週">←</button>
+        <h2 id="stats-title">本週</h2>
+        <button id="stats-next" class="small ghost" type="button" aria-label="下一週" title="下一週">→</button>
+      </div>
+      <div id="stats-chart" class="stats-chart" aria-label="每天的專注時間"></div>
+      <p id="stats-day" class="stats-day"></p>
+      <dl id="stats-totals" class="stats-totals"></dl>
+      <p id="stats-note" class="hint left"></p>
+      <span id="stats-msg" class="hint warn"></span>
+      <div class="dialog-actions">
+        <button id="stats-close" class="ghost" type="button">關閉</button>
+      </div>
     </dialog>
 
     <dialog id="early-end" class="settings">

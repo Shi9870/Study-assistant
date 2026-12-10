@@ -6,6 +6,7 @@ import { onConsentChanged, renderPrivacySwitches } from "./privacy";
 import { mountPhone, refreshPhone } from "./phone-ui";
 import { listenWindowKeys, mountHotkeys, refreshHotkeys } from "./hotkeys-ui";
 import { makeToast } from "./toast";
+import { mountStats } from "./stats-ui";
 import { type Cue, loadPrefs, play, savePrefs, unlock } from "./sound";
 import {
   type AwayReason,
@@ -335,6 +336,7 @@ window.addEventListener("DOMContentLoaded", async () => {
   mountAway();
   mountPhone();
   mountHotkeys();
+  mountStats();
   listenWindowKeys((next) => {
     if (next) return render(next as Snapshot);
     const resting = snap?.state === "running" && snap.phase !== "focus";

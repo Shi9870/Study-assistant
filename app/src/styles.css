@@ -202,3 +202,32 @@ button:disabled { opacity: 0.5; cursor: not-allowed; filter: none; }
   pointer-events: none; animation: toast-in 0.15s ease-out;
 }
 @keyframes toast-in { from { opacity: 0; transform: translate(-50%, 6px); } }
+
+/* 週統計 (stats-ui.ts): one series, so one color and no legend */
+.icon-stats { right: 46px; padding: 6px 10px; line-height: 0; }
+.icon-stats svg { fill: currentColor; }
+.stats-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.stats-head h2 { margin: 0; text-align: center; font-variant-numeric: tabular-nums; }
+.stats-chart {
+  display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px;
+  height: 140px; margin-top: 14px;
+}
+.stats-col {
+  display: flex; flex-direction: column; align-items: center; gap: 4px;
+  border-radius: 6px; outline: none; cursor: default;
+}
+.stats-col:hover, .stats-col:focus-visible { background: var(--track); }
+.stats-plot {
+  flex: 1; width: 100%; display: flex; align-items: flex-end; justify-content: center;
+  border-bottom: 1px solid var(--track);
+}
+.stats-bar { width: 14px; min-height: 0; border-radius: 4px 4px 0 0; background: var(--accent); }
+.stats-label { font-size: 12px; color: var(--muted); padding-bottom: 2px; }
+.stats-col.today .stats-label { color: var(--fg); font-weight: 600; }
+.stats-day { margin: 8px 0 0; min-height: 1.3em; font-size: 13px; text-align: center; font-variant-numeric: tabular-nums; }
+.stats-totals {
+  display: grid; grid-template-columns: auto auto; justify-content: space-between;
+  gap: 4px 16px; margin: 12px 0 0; font-variant-numeric: tabular-nums;
+}
+.stats-totals dt { color: var(--muted); }
+.stats-totals dd { margin: 0; text-align: right; }
