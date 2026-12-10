@@ -7,11 +7,10 @@ import { type Cue, loadPrefs, play, savePrefs, unlock } from "./sound";
 import {
   type AwayReason,
   type AwaySnapshot,
-  EXTEND_MINUTES,
   PRESETS,
   REASON_LABEL,
-  awayDigits,
   awayLabel,
+  extendButton,
   parseMinutes,
   returnNote,
 } from "./away";
@@ -54,19 +53,16 @@ function parseDuration(text: string): number {
 // The countdown digits and the ring are both drawn every animation frame from
 // one local clock, so they always agree and move smoothly. Backend snapshots
 // re-anchor that clock only when the state changes or it drifts by > 0.3 s.
-// While away the clock goes on past zero (counting the time over), so
-// `remaining` can be negative there.
-const clock = { key: "", remaining: 0, total: 1, at: 0, running: false, showProgress: false, away: false };
+// While away it counts down the time away and stays at zero when it is up.
+const clock = { key: "", remaining: 0, total: 1, at: 0, running: false, showProgress: false };
 
 function localRemaining(now = performance.now()): number {
-  if (!clock.running) return clock.remaining;
-  const left = clock.remaining - (now - clock.at);
-  return clock.away ? left : Math.max(0, left);
+  return clock.running ? Math.max(0, clock.remaining - (now - clock.at)) : clock.remaining;
 }
 
 function sync(s: Snapshot) {
   const key = `${s.state}:${s.phase}:${s.totalMs}:${s.away?.untilMs ?? ""}`;
-  const remaining = (s.remainingMs ?? s.totalMs) - (s.away?.overtimeMs ?? 0);
+  const remaining = s.remainingMs ?? s.totalMs;
   if (key !== clock.key || Math.abs(localRemaining() - remaining) > 300) {
     Object.assign(clock, {
       key,
@@ -75,7 +71,6 @@ function sync(s: Snapshot) {
       at: performance.now(),
       running: s.state === "running" || s.state === "away",
       showProgress: s.state !== "idle" && s.state !== "awaitingStart",
-      away: s.state === "away",
     });
   }
 }
@@ -83,9 +78,9 @@ function sync(s: Snapshot) {
 let lastDigits = "";
 function frame() {
   const remaining = localRemaining();
-  const digits = clock.away ? awayDigits(remaining, fmt) : fmt(remaining);
+  const digits = fmt(remaining);
   if (digits !== lastDigits) $("time").textContent = lastDigits = digits;
-  const progress = clock.showProgress ? Math.min(1, 1 - remaining / clock.total) : 0;
+  const progress = clock.showProgress ? 1 - remaining / clock.total : 0;
   $("ring-progress").setAttribute("stroke-dashoffset", String(RING * progress));
   requestAnimationFrame(frame);
 }
@@ -144,11 +139,18 @@ function render(s: Snapshot) {
     "btn-skip": s.state === "running" && s.phase !== "focus",
     "btn-back": s.state === "away",
     "btn-extend": s.state === "away",
-    "btn-away": s.state !== "away",
+    // Not during a break: the break is already time away. While waiting for
+    // the next round it is on the overlay.
+    "btn-away": s.state === "idle" || inFocus(s),
     // Coming back first, then 結束 (through the early-end steps if focus was held).
     "btn-stop": s.state !== "idle" && s.state !== "away",
   };
   for (const [id, visible] of Object.entries(show)) $(id).hidden = !visible;
+  if (s.away) {
+    const extend = extendButton(s.away.extensionsLeft);
+    $("btn-extend").textContent = extend.text;
+    $<HTMLButtonElement>("btn-extend").disabled = !extend.enabled;
+  }
   $("overlay").hidden = s.state !== "awaitingStart";
   setPickerLocked(s.state !== "idle" && s.state !== "awaitingStart");
 }
@@ -164,8 +166,7 @@ async function call(cmd: string, args?: Record<string, unknown>) {
 
 // Stepping away: pick a reason (which sets the minutes) or type minutes.
 function awayIntro(s: Snapshot | null): string {
-  if (inFocus(s)) return "這一輪專注會先保留，回來後接著剩下的時間。離開期間封鎖照常。";
-  if (s?.state === "running") return "這段休息會算結束，回來後從下一輪專注開始。";
+  if (inFocus(s)) return "這一輪專注會先保留，按「我回來了」就接著剩下的時間繼續。離開期間封鎖照常。";
   if (s?.state === "awaitingStart") return "回來後從下一輪專注開始。";
   return "時間到了會提醒你回來。";
 }
@@ -200,8 +201,9 @@ function mountAway() {
   });
   $("away-cancel").addEventListener("click", () => $<HTMLDialogElement>("away-dialog").close());
   $("btn-away").addEventListener("click", openAway);
+  $("overlay-away").addEventListener("click", openAway);
   $("btn-back").addEventListener("click", () => call("away_return"));
-  $("btn-extend").addEventListener("click", () => call("away_extend", { minutes: EXTEND_MINUTES }));
+  $("btn-extend").addEventListener("click", () => call("away_extend"));
 }
 
 // Keep the PC from sleeping while away (default on). Applied by the Rust side.

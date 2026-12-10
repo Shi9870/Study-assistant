@@ -6,7 +6,13 @@ export type AwayReturn =
   | { kind: "idle" }
   | { kind: "focus"; remaining: number }
   | { kind: "awaitingStart" };
-export type AwaySnapshot = { reason: AwayReason; untilMs: number; overtimeMs: number; back: AwayReturn };
+export type AwaySnapshot = {
+  reason: AwayReason;
+  untilMs: number;
+  timeUp: boolean;
+  extensionsLeft: number;
+  back: AwayReturn;
+};
 
 export const REASON_LABEL: Record<AwayReason, string> = {
   bathroom: "上廁所",
@@ -23,18 +29,17 @@ export const PRESETS: { reason: AwayReason; minutes: number }[] = [
 ];
 
 export const MAX_MINUTES = 180;
-export const EXTEND_MINUTES = 5;
 
 /** "離開中 · 上廁所", or "時間到了 · 上廁所" once the time is up. */
 export function awayLabel(a: AwaySnapshot): string {
-  return `${a.overtimeMs > 0 ? "時間到了" : "離開中"} · ${REASON_LABEL[a.reason]}`;
+  return `${a.timeUp ? "時間到了" : "離開中"} · ${REASON_LABEL[a.reason]}`;
 }
 
 /** What "我回來了" leads to. */
 export function returnNote(back: AwayReturn, fmt: (ms: number) => string): string {
   switch (back.kind) {
     case "focus":
-      return `回來後這一輪專注會接著剩下的 ${fmt(back.remaining)}（先暫停，按「繼續」開始）`;
+      return `回來後接著剩下的 ${fmt(back.remaining)} 繼續專注`;
     case "awaitingStart":
       return "回來後從下一輪專注開始";
     default:
@@ -42,9 +47,11 @@ export function returnNote(back: AwayReturn, fmt: (ms: number) => string): strin
   }
 }
 
-/** Counts down, then up past zero with a "+" in front. */
-export function awayDigits(signedRemainingMs: number, fmt: (ms: number) => string): string {
-  return signedRemainingMs >= 0 ? fmt(signedRemainingMs) : `+${fmt(-signedRemainingMs)}`;
+/** The "再 5 分鐘" button: its text, and whether it can still be used. */
+export function extendButton(left: number): { text: string; enabled: boolean } {
+  return left > 0
+    ? { text: `再 5 分鐘（還能 ${left} 次）`, enabled: true }
+    : { text: "已延長 2 次", enabled: false };
 }
 
 /** Whole minutes from 1 to 180, or null. */
