@@ -4,6 +4,7 @@ import { type Profile, type TimerConfig, errorText, initProfiles, setPickerLocke
 import { mountEarlyEnd } from "./early-end-ui";
 import { onConsentChanged, renderPrivacySwitches } from "./privacy";
 import { mountPhone, refreshPhone } from "./phone-ui";
+import { listenWindowKeys, mountHotkeys, refreshHotkeys } from "./hotkeys-ui";
 import { type Cue, loadPrefs, play, savePrefs, unlock } from "./sound";
 import {
   type AwayReason,
@@ -325,6 +326,12 @@ window.addEventListener("DOMContentLoaded", async () => {
   $("btn-stop").addEventListener("click", stopTimer);
   mountAway();
   mountPhone();
+  mountHotkeys();
+  listenWindowKeys((next) => {
+    if (next) return render(next as Snapshot);
+    const resting = snap?.state === "running" && snap.phase !== "focus";
+    $("error").textContent = resting ? "休息中，F 不動作" : "目前狀態不能這樣操作";
+  });
   // Consent changed (here or in another window): keep the open settings in step.
   onConsentChanged(() => {
     if (!$<HTMLDialogElement>("settings").open) return;
@@ -343,6 +350,7 @@ window.addEventListener("DOMContentLoaded", async () => {
     void renderPrivacySwitches($("privacy-switches"));
     $("phone-msg").textContent = "";
     void refreshPhone();
+    void refreshHotkeys();
     $("settings-msg").textContent = "變更會在下一段開始時生效";
     $<HTMLDialogElement>("settings").showModal();
   });

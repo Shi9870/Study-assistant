@@ -189,3 +189,7 @@ button:disabled { opacity: 0.5; cursor: not-allowed; filter: none; }
 /* Idle pause card (idle detection) */
 .overlay.idle { background: color-mix(in srgb, var(--muted) 72%, transparent); }
 .overlay.idle .primary { background: var(--accent); border-color: var(--accent); }
+
+/* Hotkeys (hotkeys-ui.ts) */
+.hotkey-list { margin: 0; padding-left: 18px; display: grid; gap: 4px; font-size: 13px; }
+.hotkey-list li.warn { color: var(--accent); }

@@ -57,6 +57,12 @@
         <label class="check"><input name="keepAwake" type="checkbox" />離開一下時讓電腦不進入睡眠</label>
         <label>音量<span class="row"><input name="volume" type="range" min="0" max="1" step="0.05" /><button id="sound-test" class="small" type="button">試聽</button></span></label>
         <div class="link-row">封鎖設定<button id="settings-blocking" class="small" type="button">服務與開放時段…</button></div>
+        <section class="privacy-box" aria-labelledby="hotkeys-title">
+          <h3 id="hotkeys-title">快捷鍵</h3>
+          <label class="check"><input id="hotkeys-enabled" type="checkbox" />啟用快捷鍵（立即生效）</label>
+          <ul id="hotkeys-list" class="hotkey-list"></ul>
+          <p class="hint left">主視窗在最前面時，直接按 F 或 A 也可以。</p>
+        </section>
         <section class="privacy-box" aria-labelledby="privacy-title">
           <h3 id="privacy-title">隱私權限</h3>
           <p class="hint left">開關立即生效，不需要按「儲存」。打開前會先說明會讀取什麼。</p>
