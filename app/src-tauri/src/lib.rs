@@ -7,6 +7,7 @@ mod consent;
 mod discord;
 pub mod domains;
 mod early_end;
+mod hotkeys;
 mod idle;
 mod intercept;
 mod keep_awake;
@@ -69,7 +70,7 @@ fn publish(app: &AppHandle, events: &[Event], snap: &Snapshot) {
 }
 
 /// Runs one timer action under the lock, then publishes the result.
-fn act(
+pub(crate) fn act(
     app: &AppHandle,
     f: impl FnOnce(&mut Timer, Millis) -> Result<Vec<Event>, TimerError>,
 ) -> Result<Snapshot, TimerError> {
@@ -326,6 +327,15 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(
+            tauri_plugin_global_shortcut::Builder::new()
+                .with_handler(|app, shortcut, event| {
+                    if event.state() == tauri_plugin_global_shortcut::ShortcutState::Pressed {
+                        hotkeys::on_press(app, shortcut);
+                    }
+                })
+                .build(),
+        )
         .manage(attention::AlertPrefs::default())
         .manage(intercept::LastIntercept::default())
         .manage(intercept::UnlockWaits::default())
@@ -334,6 +344,7 @@ pub fn run() {
         .manage(keep_awake::KeepAwake::default())
         .manage(phone::LastFailure::default())
         .manage(idle::Watch::default())
+        .manage(hotkeys::Failed::default())
         .setup(|app| {
             let (db, error) = open_db(app);
             let _ = profiles::seed_builtins(&db);
@@ -350,6 +361,7 @@ pub fn run() {
             spawn_tick_loop(app.handle().clone());
             monitor::spawn(app.handle().clone());
             idle::spawn(app.handle().clone());
+            hotkeys::apply(app.handle(), hotkeys::enabled(&app.state::<Db>()));
             consent::sync_browser_link(app.handle(), &app.state::<Db>());
             native::spawn_server(app.handle().clone());
             Ok(())
@@ -403,6 +415,9 @@ pub fn run() {
             idle::idle_threshold_get,
             idle::idle_threshold_set,
             idle_still_here,
+            hotkeys::hotkeys_status,
+            hotkeys::hotkeys_set_enabled,
+            hotkeys::hotkey_press,
             blocking_prefs::blocking_prefs_get,
             blocking_prefs::blocking_prefs_save,
             blocking_prefs::blocking_prefs_cancel,
