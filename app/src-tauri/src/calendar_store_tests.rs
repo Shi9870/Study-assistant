@@ -424,3 +424,207 @@ fn an_import_never_replaces_the_users_own_calendar() {
         Err(CalendarError::UnknownCalendar)
     );
 }
+
+fn own_timed(title: &str, category: Category, start: Millis, end: Millis) -> OwnEvent {
+    OwnEvent {
+        title: title.into(),
+        location: String::new(),
+        category,
+        all_day: false,
+        start_ms: Some(start),
+        end_ms: Some(end),
+        start_date: None,
+        end_date: None,
+    }
+}
+
+fn own_all_day(title: &str, start: &str, end: &str) -> OwnEvent {
+    OwnEvent {
+        title: title.into(),
+        location: String::new(),
+        category: Category::Busy,
+        all_day: true,
+        start_ms: None,
+        end_ms: None,
+        start_date: Some(start.into()),
+        end_date: Some(end.into()),
+    }
+}
+
+const HOUR: Millis = 3_600_000;
+
+#[test]
+fn own_events_are_checked() {
+    let ok = check(&own_timed("  Trip\u{7} ", Category::Busy, 0, HOUR)).unwrap();
+    assert_eq!(ok.title, "Trip");
+    assert_eq!(
+        ok.span,
+        Span::Timed {
+            start_ms: 0,
+            end_ms: HOUR
+        }
+    );
+
+    let timed_bad = Err(CalendarError::InvalidTime {
+        max_days: MAX_TIMED_DAYS,
+    });
+    assert_eq!(
+        check(&own_timed("x", Category::Busy, HOUR, HOUR)),
+        timed_bad
+    );
+    assert_eq!(check(&own_timed("x", Category::Busy, HOUR, 0)), timed_bad);
+    assert_eq!(
+        check(&own_timed(
+            "x",
+            Category::Busy,
+            0,
+            (MAX_TIMED_DAYS * 24 + 1) * HOUR
+        )),
+        timed_bad
+    );
+    // A deadline may be a single instant.
+    assert!(check(&own_timed("x", Category::Deadline, HOUR, HOUR)).is_ok());
+    let mut missing = own_timed("x", Category::Busy, 0, HOUR);
+    missing.end_ms = None;
+    assert_eq!(check(&missing), timed_bad);
+
+    assert_eq!(
+        check(&own_timed("   ", Category::Busy, 0, HOUR)),
+        Err(CalendarError::InvalidTitle { max: MAX_TITLE })
+    );
+    assert_eq!(
+        check(&own_timed(
+            &"x".repeat(MAX_TITLE + 1),
+            Category::Busy,
+            0,
+            HOUR
+        )),
+        Err(CalendarError::InvalidTitle { max: MAX_TITLE })
+    );
+    let mut far = own_timed("x", Category::Busy, 0, HOUR);
+    far.location = "y".repeat(MAX_LOCATION + 1);
+    assert_eq!(
+        check(&far),
+        Err(CalendarError::LocationTooLong { max: MAX_LOCATION })
+    );
+    assert_eq!(
+        check(&own_timed("x", Category::Hidden, 0, HOUR)),
+        Err(CalendarError::InvalidCategory)
+    );
+
+    let day_bad = Err(CalendarError::InvalidTime {
+        max_days: MAX_ALL_DAY_DAYS,
+    });
+    assert_eq!(
+        check(&own_all_day("Trip", "2027-02-01", "2027-02-04"))
+            .unwrap()
+            .span,
+        Span::AllDay {
+            start: day(2027, 2, 1),
+            end: day(2027, 2, 4),
+        }
+    );
+    assert_eq!(
+        check(&own_all_day("x", "2027-02-01", "2027-02-01")),
+        day_bad
+    );
+    assert_eq!(
+        check(&own_all_day("x", "2027/02/01", "2027-02-02")),
+        day_bad
+    );
+    assert_eq!(
+        check(&own_all_day("x", "2027-01-01", "2028-01-03")),
+        day_bad
+    );
+}
+
+#[test]
+fn unknown_fields_and_categories_never_reach_the_database() {
+    let bad = r#"{"title":"x","category":"busy'); DROP TABLE calendars;--","allDay":false,"startMs":0,"endMs":1}"#;
+    assert!(serde_json::from_str::<OwnEvent>(bad).is_err());
+    let good = r#"{"title":"x","category":"busy","allDay":false,"startMs":0,"endMs":1}"#;
+    assert!(serde_json::from_str::<OwnEvent>(good).is_ok());
+}
+
+#[test]
+fn own_events_live_in_their_own_calendar() {
+    let db = Db::open_in_memory().unwrap();
+    // Text that looks like SQL is stored as text.
+    let sneaky = "'); DROP TABLE calendar_events; --";
+    let e = check(&own_timed(
+        sneaky,
+        Category::Busy,
+        ms(at(2027, 1, 12, 18)),
+        ms(at(2027, 1, 12, 22)),
+    ))
+    .unwrap();
+    let a = add_own(&db, &e).unwrap();
+    let b = add_own(
+        &db,
+        &check(&own_all_day("Trip", "2027-01-16", "2027-01-18")).unwrap(),
+    )
+    .unwrap();
+    assert_ne!(a, b);
+
+    let calendars = list(&db).unwrap();
+    assert_eq!(calendars.len(), 1);
+    assert!(calendars[0].manual);
+    assert_eq!(calendars[0].name, OWN_CALENDAR);
+    assert_eq!(calendars[0].events, 2);
+
+    let shown = events_between(&db, day(2027, 1, 11), day(2027, 1, 18), as_utc).unwrap();
+    assert_eq!(shown.len(), 2);
+    assert_eq!(shown[0].title, sneaky);
+    assert!(shown.iter().all(|e| e.editable));
+    // Their own category wins over the rules.
+    calendar_rules::save(
+        &db,
+        &[calendar_rules::Rule {
+            keyword: "trip".into(),
+            category: Category::Hidden,
+        }],
+    )
+    .unwrap();
+    let shown = events_between(&db, day(2027, 1, 11), day(2027, 1, 18), as_utc).unwrap();
+    assert_eq!(shown.len(), 2);
+    assert_eq!(shown[1].category, Category::Busy);
+}
+
+#[test]
+fn only_own_events_can_be_changed_or_deleted() {
+    let db = Db::open_in_memory().unwrap();
+    let p = parsed(vec![event("x", "Lecture", When::Utc(0), When::Utc(HOUR))]);
+    let school = import(&db, Target::New("School".into()), &p, 0, as_utc)
+        .unwrap()
+        .calendar
+        .id;
+    let imported_id: i64 = db
+        .with(|c| {
+            Ok(c.query_row(
+                "SELECT id FROM calendar_events WHERE calendar_id = ?1",
+                [school],
+                |r| r.get(0),
+            )?)
+        })
+        .unwrap();
+    let edit = check(&own_timed("Changed", Category::Exam, 0, HOUR)).unwrap();
+    assert!(!update_own(&db, imported_id, &edit).unwrap());
+    assert!(!delete_own(&db, imported_id).unwrap());
+    assert_eq!(rows(&db, school)[0].1, "Lecture");
+
+    let own = add_own(
+        &db,
+        &check(&own_timed("Gym", Category::Busy, 0, HOUR)).unwrap(),
+    )
+    .unwrap();
+    assert!(update_own(&db, own, &edit).unwrap());
+    let shown = events_between(&db, day(1970, 1, 1), day(1970, 1, 2), as_utc).unwrap();
+    let mine = shown.iter().find(|e| e.id == own).unwrap();
+    assert_eq!(
+        (mine.title.as_str(), mine.category),
+        ("Changed", Category::Exam)
+    );
+    assert!(delete_own(&db, own).unwrap());
+    assert!(!delete_own(&db, own).unwrap());
+    assert!(!update_own(&db, 9999, &edit).unwrap());
+}

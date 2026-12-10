@@ -11,7 +11,7 @@
 
 use chrono::{Duration, Local, NaiveDate, NaiveDateTime, TimeZone};
 use rusqlite::{OptionalExtension, params};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State};
 use tauri_plugin_dialog::DialogExt;
 
@@ -153,6 +153,21 @@ pub enum CalendarError {
     UnknownCalendar,
     /// A date that is not YYYY-MM-DD.
     InvalidDate,
+    /// The user's own event: a title of 1 to `max` characters is required.
+    InvalidTitle {
+        max: usize,
+    },
+    LocationTooLong {
+        max: usize,
+    },
+    /// Missing times, an end before the start, or longer than `max_days`.
+    InvalidTime {
+        max_days: i64,
+    },
+    /// "Hidden" is for imported events only.
+    InvalidCategory,
+    /// The event does not exist or is not one of the user's own.
+    NotEditable,
     Storage {
         message: String,
     },
@@ -521,6 +536,226 @@ pub fn calendar_week(db: State<Db>, start: String) -> Result<Vec<ShownEvent>, Ca
 #[tauri::command]
 pub fn calendar_delete(db: State<Db>, id: CalendarId) -> Result<bool, CalendarError> {
     Ok(delete(&db, id)?)
+}
+
+pub const MAX_TITLE: usize = 100;
+pub const MAX_LOCATION: usize = 100;
+/// Longest own event: two weeks when timed, a year when all-day.
+pub const MAX_TIMED_DAYS: i64 = 14;
+pub const MAX_ALL_DAY_DAYS: i64 = 366;
+/// Name of the calendar holding the user's own events.
+pub const OWN_CALENDAR: &str = "我的行程";
+
+/// An event the user adds or edits themselves.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OwnEvent {
+    pub title: String,
+    #[serde(default)]
+    pub location: String,
+    pub category: Category,
+    pub all_day: bool,
+    #[serde(default)]
+    pub start_ms: Option<Millis>,
+    #[serde(default)]
+    pub end_ms: Option<Millis>,
+    #[serde(default)]
+    pub start_date: Option<String>,
+    #[serde(default)]
+    pub end_date: Option<String>,
+}
+
+/// An own event, checked and ready to store.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CheckedEvent {
+    pub title: String,
+    pub location: String,
+    pub category: Category,
+    pub span: Span,
+}
+
+fn clean_text(s: &str, max: usize) -> Option<String> {
+    let s: String = s.chars().filter(|c| !c.is_control()).collect();
+    let s = s.trim();
+    (s.chars().count() <= max).then(|| s.to_string())
+}
+
+/// Checks an own event. A deadline may be a single instant; anything else
+/// timed must end after it starts.
+pub fn check(e: &OwnEvent) -> Result<CheckedEvent, CalendarError> {
+    let title = clean_text(&e.title, MAX_TITLE)
+        .filter(|t| !t.is_empty())
+        .ok_or(CalendarError::InvalidTitle { max: MAX_TITLE })?;
+    let location = clean_text(&e.location, MAX_LOCATION)
+        .ok_or(CalendarError::LocationTooLong { max: MAX_LOCATION })?;
+    if e.category == Category::Hidden {
+        return Err(CalendarError::InvalidCategory);
+    }
+    let span = if e.all_day {
+        let date = |d: &Option<String>| {
+            d.as_deref()
+                .and_then(|d| NaiveDate::parse_from_str(d, "%Y-%m-%d").ok())
+        };
+        let bad = CalendarError::InvalidTime {
+            max_days: MAX_ALL_DAY_DAYS,
+        };
+        let (start, end) = (date(&e.start_date), date(&e.end_date));
+        let (Some(start), Some(end)) = (start, end) else {
+            return Err(bad);
+        };
+        let days = (end - start).num_days();
+        if !(1..=MAX_ALL_DAY_DAYS).contains(&days) {
+            return Err(bad);
+        }
+        Span::AllDay { start, end }
+    } else {
+        let bad = CalendarError::InvalidTime {
+            max_days: MAX_TIMED_DAYS,
+        };
+        let (Some(start_ms), Some(end_ms)) = (e.start_ms, e.end_ms) else {
+            return Err(bad);
+        };
+        let length = end_ms - start_ms;
+        let min = if e.category == Category::Deadline {
+            0
+        } else {
+            1
+        };
+        if !(min..=MAX_TIMED_DAYS * 24 * 3_600_000).contains(&length) {
+            return Err(bad);
+        }
+        Span::Timed { start_ms, end_ms }
+    };
+    Ok(CheckedEvent {
+        title,
+        location,
+        category: e.category,
+        span,
+    })
+}
+
+fn span_columns(
+    s: Span,
+) -> (
+    Option<Millis>,
+    Option<Millis>,
+    Option<String>,
+    Option<String>,
+) {
+    match s {
+        Span::Timed { start_ms, end_ms } => (Some(start_ms), Some(end_ms), None, None),
+        Span::AllDay { start, end } => (
+            None,
+            None,
+            Some(start.format("%Y-%m-%d").to_string()),
+            Some(end.format("%Y-%m-%d").to_string()),
+        ),
+    }
+}
+
+/// Adds an own event, creating the own calendar the first time.
+pub fn add_own(db: &Db, e: &CheckedEvent) -> Result<i64, StorageError> {
+    let (start_ms, end_ms, start_date, end_date) = span_columns(e.span);
+    db.with(|c| {
+        let tx = c.transaction()?;
+        let existing: Option<CalendarId> = tx
+            .query_row("SELECT id FROM calendars WHERE manual = 1 ORDER BY id LIMIT 1", [], |r| {
+                r.get(0)
+            })
+            .optional()?;
+        let calendar = match existing {
+            Some(id) => id,
+            None => {
+                tx.execute(
+                    "INSERT INTO calendars (name, imported_ms, manual) VALUES (?1, 0, 1)",
+                    [OWN_CALENDAR],
+                )?;
+                tx.last_insert_rowid()
+            }
+        };
+        // The id is only known after the insert; a unique placeholder first.
+        tx.execute(
+            "INSERT INTO calendar_events
+                 (calendar_id, uid, title, location, start_ms, end_ms, start_date, end_date, category)
+             VALUES (?1, 'own:new', ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            params![
+                calendar,
+                e.title,
+                e.location,
+                start_ms,
+                end_ms,
+                start_date,
+                end_date,
+                e.category.as_str()
+            ],
+        )?;
+        let id = tx.last_insert_rowid();
+        tx.execute(
+            "UPDATE calendar_events SET uid = 'own:' || id WHERE id = ?1",
+            [id],
+        )?;
+        tx.commit()?;
+        Ok(id)
+    })
+}
+
+const OWN_ONLY: &str = "calendar_id IN (SELECT id FROM calendars WHERE manual = 1)";
+
+/// Changes an own event; `false` if there is no such own event.
+pub fn update_own(db: &Db, id: i64, e: &CheckedEvent) -> Result<bool, StorageError> {
+    let (start_ms, end_ms, start_date, end_date) = span_columns(e.span);
+    db.with(|c| {
+        Ok(c.execute(
+            &format!(
+                "UPDATE calendar_events SET title = ?2, location = ?3, start_ms = ?4, end_ms = ?5,
+                     start_date = ?6, end_date = ?7, category = ?8
+                 WHERE id = ?1 AND {OWN_ONLY}"
+            ),
+            params![
+                id,
+                e.title,
+                e.location,
+                start_ms,
+                end_ms,
+                start_date,
+                end_date,
+                e.category.as_str()
+            ],
+        )? == 1)
+    })
+}
+
+/// Deletes an own event; `false` if there is no such own event.
+pub fn delete_own(db: &Db, id: i64) -> Result<bool, StorageError> {
+    db.with(|c| {
+        Ok(c.execute(
+            &format!("DELETE FROM calendar_events WHERE id = ?1 AND {OWN_ONLY}"),
+            [id],
+        )? == 1)
+    })
+}
+
+#[tauri::command]
+pub fn calendar_own_add(db: State<Db>, event: OwnEvent) -> Result<i64, CalendarError> {
+    Ok(add_own(&db, &check(&event)?)?)
+}
+
+#[tauri::command]
+pub fn calendar_own_update(db: State<Db>, id: i64, event: OwnEvent) -> Result<(), CalendarError> {
+    if update_own(&db, id, &check(&event)?)? {
+        Ok(())
+    } else {
+        Err(CalendarError::NotEditable)
+    }
+}
+
+#[tauri::command]
+pub fn calendar_own_delete(db: State<Db>, id: i64) -> Result<(), CalendarError> {
+    if delete_own(&db, id)? {
+        Ok(())
+    } else {
+        Err(CalendarError::NotEditable)
+    }
 }
 
 #[cfg(test)]
