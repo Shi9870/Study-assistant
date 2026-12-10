@@ -176,3 +176,12 @@ input.switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2
 .away-presets { display: grid; gap: 8px; }
 .settings input.minutes { width: 80px; }
 button:disabled { opacity: 0.5; cursor: not-allowed; filter: none; }
+
+/* Phone reminder settings (phone-ui.ts) */
+.phone-fields { display: grid; gap: 8px; border: none; padding: 0; margin: 0; min-width: 0; }
+.phone-fields:disabled { opacity: 0.55; }
+.phone-fields #phone-test { justify-self: start; }
+.settings input.secret, .settings input.snowflake { width: 150px; font-family: Consolas, "Cascadia Mono", monospace; font-size: 13px; }
+.phone-steps { font-size: 13px; color: var(--muted); }
+.phone-steps summary { cursor: pointer; }
+.phone-steps ol { margin: 6px 0 0; padding-left: 20px; display: grid; gap: 4px; line-height: 1.5; }

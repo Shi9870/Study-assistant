@@ -3,6 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { type Profile, type TimerConfig, errorText, initProfiles, setPickerLocked } from "./profiles-ui";
 import { mountEarlyEnd } from "./early-end-ui";
 import { onConsentChanged, renderPrivacySwitches } from "./privacy";
+import { mountPhone, refreshPhone } from "./phone-ui";
 import { type Cue, loadPrefs, play, savePrefs, unlock } from "./sound";
 import {
   type AwayReason,
@@ -294,9 +295,12 @@ window.addEventListener("DOMContentLoaded", async () => {
   $("btn-skip").addEventListener("click", () => call("timer_skip_break"));
   $("btn-stop").addEventListener("click", stopTimer);
   mountAway();
-  // Consent changed in another window: keep the open switches in step.
+  mountPhone();
+  // Consent changed (here or in another window): keep the open settings in step.
   onConsentChanged(() => {
-    if ($<HTMLDialogElement>("settings").open) void renderPrivacySwitches($("privacy-switches"));
+    if (!$<HTMLDialogElement>("settings").open) return;
+    void renderPrivacySwitches($("privacy-switches"));
+    void refreshPhone();
   });
   // Esc closes the dialog: treat it like 取消.
   $("early-end").addEventListener("cancel", () => {
@@ -308,6 +312,8 @@ window.addEventListener("DOMContentLoaded", async () => {
   $("btn-settings").addEventListener("click", () => {
     fillSettings();
     void renderPrivacySwitches($("privacy-switches"));
+    $("phone-msg").textContent = "";
+    void refreshPhone();
     $("settings-msg").textContent = "變更會在下一段開始時生效";
     $<HTMLDialogElement>("settings").showModal();
   });

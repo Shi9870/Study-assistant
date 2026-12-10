@@ -65,3 +65,16 @@ Chrome／Edge →「擴充功能」→ 開啟開發人員模式 →「載入未�
 1. `npm run ext:build`，在 Chrome 載入 `extension/build/`。
 2. 執行桌面程式，到 ⚙ 設定 → 隱私權限，打開「Chrome 擴充功能連線」並同意。這會在 `HKCU\Software\Google\Chrome\NativeMessagingHosts` 登記桌面程式；關閉開關會移除登記。
 3. 擴充功能約 30 秒內會連上（或在 `chrome://extensions` 重新載入擴充功能讓它立刻連線）。桌面程式沒在執行時，擴充功能不封鎖任何網站。
+
+### 手機提醒（Discord）
+
+「離開一下」的時間到了，由你自己建立的 Discord Bot 私訊你；在手機上按訊息上的 ⏩ 可以延長 5 分鐘（每次離開最多 2 次）。預設關閉。
+
+1. 到 [Discord Developer Portal](https://discord.com/developers/applications) 按「New Application」，取個名字。
+2. 左邊選「Bot」，按「Reset Token」並複製。
+3. 左邊選「OAuth2」，在 URL Generator 勾「bot」，用產生的網址把 Bot 加進一個你自己的伺服器（沒有的話先建一個只有你的伺服器）。Bot 要跟你在同一個伺服器才能私訊你。
+4. 在 Discord 的「設定 → 進階」打開「開發者模式」，在自己的頭像上按右鍵選「複製使用者 ID」。
+5. 桌面程式的 ⚙ 設定 → 隱私權限，打開「手機提醒（Discord）」並同意；在下面的「手機提醒（Discord）」貼上 Bot 金鑰與使用者 ID，各按一次儲存。
+6. 按「送出測試訊息」，手機收到就完成了。
+
+Bot 金鑰只存在 Windows 認證管理員（`控制台 → 認證管理員 → Windows 認證` 裡的 `StudyAssistant/discord-bot`），不會寫進設定檔，也不會再顯示在畫面上。只在時間到之後和按「送出測試訊息」時連線到 `discord.com`。

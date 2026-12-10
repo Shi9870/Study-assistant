@@ -60,6 +60,27 @@
           <p class="hint left">開關立即生效，不需要按「儲存」。打開前會先說明會讀取什麼。</p>
           <div id="privacy-switches" class="privacy-box-list"></div>
         </section>
+        <section class="privacy-box" aria-labelledby="phone-title">
+          <h3 id="phone-title">手機提醒（Discord）</h3>
+          <p id="phone-state" class="hint left"></p>
+          <fieldset id="phone-fields" class="phone-fields">
+            <label>Bot 金鑰<span class="row"><input id="phone-token" class="secret" type="password" autocomplete="off" spellcheck="false" placeholder="貼上後按儲存" /><button id="phone-token-save" class="small" type="button">儲存</button></span></label>
+            <label>你的使用者 ID<span class="row"><input id="phone-user" class="snowflake" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" /><button id="phone-user-save" class="small" type="button">儲存</button></span></label>
+            <button id="phone-test" class="small" type="button">送出測試訊息</button>
+          </fieldset>
+          <div class="link-row"><span id="phone-token-state" class="hint left"></span><button id="phone-token-clear" class="small ghost" type="button">清除金鑰</button></div>
+          <span id="phone-msg" class="hint warn"></span>
+          <details class="phone-steps">
+            <summary>怎麼設定</summary>
+            <ol>
+              <li>到 Discord Developer Portal（discord.com/developers/applications）按「New Application」，取個名字。</li>
+              <li>左邊選「Bot」，按「Reset Token」並複製，貼到上面的「Bot 金鑰」後按儲存。</li>
+              <li>左邊選「OAuth2」，在 URL Generator 勾「bot」，用產生的網址把 Bot 加進一個你自己的伺服器（沒有的話先建一個只有你的伺服器）。Bot 要跟你在同一個伺服器才能私訊你。</li>
+              <li>在 Discord 的「設定 → 進階」打開「開發者模式」，然後在自己的頭像上按右鍵選「複製使用者 ID」，貼到上面後按儲存。</li>
+              <li>按「送出測試訊息」，手機收到就完成了。</li>
+            </ol>
+          </details>
+        </section>
         <span id="settings-msg" class="hint"></span>
         <div class="dialog-actions">
           <button id="settings-cancel" class="ghost" type="button">取消</button>

@@ -6,7 +6,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
-export type Capability = "processMonitor" | "browserExtension";
+export type Capability = "processMonitor" | "browserExtension" | "phoneReminder";
 
 type Info = {
   /** Switch label. */
@@ -42,6 +42,18 @@ export const CAPABILITIES: Record<Capability, Info> = {
       "Chrome 要求擴充功能有「讀取和變更網站資料」的權限，才能把網站導到說明頁。擴充功能不讀取網頁內容、不記錄瀏覽紀錄、不連網；它只會找出網址屬於被封鎖網域的分頁。",
       "本程式只把封鎖規則（網域與原因）傳給擴充功能，不接收你的瀏覽資料。",
       "你可以隨時在「設定」的隱私權限關閉它：登記會被移除，擴充功能就不再封鎖。不同意的話，網站封鎖不會啟用，其他功能照常使用。",
+    ],
+  },
+  phoneReminder: {
+    label: "手機提醒（Discord）",
+    summary: "離開一下的時間到了，用你自己的 Discord Bot 私訊你。關閉時不連網。",
+    heading: "手機提醒需要你的同意",
+    paragraphs: [
+      "啟用後，離開一下的時間到了，本程式會用你自己建立的 Discord Bot 私訊你一則固定內容的提醒，並在訊息上加一個 ⏩。提醒不包含離開的原因，也不包含其他資料。",
+      "在手機上按 ⏩ 可以再延長 5 分鐘，每次離開最多 2 次。為了知道你有沒有按，時間到之後本程式每 5 秒向 Discord 查詢一次這則訊息的 ⏩，直到你回來、延長，或滿 2 小時為止。",
+      "只會連線到 discord.com，而且只在離開一下的時間到了之後，以及你按「送出測試訊息」時。本程式不會開放任何連入的連線。",
+      "Discord 會看到 Bot 送出的訊息與送出的時間。Bot 金鑰只存在 Windows 認證管理員，不寫入設定檔或紀錄；你的 Discord 使用者 ID 存在這台電腦的設定裡。",
+      "你可以隨時在「設定」的隱私權限關閉它，關閉後立刻停止連線。Bot 金鑰可以用「清除金鑰」從認證管理員移除。不同意的話，手機提醒不會啟用，其他功能照常使用。",
     ],
   },
 };
