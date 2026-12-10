@@ -141,6 +141,7 @@ fn imports_into_a_new_calendar() {
             name: "School".into(),
             imported_ms: 1000,
             events: 2,
+            manual: false,
         }
     );
     assert_eq!(s.skipped.recurring, 2);
@@ -290,4 +291,136 @@ fn reading_files() {
     );
 
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn a_week_shows_overlapping_events_sorted_by_the_rules() {
+    let db = Db::open_in_memory().unwrap();
+    let p = parsed(vec![
+        // Monday 2027-01-11 to Sunday 2027-01-17.
+        event(
+            "lecture",
+            "Lecture",
+            When::Utc(ms(at(2027, 1, 11, 8))),
+            When::Utc(ms(at(2027, 1, 11, 10))),
+        ),
+        event(
+            "exam",
+            "Final exam",
+            When::Utc(ms(at(2027, 1, 15, 13))),
+            When::Utc(ms(at(2027, 1, 15, 16))),
+        ),
+        // Starts the Sunday before and runs into Monday: shown.
+        event(
+            "night",
+            "Night shift",
+            When::Utc(ms(at(2027, 1, 10, 22))),
+            When::Utc(ms(at(2027, 1, 11, 2))),
+        ),
+        // Ends exactly at the start of the week: not shown.
+        event(
+            "before",
+            "Before",
+            When::Utc(ms(at(2027, 1, 10, 20))),
+            When::Utc(ms(at(2027, 1, 11, 0))),
+        ),
+        // A deadline at a single instant at the start of the week: shown.
+        event(
+            "deadline",
+            "Registration deadline",
+            When::Utc(ms(at(2027, 1, 11, 0))),
+            When::Utc(ms(at(2027, 1, 11, 0))),
+        ),
+        // Next Monday: not shown.
+        event(
+            "next",
+            "Lecture",
+            When::Utc(ms(at(2027, 1, 18, 8))),
+            When::Utc(ms(at(2027, 1, 18, 10))),
+        ),
+        event(
+            "break",
+            "Winter break",
+            When::Date(day(2027, 1, 4)),
+            When::Date(day(2027, 1, 12)),
+        ),
+        event(
+            "after",
+            "Spring break",
+            When::Date(day(2027, 1, 18)),
+            When::Date(day(2027, 1, 19)),
+        ),
+        event(
+            "hidden",
+            "Resit exam",
+            When::Utc(ms(at(2027, 1, 12, 9))),
+            When::Utc(ms(at(2027, 1, 12, 10))),
+        ),
+    ]);
+    import(&db, Target::New("School".into()), &p, 0, as_utc).unwrap();
+    calendar_rules::save(
+        &db,
+        &[
+            calendar_rules::Rule {
+                keyword: "resit".into(),
+                category: Category::Hidden,
+            },
+            calendar_rules::Rule {
+                keyword: "exam".into(),
+                category: Category::Exam,
+            },
+            calendar_rules::Rule {
+                keyword: "break".into(),
+                category: Category::Holiday,
+            },
+            calendar_rules::Rule {
+                keyword: "deadline".into(),
+                category: Category::Deadline,
+            },
+        ],
+    )
+    .unwrap();
+
+    let shown = events_between(&db, day(2027, 1, 11), day(2027, 1, 18), as_utc).unwrap();
+    let got: Vec<(&str, Category)> = shown
+        .iter()
+        .map(|e| (e.title.as_str(), e.category))
+        .collect();
+    assert_eq!(
+        got,
+        [
+            ("Night shift", Category::Busy),
+            ("Registration deadline", Category::Deadline),
+            ("Lecture", Category::Busy),
+            ("Final exam", Category::Exam),
+            ("Winter break", Category::Holiday),
+        ]
+    );
+    let holiday = shown.last().unwrap();
+    assert!(holiday.all_day && !holiday.editable);
+    assert!(!holiday.takes_time);
+    assert!(shown[2].takes_time);
+    assert_eq!(holiday.start_date.as_deref(), Some("2027-01-04"));
+    assert_eq!(holiday.end_date.as_deref(), Some("2027-01-12"));
+    assert_eq!(holiday.start_ms, None);
+}
+
+#[test]
+fn an_import_never_replaces_the_users_own_calendar() {
+    let db = Db::open_in_memory().unwrap();
+    db.with(|c| {
+        c.execute(
+            "INSERT INTO calendars (name, imported_ms, manual) VALUES ('Mine', 0, 1)",
+            [],
+        )?;
+        Ok(())
+    })
+    .unwrap();
+    let own = list(&db).unwrap()[0].clone();
+    assert!(own.manual);
+    let p = parsed(vec![event("x", "", When::Utc(0), When::Utc(0))]);
+    assert_eq!(
+        import(&db, Target::Replace(own.id), &p, 1, as_utc),
+        Err(CalendarError::UnknownCalendar)
+    );
 }

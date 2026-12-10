@@ -3,6 +3,7 @@ pub mod block_log;
 mod blocking_prefs;
 mod blocking_window;
 mod browser_link;
+mod calendar_rules;
 mod calendar_store;
 mod consent;
 mod discord;
@@ -414,6 +415,10 @@ pub fn run() {
             calendar_store::calendar_list,
             calendar_store::calendar_import,
             calendar_store::calendar_delete,
+            calendar_store::calendar_week,
+            calendar_rules::calendar_rules_get,
+            calendar_rules::calendar_rules_set,
+            calendar_rules::calendar_rules_preview,
             programs::store_apps_list,
             consent::consent_get,
             consent::consent_set,

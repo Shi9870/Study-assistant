@@ -15,6 +15,7 @@ use serde::Serialize;
 use tauri::{AppHandle, State};
 use tauri_plugin_dialog::DialogExt;
 
+use crate::calendar_rules::{self, Category};
 use crate::ics::{self, When};
 use crate::storage::{Db, StorageError};
 use crate::timer::Millis;
@@ -40,6 +41,16 @@ pub const MIGRATION_V8: &str = "CREATE TABLE calendars (
      );
      CREATE INDEX calendar_events_by_time ON calendar_events (start_ms, end_ms);
      CREATE INDEX calendar_events_by_date ON calendar_events (start_date, end_date);";
+
+/// v9: keyword rules, the user's own calendar ("manual", never replaced by an
+/// import), and a category an event can carry itself (the user's own events).
+pub const MIGRATION_V9: &str = "CREATE TABLE calendar_rules (
+         position INTEGER PRIMARY KEY,
+         keyword  TEXT NOT NULL,
+         category TEXT NOT NULL
+     );
+     ALTER TABLE calendars ADD COLUMN manual INTEGER NOT NULL DEFAULT 0;
+     ALTER TABLE calendar_events ADD COLUMN category TEXT;";
 
 /// Calendar names are cut to this many characters.
 pub const MAX_NAME: usize = 60;
@@ -91,6 +102,8 @@ pub struct Calendar {
     pub name: String,
     pub imported_ms: Millis,
     pub events: u32,
+    /// The user's own events, edited in the app rather than imported.
+    pub manual: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
@@ -135,8 +148,11 @@ pub enum CalendarError {
     NotCalendar,
     /// The file could not be read.
     Unreadable,
-    /// The calendar to replace no longer exists.
+    /// The calendar to replace no longer exists, or holds the user's own
+    /// events (never replaced by an import).
     UnknownCalendar,
+    /// A date that is not YYYY-MM-DD.
+    InvalidDate,
     Storage {
         message: String,
     },
@@ -224,7 +240,7 @@ pub fn import(
             }
             Target::Replace(id) => {
                 let found = tx.execute(
-                    "UPDATE calendars SET imported_ms = ?2 WHERE id = ?1",
+                    "UPDATE calendars SET imported_ms = ?2 WHERE id = ?1 AND manual = 0",
                     params![id, now],
                 )?;
                 if found == 1 {
@@ -276,7 +292,8 @@ pub fn import(
 }
 
 const SELECT_CALENDAR: &str = "SELECT c.id, c.name, c.imported_ms,
-            (SELECT COUNT(*) FROM calendar_events e WHERE e.calendar_id = c.id)
+            (SELECT COUNT(*) FROM calendar_events e WHERE e.calendar_id = c.id),
+            c.manual
      FROM calendars c";
 
 fn calendar_row(r: &rusqlite::Row) -> rusqlite::Result<Calendar> {
@@ -285,6 +302,7 @@ fn calendar_row(r: &rusqlite::Row) -> rusqlite::Result<Calendar> {
         name: r.get(1)?,
         imported_ms: r.get(2)?,
         events: r.get(3)?,
+        manual: r.get(4)?,
     })
 }
 
@@ -301,7 +319,7 @@ pub fn get(db: &Db, id: CalendarId) -> Result<Option<Calendar>, StorageError> {
 
 pub fn list(db: &Db) -> Result<Vec<Calendar>, StorageError> {
     db.with(|c| {
-        let mut stmt = c.prepare(&format!("{SELECT_CALENDAR} ORDER BY c.id"))?;
+        let mut stmt = c.prepare(&format!("{SELECT_CALENDAR} ORDER BY c.manual DESC, c.id"))?;
         let rows = stmt.query_map([], calendar_row)?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     })
@@ -310,6 +328,128 @@ pub fn list(db: &Db) -> Result<Vec<Calendar>, StorageError> {
 /// Deletes a calendar and its events. `false` if there was no such calendar.
 pub fn delete(db: &Db, id: CalendarId) -> Result<bool, StorageError> {
     db.with(|c| Ok(c.execute("DELETE FROM calendars WHERE id = ?1", [id])? == 1))
+}
+
+/// An event as shown in the calendar window.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ShownEvent {
+    pub id: i64,
+    pub calendar_id: CalendarId,
+    pub title: String,
+    pub location: String,
+    pub category: Category,
+    /// Whether the event takes up time (drawn as a block, avoided by the planner).
+    pub takes_time: bool,
+    /// The user's own event, which can be edited.
+    pub editable: bool,
+    pub all_day: bool,
+    /// Timed events: the instants (ms since the epoch).
+    pub start_ms: Option<Millis>,
+    pub end_ms: Option<Millis>,
+    /// All-day events: local dates (YYYY-MM-DD), the end exclusive.
+    pub start_date: Option<String>,
+    pub end_date: Option<String>,
+}
+
+/// Midnight of a local date on this machine (one hour later if a DST change
+/// skips midnight).
+fn local_midnight(day: NaiveDate, local: &impl Fn(NaiveDateTime) -> Option<Millis>) -> Millis {
+    let midnight = day.and_hms_opt(0, 0, 0).unwrap_or_default();
+    local(midnight)
+        .or_else(|| local(midnight + Duration::hours(1)))
+        .unwrap_or_else(|| midnight.and_utc().timestamp_millis())
+}
+
+/// Events that overlap the local days `from` (inclusive) to `to`
+/// (exclusive), sorted with the current rules; hidden ones are left out.
+pub fn events_between(
+    db: &Db,
+    from: NaiveDate,
+    to: NaiveDate,
+    local: impl Fn(NaiveDateTime) -> Option<Millis>,
+) -> Result<Vec<ShownEvent>, StorageError> {
+    let rules = calendar_rules::load(db)?;
+    let (from_ms, to_ms) = (local_midnight(from, &local), local_midnight(to, &local));
+    let (from_day, to_day) = (
+        from.format("%Y-%m-%d").to_string(),
+        to.format("%Y-%m-%d").to_string(),
+    );
+    type Row = (
+        i64,
+        CalendarId,
+        String,
+        String,
+        Option<Millis>,
+        Option<Millis>,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+        bool,
+    );
+    let rows: Vec<Row> = db.with(|c| {
+        let mut stmt = c.prepare(
+            "SELECT e.id, e.calendar_id, e.title, e.location, e.start_ms, e.end_ms,
+                    e.start_date, e.end_date, e.category, k.manual
+             FROM calendar_events e JOIN calendars k ON k.id = e.calendar_id
+             WHERE (e.start_ms IS NOT NULL AND e.start_ms < ?2
+                    AND (e.end_ms > ?1 OR e.start_ms >= ?1))
+                OR (e.start_date IS NOT NULL AND e.start_date < ?4 AND e.end_date > ?3)
+             ORDER BY COALESCE(e.start_date, ''), e.start_ms, e.id",
+        )?;
+        let rows = stmt.query_map(params![from_ms, to_ms, from_day, to_day], |r| {
+            Ok((
+                r.get(0)?,
+                r.get(1)?,
+                r.get(2)?,
+                r.get(3)?,
+                r.get(4)?,
+                r.get(5)?,
+                r.get(6)?,
+                r.get(7)?,
+                r.get(8)?,
+                r.get(9)?,
+            ))
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    })?;
+    Ok(rows
+        .into_iter()
+        .filter_map(
+            |(
+                id,
+                calendar_id,
+                title,
+                location,
+                start_ms,
+                end_ms,
+                start_date,
+                end_date,
+                own,
+                manual,
+            )| {
+                let all_day = start_date.is_some();
+                let category = own
+                    .as_deref()
+                    .and_then(Category::parse)
+                    .unwrap_or_else(|| calendar_rules::classify(&title, all_day, &rules));
+                (category != Category::Hidden).then_some(ShownEvent {
+                    id,
+                    calendar_id,
+                    title,
+                    location,
+                    category,
+                    takes_time: category.takes_time(),
+                    editable: manual,
+                    all_day,
+                    start_ms,
+                    end_ms,
+                    start_date,
+                    end_date,
+                })
+            },
+        )
+        .collect())
 }
 
 /// Reads and parses a picked file, refusing large ones before reading them.
@@ -363,6 +503,19 @@ pub async fn calendar_import(
     };
     let now = chrono::Utc::now().timestamp_millis();
     import(&db, target, &parsed, now, local_instant).map(Some)
+}
+
+/// The seven days from `start` (YYYY-MM-DD, normally a Monday).
+#[tauri::command]
+pub fn calendar_week(db: State<Db>, start: String) -> Result<Vec<ShownEvent>, CalendarError> {
+    let from =
+        NaiveDate::parse_from_str(&start, "%Y-%m-%d").map_err(|_| CalendarError::InvalidDate)?;
+    Ok(events_between(
+        &db,
+        from,
+        from + Duration::days(7),
+        local_instant,
+    )?)
 }
 
 #[tauri::command]

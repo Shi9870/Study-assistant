@@ -55,6 +55,8 @@ const MIGRATIONS: &[Step] = &[
     Step::Sql(crate::sessions::MIGRATION_V7),
     // v8: imported calendars and their events.
     Step::Sql(crate::calendar_store::MIGRATION_V8),
+    // v9: calendar keyword rules and the user's own events.
+    Step::Sql(crate::calendar_store::MIGRATION_V9),
 ];
 
 #[derive(Debug)]
