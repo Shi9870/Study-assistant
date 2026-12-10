@@ -420,12 +420,30 @@ fn extending_adds_five_minutes_at_most_twice() {
         at: T0 + 2 * MIN,
         until: T0 + 15 * MIN
     }));
-    assert_eq!(t.snapshot(T0 + 2 * MIN).total_ms, 15 * MIN);
     t.extend_away(T0 + 3 * MIN).unwrap();
     assert_eq!(away(&t).until, T0 + 20 * MIN);
     assert_eq!(t.snapshot(T0 + 3 * MIN).away.unwrap().extensions_left, 0);
     assert!(t.extend_away(T0 + 4 * MIN).is_err());
     assert_eq!(away(&t).until, T0 + 20 * MIN);
+}
+
+#[test]
+fn the_ring_starts_full_again_after_extending() {
+    let mut t = Timer::new(cfg()).unwrap();
+    t.leave(T0, AwayReason::Bathroom, 10 * MIN).unwrap();
+    let full = |t: &Timer, at| {
+        let s = t.snapshot(at);
+        (s.remaining_ms, s.total_ms)
+    };
+    assert_eq!(full(&t, T0), (Some(10 * MIN), 10 * MIN));
+    // Before the time is up: the ring covers what is left from now.
+    t.extend_away(T0 + 2 * MIN).unwrap();
+    assert_eq!(full(&t, T0 + 2 * MIN), (Some(13 * MIN), 13 * MIN));
+    assert_eq!(full(&t, T0 + 3 * MIN), (Some(12 * MIN), 13 * MIN));
+    // After the time is up: just the 5 minutes.
+    run(&mut t, T0 + 2 * MIN, T0 + 16 * MIN);
+    t.extend_away(T0 + 16 * MIN).unwrap();
+    assert_eq!(full(&t, T0 + 16 * MIN), (Some(5 * MIN), 5 * MIN));
 }
 
 #[test]

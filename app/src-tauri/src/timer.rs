@@ -131,6 +131,8 @@ pub struct Away {
     pub announced: bool,
     /// Times "再 5 分鐘" was used.
     pub extended: u8,
+    /// Where the ring starts full: when the user left, or the last "再 5 分鐘".
+    pub shown_from: Millis,
 }
 
 /// The longest one may step away at once.
@@ -454,6 +456,7 @@ impl Timer {
             back,
             announced: false,
             extended: 0,
+            shown_from: now,
         });
         ev.push(Event::AwayStarted {
             at: now,
@@ -474,6 +477,7 @@ impl Timer {
             return Err(TimerError::InvalidTransition { action: "extend" });
         }
         a.extended += 1;
+        a.shown_from = now;
         a.until = a.until.max(now) + AWAY_EXTEND_MS;
         a.announced = false;
         ev.push(Event::AwayExtended {
@@ -551,7 +555,7 @@ impl Timer {
         let total_ms = match self.state {
             State::Running { .. } | State::Paused { .. } => self.phase_total,
             State::Idle | State::AwaitingStart => self.cfg.focus_ms,
-            State::Away(a) => a.until - a.since,
+            State::Away(a) => a.until - a.shown_from,
         };
         let away = match self.state {
             State::Away(a) => Some(AwaySnapshot {

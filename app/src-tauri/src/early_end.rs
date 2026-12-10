@@ -231,6 +231,7 @@ mod tests {
                 back,
                 announced: false,
                 extended: 0,
+                shown_from: 0,
             })
         };
         assert!(in_focus(away(AwayReturn::Focus { remaining: 1 })));
