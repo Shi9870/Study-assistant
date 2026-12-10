@@ -1,0 +1,206 @@
+// Pure helpers for planning in the calendar window: tasks, the planning
+// settings and their messages. No DOM and no Tauri, so they run under
+// node --test. The app checks everything again.
+
+import { DAY_NAMES, errorText, parseIsoDate } from "./calendar-model.ts";
+
+export type Priority = "low" | "medium" | "high";
+export type Preferred = "morning" | "afternoon" | "evening";
+
+export const PRIORITY_LABEL: Record<Priority, string> = { low: "低", medium: "中", high: "高" };
+export const PRIORITIES: Priority[] = ["high", "medium", "low"];
+export const PREFERRED_LABEL: Record<Preferred, string> = {
+  morning: "上午（12:00 前）",
+  afternoon: "下午（12:00–18:00）",
+  evening: "晚上（18:00 後）",
+};
+export const PREFERREDS: Preferred[] = ["morning", "afternoon", "evening"];
+export const MAX_TITLE = 100;
+export const MAX_ROUNDS = 100;
+
+export type Task = {
+  id: number;
+  title: string;
+  rounds: number;
+  priority: Priority;
+  deadlineDate: string | null;
+  deadlineTime: string | null;
+  profileId: number | null;
+  preferred: Preferred | null;
+  createdMs: number;
+  doneMs: number | null;
+};
+
+export type TaskInput = {
+  title: string;
+  rounds: number;
+  priority: Priority;
+  deadlineDate: string | null;
+  deadlineTime: string | null;
+  profileId: number | null;
+  preferred: Preferred | null;
+};
+
+/** The task dialog's fields, as the inputs hold them. */
+export type TaskForm = {
+  title: string;
+  rounds: string;
+  priority: Priority;
+  /** YYYY-MM-DD or "". */
+  deadlineDate: string;
+  /** HH:MM or "". */
+  deadlineTime: string;
+  /** A profile id, or "" for none. */
+  profileId: string;
+  preferred: Preferred | "";
+};
+
+export function formForTask(t: Task | null): TaskForm {
+  return {
+    title: t?.title ?? "",
+    rounds: String(t?.rounds ?? 2),
+    priority: t?.priority ?? "medium",
+    deadlineDate: t?.deadlineDate ?? "",
+    deadlineTime: t?.deadlineTime ?? "",
+    profileId: t?.profileId === null || t?.profileId === undefined ? "" : String(t.profileId),
+    preferred: t?.preferred ?? "",
+  };
+}
+
+export function taskPayload(f: TaskForm): { ok: TaskInput } | { error: string } {
+  const title = f.title.trim();
+  if (!title) return { error: "請輸入標題" };
+  if ([...title].length > MAX_TITLE) return { error: `標題最多 ${MAX_TITLE} 字` };
+  const rounds = Number(f.rounds);
+  if (!Number.isInteger(rounds) || rounds < 1 || rounds > MAX_ROUNDS) {
+    return { error: `預估輪數請填 1 到 ${MAX_ROUNDS}` };
+  }
+  const date = f.deadlineDate.trim();
+  const time = f.deadlineTime.trim();
+  if (date && !parseIsoDate(date)) return { error: "截止日的日期不對" };
+  if (time && !date) return { error: "截止時間要搭配日期" };
+  if (time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return { error: "截止時間不對" };
+  return {
+    ok: {
+      title,
+      rounds,
+      priority: f.priority,
+      deadlineDate: date || null,
+      deadlineTime: date && time ? time : null,
+      profileId: f.profileId === "" ? null : Number(f.profileId),
+      preferred: f.preferred === "" ? null : f.preferred,
+    },
+  };
+}
+
+/** "1/20（三）" */
+function shortDate(iso: string): string {
+  const d = parseIsoDate(iso);
+  return d ? `${d.getMonth() + 1}/${d.getDate()}（${DAY_NAMES[(d.getDay() + 6) % 7]}）` : iso;
+}
+
+/** The deadline as an instant: the end of the day when no time is given. */
+function deadlineMs(t: Task): number | null {
+  const d = t.deadlineDate ? parseIsoDate(t.deadlineDate) : null;
+  if (!d) return null;
+  if (!t.deadlineTime) return d.getTime() + 24 * 3_600_000 - 1;
+  const [h, m] = t.deadlineTime.split(":").map(Number);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate(), h, m).getTime();
+}
+
+/** "3 輪・高・截止 1/20（三）23:59・晚上・考試週", noting a missed deadline. */
+export function taskMeta(t: Task, profileName: (id: number) => string | null, nowMs: number) {
+  const parts = [`${t.rounds} 輪`, `${PRIORITY_LABEL[t.priority]}優先`];
+  if (t.deadlineDate) {
+    const due = deadlineMs(t);
+    const late = t.doneMs === null && due !== null && due < nowMs;
+    const when = `${shortDate(t.deadlineDate)}${t.deadlineTime ? ` ${t.deadlineTime}` : ""}`;
+    parts.push(late ? `已過截止 ${when}` : `截止 ${when}`);
+  }
+  if (t.preferred) parts.push(PREFERRED_LABEL[t.preferred].replace(/（.*）/, ""));
+  if (t.profileId !== null) {
+    const name = profileName(t.profileId);
+    if (name) parts.push(name);
+  }
+  return parts.join("・");
+}
+
+// ---- planning settings ----
+
+export type TimeWindow = { startMin: number; endMin: number };
+export type Availability = { weekday: TimeWindow[]; dayOff: TimeWindow[] };
+export type Prefs = {
+  dailyMaxRounds: number;
+  gapMin: number;
+  blockMaxRounds: number;
+  minFreeMin: number;
+};
+export type Exception = { date: string; windows: TimeWindow[] };
+export type PlanSettings = { availability: Availability; prefs: Prefs; exceptions: Exception[] };
+
+export type PrefField = { key: keyof Prefs; label: string; unit: string; min: number; max: number };
+
+/** The same ranges the app checks. */
+export const PREF_FIELDS: PrefField[] = [
+  { key: "dailyMaxRounds", label: "每天最多", unit: "輪", min: 1, max: 24 },
+  { key: "gapMin", label: "時段之間至少間隔", unit: "分鐘", min: 0, max: 120 },
+  { key: "blockMaxRounds", label: "連續最多", unit: "輪", min: 1, max: 12 },
+  { key: "minFreeMin", label: "每天至少保留自由時間", unit: "分鐘", min: 0, max: 720 },
+];
+
+export function prefsPayload(
+  values: Record<keyof Prefs, string>,
+): { ok: Prefs } | { error: string } {
+  const out = {} as Prefs;
+  for (const f of PREF_FIELDS) {
+    const raw = values[f.key].trim();
+    const n = Number(raw);
+    if (raw === "" || !Number.isInteger(n) || n < f.min || n > f.max) {
+      return { error: `「${f.label}」請填 ${f.min} 到 ${f.max} ${f.unit}` };
+    }
+    out[f.key] = n;
+  }
+  return { ok: out };
+}
+
+const pad = (n: number) => String(n).padStart(2, "0");
+const clock = (m: number) => `${pad(Math.floor(m / 60))}:${pad(m % 60)}`;
+
+/** "1/20（三）這天不排" or "1/21（四）10:00–12:00、22:00–01:00（到隔天）" */
+export function exceptionText(e: Exception): string {
+  if (!e.windows.length) return `${shortDate(e.date)}這天不排`;
+  const ws = e.windows.map(
+    (w) => `${clock(w.startMin)}–${clock(w.endMin)}${w.endMin <= w.startMin ? "（到隔天）" : ""}`,
+  );
+  return `${shortDate(e.date)}${ws.join("、")}`;
+}
+
+type AppError = { type?: string; [k: string]: unknown };
+
+const PREF_LABEL = Object.fromEntries(PREF_FIELDS.map((f) => [f.key, f.label]));
+
+export function planErrorText(err: unknown): string {
+  const e = (err ?? {}) as AppError;
+  switch (e.type) {
+    case "invalidRounds":
+      return `預估輪數請填 1 到 ${e.max}`;
+    case "invalidDeadline":
+      return "截止日或截止時間不對";
+    case "unknownProfile":
+      return "找不到這個專注設定檔，可能已經刪除";
+    case "unknownTask":
+      return "找不到這個任務，可能已經刪除";
+    case "invalidWindows":
+      return "時段不對：開始和結束不能相同，同一天的時段也不能重疊";
+    case "tooManyWindows":
+      return `一天最多 ${e.max} 個時段`;
+    case "outOfRange":
+      return `「${PREF_LABEL[String(e.field)] ?? String(e.field)}」請填 ${e.min} 到 ${e.max}`;
+    case "invalidDate":
+      return typeof e.maxDays === "number"
+        ? `日期要在今天到 ${e.maxDays} 天後之間`
+        : errorText(err);
+    default:
+      return errorText(err);
+  }
+}

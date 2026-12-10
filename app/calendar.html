@@ -15,6 +15,15 @@
       <button id="cal-import" class="small" type="button">匯入行事曆（.ics）</button>
       <button id="cal-rules" class="small ghost" type="button">分類規則</button>
       <p class="hint left">匯入只讀取你選的檔案，不會連網。重新匯入同一個行事曆時，按它旁邊的「更新」。</p>
+
+      <h2 class="side-h">任務</h2>
+      <ul id="task-list" class="task-list"></ul>
+      <p id="task-empty" class="hint left" hidden>還沒有任務。</p>
+      <button id="task-new" class="small" type="button">＋ 新增任務</button>
+      <details id="task-done" class="task-done" hidden>
+        <summary id="task-done-summary"></summary>
+        <ul id="task-done-list" class="task-list"></ul>
+      </details>
     </aside>
 
     <main class="cal-main">
@@ -71,6 +80,28 @@
           <span class="spacer"></span>
           <button id="own-cancel" class="ghost" type="button">取消</button>
           <button id="own-save" class="primary" type="submit">儲存</button>
+        </div>
+      </form>
+    </dialog>
+
+    <!-- A task -->
+    <dialog id="task-dialog" class="settings cal-dialog">
+      <form id="task-form" method="dialog">
+        <h2 id="task-heading">新增任務</h2>
+        <label>標題 <input id="task-title" type="text" maxlength="100" required /></label>
+        <label>預估輪數 <input id="task-rounds" type="number" min="1" max="100" step="1" /></label>
+        <label>優先度 <select id="task-priority"></select></label>
+        <label>截止日（可不填） <input id="task-deadline-date" type="date" /></label>
+        <label id="task-deadline-time-wrap">截止時間（可不填） <input id="task-deadline-time" type="time" /></label>
+        <label>專注設定檔 <select id="task-profile"></select></label>
+        <label>偏好時段 <select id="task-preferred"></select></label>
+        <p class="hint left">偏好時段只是參考，排不進去時會排到其他時段。自動排程還在製作中，目前只會記下任務。</p>
+        <p id="task-msg" class="hint warn left" role="alert"></p>
+        <div class="dialog-actions wrap">
+          <button id="task-delete" class="ghost danger" type="button">刪除</button>
+          <span class="spacer"></span>
+          <button id="task-cancel" class="ghost" type="button">取消</button>
+          <button class="primary" type="submit">儲存</button>
         </div>
       </form>
     </dialog>

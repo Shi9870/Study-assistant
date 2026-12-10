@@ -1,0 +1,182 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  type Task,
+  type TaskForm,
+  exceptionText,
+  formForTask,
+  planErrorText,
+  prefsPayload,
+  taskMeta,
+  taskPayload,
+} from "../src/plan-model.ts";
+
+const form = (over: Partial<TaskForm> = {}): TaskForm => ({ ...formForTask(null), ...over });
+
+const task = (over: Partial<Task> = {}): Task => ({
+  id: 1,
+  title: "作業三",
+  rounds: 3,
+  priority: "high",
+  deadlineDate: null,
+  deadlineTime: null,
+  profileId: null,
+  preferred: null,
+  createdMs: 0,
+  doneMs: null,
+  ...over,
+});
+
+test("a new task starts with two rounds at medium priority and nothing else", () => {
+  assert.deepEqual(formForTask(null), {
+    title: "",
+    rounds: "2",
+    priority: "medium",
+    deadlineDate: "",
+    deadlineTime: "",
+    profileId: "",
+    preferred: "",
+  });
+});
+
+test("an existing task fills the form and comes back unchanged", () => {
+  const t = task({
+    deadlineDate: "2027-01-20",
+    deadlineTime: "23:59",
+    profileId: 4,
+    preferred: "evening",
+  });
+  const r = taskPayload(formForTask(t));
+  assert.deepEqual(r, {
+    ok: {
+      title: "作業三",
+      rounds: 3,
+      priority: "high",
+      deadlineDate: "2027-01-20",
+      deadlineTime: "23:59",
+      profileId: 4,
+      preferred: "evening",
+    },
+  });
+});
+
+test("the task form is checked before it is sent", () => {
+  assert.deepEqual(taskPayload(form({ title: "  " })), { error: "請輸入標題" });
+  assert.deepEqual(taskPayload(form({ title: "字".repeat(101) })), { error: "標題最多 100 字" });
+  for (const rounds of ["0", "101", "2.5", ""]) {
+    assert.deepEqual(taskPayload(form({ title: "x", rounds })), { error: "預估輪數請填 1 到 100" });
+  }
+  assert.deepEqual(taskPayload(form({ title: "x", deadlineDate: "2027-02-30" })), {
+    error: "截止日的日期不對",
+  });
+  assert.deepEqual(taskPayload(form({ title: "x", deadlineTime: "09:00" })), {
+    error: "截止時間要搭配日期",
+  });
+  assert.deepEqual(
+    taskPayload(form({ title: "x", deadlineDate: "2027-01-20", deadlineTime: "24:00" })),
+    {
+      error: "截止時間不對",
+    },
+  );
+});
+
+test("blank optional fields are sent as none", () => {
+  const r = taskPayload(form({ title: " 讀論文 ", rounds: "4" }));
+  assert.deepEqual(r, {
+    ok: {
+      title: "讀論文",
+      rounds: 4,
+      priority: "medium",
+      deadlineDate: null,
+      deadlineTime: null,
+      profileId: null,
+      preferred: null,
+    },
+  });
+});
+
+test("a task's line says rounds, priority, deadline, time of day and profile", () => {
+  const name = (id: number) => (id === 4 ? "考試週" : null);
+  const now = new Date(2027, 0, 14, 12).getTime();
+  assert.equal(taskMeta(task(), name, now), "3 輪・高優先");
+  assert.equal(
+    taskMeta(
+      task({
+        deadlineDate: "2027-01-20",
+        deadlineTime: "23:59",
+        preferred: "evening",
+        profileId: 4,
+      }),
+      name,
+      now,
+    ),
+    "3 輪・高優先・截止 1/20（三） 23:59・晚上・考試週",
+  );
+  // A deleted profile is left out.
+  assert.equal(taskMeta(task({ profileId: 9 }), name, now), "3 輪・高優先");
+});
+
+test("a missed deadline is pointed out until the task is done", () => {
+  const name = () => null;
+  const t = task({ deadlineDate: "2027-01-14" });
+  // A date alone lasts the whole day.
+  assert.equal(
+    taskMeta(t, name, new Date(2027, 0, 14, 23, 59).getTime()),
+    "3 輪・高優先・截止 1/14（四）",
+  );
+  assert.equal(
+    taskMeta(t, name, new Date(2027, 0, 15, 0, 0).getTime()),
+    "3 輪・高優先・已過截止 1/14（四）",
+  );
+  const timed = task({ deadlineDate: "2027-01-14", deadlineTime: "09:00" });
+  assert.equal(
+    taskMeta(timed, name, new Date(2027, 0, 14, 9, 1).getTime()),
+    "3 輪・高優先・已過截止 1/14（四） 09:00",
+  );
+  assert.equal(
+    taskMeta({ ...timed, doneMs: 1 }, name, new Date(2027, 0, 15).getTime()),
+    "3 輪・高優先・截止 1/14（四） 09:00",
+  );
+});
+
+test("preferences must be whole numbers in range", () => {
+  const ok = { dailyMaxRounds: "8", gapMin: "0", blockMaxRounds: "4", minFreeMin: "0" };
+  assert.deepEqual(prefsPayload(ok), {
+    ok: { dailyMaxRounds: 8, gapMin: 0, blockMaxRounds: 4, minFreeMin: 0 },
+  });
+  assert.deepEqual(prefsPayload({ ...ok, dailyMaxRounds: "25" }), {
+    error: "「每天最多」請填 1 到 24 輪",
+  });
+  assert.deepEqual(prefsPayload({ ...ok, gapMin: "" }), {
+    error: "「時段之間至少間隔」請填 0 到 120 分鐘",
+  });
+  assert.deepEqual(prefsPayload({ ...ok, minFreeMin: "30.5" }), {
+    error: "「每天至少保留自由時間」請填 0 到 720 分鐘",
+  });
+});
+
+test("date exceptions read as a date and what differs", () => {
+  assert.equal(exceptionText({ date: "2027-01-20", windows: [] }), "1/20（三）這天不排");
+  assert.equal(
+    exceptionText({
+      date: "2027-01-21",
+      windows: [
+        { startMin: 600, endMin: 720 },
+        { startMin: 1320, endMin: 60 },
+      ],
+    }),
+    "1/21（四）10:00–12:00、22:00–01:00（到隔天）",
+  );
+});
+
+test("planning errors have their own words, others fall back to the calendar's", () => {
+  assert.equal(planErrorText({ type: "invalidRounds", max: 100 }), "預估輪數請填 1 到 100");
+  assert.equal(
+    planErrorText({ type: "outOfRange", field: "gapMin", min: 0, max: 120 }),
+    "「時段之間至少間隔」請填 0 到 120",
+  );
+  assert.equal(planErrorText({ type: "invalidDate", maxDays: 366 }), "日期要在今天到 366 天後之間");
+  assert.equal(planErrorText({ type: "invalidDate" }), "日期格式不對");
+  assert.equal(planErrorText({ type: "invalidTitle", max: 100 }), "請輸入標題（最多 100 字）");
+  assert.equal(planErrorText({ type: "storage", message: "x" }), "存檔失敗，請再試一次");
+});

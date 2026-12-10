@@ -4,6 +4,7 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import { setBlocked } from "./blocked.ts";
+import { mountTasks, loadTasks } from "./plan-tasks-ui.ts";
 import { makeToast } from "./toast.ts";
 import {
   type Calendar,
@@ -630,8 +631,13 @@ function mount() {
     void closeRules();
   });
 
+  mountTasks({ toast, confirm: confirmDialog });
+
   // Back to this window after changes elsewhere: show the latest.
-  window.addEventListener("focus", () => void refresh());
+  window.addEventListener("focus", () => {
+    void refresh();
+    void loadTasks();
+  });
   void refresh().then(() => {
     const scroll = $("week-scroll");
     scroll.scrollTop = 0;
