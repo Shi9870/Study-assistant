@@ -242,6 +242,7 @@ mod tests {
                     unlock_level: UnlockLevel::Lenient,
                     can_start_focus: true,
                     in_focus: false,
+                    day_off: false,
                 },
             })
         }

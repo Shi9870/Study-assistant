@@ -9,6 +9,8 @@
 //! events as local dates with an exclusive end, so a holiday stays on its
 //! date whatever the time zone.
 
+use std::collections::BTreeSet;
+
 use chrono::{Duration, Local, NaiveDate, NaiveDateTime, TimeZone};
 use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
@@ -17,6 +19,7 @@ use tauri_plugin_dialog::DialogExt;
 
 use crate::calendar_rules::{self, Category};
 use crate::ics::{self, When};
+use crate::open_hours::Holidays;
 use crate::storage::{Db, StorageError};
 use crate::timer::Millis;
 
@@ -477,6 +480,47 @@ pub fn events_between(
             },
         )
         .collect())
+}
+
+/// The days of all-day 假日 events from `from` (inclusive) to `to`
+/// (exclusive), with the current rules. Timed 假日 events do not make a
+/// day off.
+pub fn holidays_between(
+    db: &Db,
+    from: NaiveDate,
+    to: NaiveDate,
+) -> Result<BTreeSet<NaiveDate>, StorageError> {
+    let events = events_between(db, from, to, local_instant)?;
+    let mut days = BTreeSet::new();
+    for e in events {
+        if e.category != Category::Holiday {
+            continue;
+        }
+        let (Some(start), Some(end)) = (e.start_date, e.end_date) else {
+            continue;
+        };
+        let (Ok(start), Ok(end)) = (
+            NaiveDate::parse_from_str(&start, "%Y-%m-%d"),
+            NaiveDate::parse_from_str(&end, "%Y-%m-%d"),
+        ) else {
+            continue;
+        };
+        let mut d = start.max(from);
+        while d < end.min(to) {
+            days.insert(d);
+            d += Duration::days(1);
+        }
+    }
+    Ok(days)
+}
+
+/// The holidays the open-hours rules may look at on `today`: from yesterday
+/// (a window crossing midnight) to a week ahead (the next opening). None if
+/// the calendar cannot be read: the weekend rule still holds.
+pub fn holidays_near(db: &Db, today: NaiveDate) -> Holidays {
+    holidays_between(db, today - Duration::days(1), today + Duration::days(8))
+        .map(Holidays::new)
+        .unwrap_or_default()
 }
 
 /// Reads and parses a picked file, refusing large ones before reading them.

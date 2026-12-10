@@ -15,7 +15,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
 use crate::consent::{self, Capability};
-use crate::open_hours::{self, Context, EarlyOpen, Unlock, Verdict};
+use crate::open_hours::{self, Context, EarlyOpen, Holidays, Unlock, Verdict};
 use crate::processes::{self, CloseResult, SignerCache};
 use crate::services::{self, AppMatcher, Service};
 use crate::storage::Db;
@@ -129,6 +129,7 @@ pub struct RuleInputs {
     unlocks: Vec<Unlock>,
     rounds_today: u32,
     early_open: EarlyOpen,
+    holidays: Holidays,
 }
 
 impl RuleInputs {
@@ -152,6 +153,7 @@ impl RuleInputs {
             rounds_today: sessions::focus_completed_on(db, &sessions::local_date(now)).unwrap_or(0),
             early_open: crate::blocking_prefs::current(db, block_log::to_local(now).date())
                 .early_open,
+            holidays: crate::calendar_store::holidays_near(db, block_log::to_local(now).date()),
         }
     }
 
@@ -163,6 +165,7 @@ impl RuleInputs {
             unlocks: &self.unlocks,
             rounds_today: self.rounds_today,
             early_open: self.early_open,
+            holidays: &self.holidays,
         }
     }
 }

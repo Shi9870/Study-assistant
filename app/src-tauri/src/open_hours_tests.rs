@@ -46,6 +46,7 @@ fn ctx<'a>(now: NaiveDateTime, unlocks: &'a [Unlock]) -> Context<'a> {
         unlocks,
         rounds_today: 0,
         early_open: EarlyOpen::default(),
+        holidays: &NO_HOLIDAYS,
     }
 }
 
@@ -62,19 +63,19 @@ fn weekday_and_weekend_rules_are_used_on_their_own_days() {
         DayRule::Windows(vec![window(18, 24)]),
         DayRule::Windows(vec![window(10, 24)]),
     );
-    assert!(!is_open(&h, t(3, 12, 0))); // Friday noon
-    assert!(is_open(&h, t(4, 12, 0))); // Saturday noon
-    assert!(is_open(&h, t(3, 18, 0))); // start is inclusive
-    assert!(is_open(&h, t(3, 23, 59)));
-    assert!(!is_open(&h, t(6, 17, 59))); // Monday
+    assert!(!is_open(&h, &NO_HOLIDAYS, t(3, 12, 0))); // Friday noon
+    assert!(is_open(&h, &NO_HOLIDAYS, t(4, 12, 0))); // Saturday noon
+    assert!(is_open(&h, &NO_HOLIDAYS, t(3, 18, 0))); // start is inclusive
+    assert!(is_open(&h, &NO_HOLIDAYS, t(3, 23, 59)));
+    assert!(!is_open(&h, &NO_HOLIDAYS, t(6, 17, 59))); // Monday
 }
 
 #[test]
 fn unrestricted_is_always_open_and_an_empty_list_is_closed_all_day() {
     let h = hours(DayRule::Unrestricted, DayRule::Windows(vec![]));
-    assert!(is_open(&h, t(3, 3, 0)));
-    assert!(!is_open(&h, t(4, 20, 0)));
-    assert!(is_open(&OpenHours::default(), t(4, 20, 0)));
+    assert!(is_open(&h, &NO_HOLIDAYS, t(3, 3, 0)));
+    assert!(!is_open(&h, &NO_HOLIDAYS, t(4, 20, 0)));
+    assert!(is_open(&OpenHours::default(), &NO_HOLIDAYS, t(4, 20, 0)));
 }
 
 #[test]
@@ -84,24 +85,30 @@ fn a_window_crossing_midnight_belongs_to_the_day_it_starts() {
         DayRule::Windows(vec![window(18, 2)]),
         DayRule::Windows(vec![]),
     );
-    assert!(is_open(&h, t(3, 23, 0))); // Friday night
-    assert!(is_open(&h, t(4, 1, 59))); // early Saturday: Friday's window
-    assert!(!is_open(&h, t(4, 2, 0))); // end is exclusive
-    assert!(!is_open(&h, t(4, 20, 0))); // Saturday's own rule: closed
-    assert!(!is_open(&h, t(6, 1, 0))); // early Monday: Sunday had no window
-    assert!(is_open(&h, t(7, 1, 0))); // early Tuesday: Monday's window
+    assert!(is_open(&h, &NO_HOLIDAYS, t(3, 23, 0))); // Friday night
+    assert!(is_open(&h, &NO_HOLIDAYS, t(4, 1, 59))); // early Saturday: Friday's window
+    assert!(!is_open(&h, &NO_HOLIDAYS, t(4, 2, 0))); // end is exclusive
+    assert!(!is_open(&h, &NO_HOLIDAYS, t(4, 20, 0))); // Saturday's own rule: closed
+    assert!(!is_open(&h, &NO_HOLIDAYS, t(6, 1, 0))); // early Monday: Sunday had no window
+    assert!(is_open(&h, &NO_HOLIDAYS, t(7, 1, 0))); // early Tuesday: Monday's window
 }
 
 #[test]
 fn next_open_start_finds_the_next_window() {
     let h = evenings();
-    assert_eq!(next_open_start(&h, t(3, 10, 0)), Some(t(3, 18, 0)));
-    assert_eq!(next_open_start(&h, t(3, 18, 0)), Some(t(4, 18, 0)));
+    assert_eq!(
+        next_open_start(&h, &NO_HOLIDAYS, t(3, 10, 0)),
+        Some(t(3, 18, 0))
+    );
+    assert_eq!(
+        next_open_start(&h, &NO_HOLIDAYS, t(3, 18, 0)),
+        Some(t(4, 18, 0))
+    );
     let closed = hours(DayRule::Windows(vec![]), DayRule::Windows(vec![]));
-    assert_eq!(next_open_start(&closed, t(3, 10, 0)), None);
+    assert_eq!(next_open_start(&closed, &NO_HOLIDAYS, t(3, 10, 0)), None);
     let weekends_only = hours(DayRule::Windows(vec![]), DayRule::Unrestricted);
     assert_eq!(
-        next_open_start(&weekends_only, t(6, 10, 0)),
+        next_open_start(&weekends_only, &NO_HOLIDAYS, t(6, 10, 0)),
         Some(t(11, 0, 0))
     );
 }
@@ -183,7 +190,7 @@ fn an_unlock_holds_until_the_next_open_window_and_is_not_asked_again() {
     let unlocks = [Unlock {
         service_id: 1,
         at,
-        valid_until: unlock_until(&s.hours, at),
+        valid_until: unlock_until(&s.hours, &NO_HOLIDAYS, at),
     }];
     assert_eq!(unlocks[0].valid_until, t(3, 18, 0));
     for now in [t(3, 10, 0), t(3, 12, 30), t(3, 17, 59)] {
@@ -228,7 +235,7 @@ fn an_unlock_is_per_service_and_does_not_lift_focus_blocking() {
 #[test]
 fn an_unlock_for_a_service_that_never_opens_lasts_until_midnight() {
     let closed = hours(DayRule::Windows(vec![]), DayRule::Windows(vec![]));
-    assert_eq!(unlock_until(&closed, t(3, 10, 0)), t(4, 0, 0));
+    assert_eq!(unlock_until(&closed, &NO_HOLIDAYS, t(3, 10, 0)), t(4, 0, 0));
 }
 
 #[test]
@@ -250,4 +257,83 @@ fn weekends_can_open_early_after_enough_focus_rounds() {
     assert!(with(saturday, 2, true));
     assert!(!with(saturday, 3, true));
     assert!(with(t(3, 14, 0), 5, true)); // weekdays are not affected
+}
+
+// ---- holidays from the calendar ----
+
+#[test]
+fn a_holiday_follows_the_day_off_rules() {
+    let h = hours(
+        DayRule::Windows(vec![window(18, 24)]),
+        DayRule::Unrestricted,
+    );
+    let friday = t(3, 12, 0).date();
+    let holidays = Holidays::new([friday]);
+    assert!(is_day_off(friday, &holidays));
+    assert!(!is_day_off(friday, &NO_HOLIDAYS));
+    assert!(is_day_off(t(4, 12, 0).date(), &NO_HOLIDAYS)); // Saturday is still off
+    assert!(is_open(&h, &holidays, t(3, 12, 0)));
+    assert!(!is_open(&h, &NO_HOLIDAYS, t(3, 12, 0)));
+    // Monday the 6th is a weekday again.
+    assert!(!is_open(&h, &holidays, t(6, 12, 0)));
+}
+
+#[test]
+fn a_window_crossing_into_a_holiday_still_belongs_to_the_day_before() {
+    // Weekdays 18:00-02:00; days off closed.
+    let h = hours(
+        DayRule::Windows(vec![Window {
+            start_min: 18 * 60,
+            end_min: 2 * 60,
+        }]),
+        DayRule::Windows(vec![]),
+    );
+    let thursday = t(2, 12, 0).date();
+    let friday = t(3, 12, 0).date();
+    // Friday is a holiday: Thursday's window still spills into early Friday,
+    assert!(is_open(&h, &Holidays::new([friday]), t(3, 1, 0)));
+    // but Friday has no window of its own.
+    assert!(!is_open(&h, &Holidays::new([friday]), t(3, 20, 0)));
+    // Thursday a holiday: nothing spills into Friday.
+    assert!(!is_open(&h, &Holidays::new([thursday]), t(3, 1, 0)));
+}
+
+#[test]
+fn the_next_opening_skips_holidays_that_stay_closed() {
+    // Weekdays from 18:00; days off closed.
+    let h = hours(
+        DayRule::Windows(vec![window(18, 24)]),
+        DayRule::Windows(vec![]),
+    );
+    let holidays = Holidays::new([t(3, 0, 0).date(), t(6, 0, 0).date()]);
+    // Friday and Monday off, the weekend too: Tuesday 18:00.
+    assert_eq!(
+        next_open_start(&h, &holidays, t(3, 10, 0)),
+        Some(t(7, 18, 0))
+    );
+    assert_eq!(unlock_until(&h, &holidays, t(3, 10, 0)), t(7, 18, 0));
+}
+
+#[test]
+fn holidays_open_early_after_enough_focus_rounds() {
+    let s = game(evenings());
+    let friday = t(3, 14, 0);
+    let holidays = Holidays::new([friday.date()]);
+    let with = |holidays: &Holidays| {
+        verdict(
+            &s,
+            &Context {
+                rounds_today: 3,
+                early_open: EarlyOpen {
+                    enabled: true,
+                    rounds: 3,
+                },
+                holidays,
+                ..ctx(friday, &[])
+            },
+        )
+        .hours
+    };
+    assert!(!with(&holidays));
+    assert!(with(&NO_HOLIDAYS));
 }

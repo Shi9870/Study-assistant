@@ -18,7 +18,7 @@ use crate::open_hours::{self, UnlockError, UnlockLevel};
 use crate::services::{OpenHours, Service};
 use crate::storage::Db;
 use crate::timer::{Millis, State as TimerState};
-use crate::{AppTimer, block_log, early_end, now_ms, service_store, sessions};
+use crate::{AppTimer, block_log, calendar_store, early_end, now_ms, service_store, sessions};
 
 const LABEL: &str = "intercept";
 
@@ -108,13 +108,16 @@ pub struct ServiceStatus {
     pub can_start_focus: bool,
     /// A focus round is running or paused right now.
     pub in_focus: bool,
+    /// Today follows the 假日 open hours (a weekend or a 假日 in the calendar).
+    pub day_off: bool,
 }
 
 pub fn status(db: &Db, timer: TimerState, service: Option<&Service>, now: Millis) -> ServiceStatus {
     let hours = service.map(|s| s.hours.clone());
+    let holidays = calendar_store::holidays_near(db, today(now));
     let next_open_ms = hours
         .as_ref()
-        .and_then(|h| open_hours::next_open_start(h, block_log::to_local(now)))
+        .and_then(|h| open_hours::next_open_start(h, &holidays, block_log::to_local(now)))
         .map(block_log::to_ms);
     ServiceStatus {
         open_hours: hours,
@@ -123,6 +126,7 @@ pub fn status(db: &Db, timer: TimerState, service: Option<&Service>, now: Millis
         unlock_level: blocking_prefs::current(db, today(now)).unlock_level,
         can_start_focus: matches!(timer, TimerState::Idle | TimerState::AwaitingStart),
         in_focus: early_end::in_focus(timer),
+        day_off: open_hours::is_day_off(today(now), &holidays),
     }
 }
 
@@ -246,6 +250,7 @@ pub fn finish(
     let service = service_store::get(db, service_id).map_err(|_| UnlockFailure::NotFound)?;
     let until = block_log::to_ms(open_hours::unlock_until(
         &service.hours,
+        &calendar_store::holidays_near(db, today(now)),
         block_log::to_local(now),
     ));
     let reason = level.needs_reason().then_some(reason);
@@ -263,7 +268,7 @@ pub fn finish(
 mod tests {
     use super::*;
     use crate::blocking_prefs::BlockingPrefs;
-    use crate::open_hours::{Context, EarlyOpen, verdict};
+    use crate::open_hours::{Context, EarlyOpen, NO_HOLIDAYS, verdict};
 
     fn at(h: u32, m: u32, s: u32) -> Millis {
         // 2025-01-03 is a Friday.
@@ -302,6 +307,7 @@ mod tests {
                 unlocks: &unlocks,
                 rounds_today: 0,
                 early_open: EarlyOpen::default(),
+                holidays: &NO_HOLIDAYS,
             },
         )
         .hours
@@ -393,6 +399,7 @@ mod tests {
                 unlock_level: UnlockLevel::Lenient,
                 can_start_focus: true,
                 in_focus: false,
+                day_off: false,
             },
             covering: false,
         };

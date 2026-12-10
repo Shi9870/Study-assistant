@@ -299,7 +299,7 @@ function renderHours() {
   );
   renderDay(
     $("hours-weekend"),
-    "假日（週六、週日）",
+    "假日（週六、週日，以及行事曆裡的假日）",
     () => draft.hours.weekend,
     (r) => {
       draft.hours.weekend = r;

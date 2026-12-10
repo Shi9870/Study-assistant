@@ -648,3 +648,67 @@ fn calendars_can_be_renamed() {
     assert_eq!(rename(&db, id, "").unwrap().as_deref(), Some("行事曆"));
     assert_eq!(rename(&db, 999, "x").unwrap(), None);
 }
+
+#[test]
+fn holidays_are_the_days_of_all_day_holiday_events() {
+    let db = Db::open_in_memory().unwrap();
+    let p = parsed(vec![
+        // Imported, classified by a rule: Wed 13 and Thu 14.
+        event(
+            "break",
+            "Spring break",
+            When::Date(day(2027, 1, 13)),
+            When::Date(day(2027, 1, 15)),
+        ),
+        // A timed 假日 event does not make a day off.
+        event(
+            "party",
+            "Break party",
+            When::Utc(ms(at(2027, 1, 11, 18))),
+            When::Utc(ms(at(2027, 1, 11, 22))),
+        ),
+        // All day but not a holiday.
+        event(
+            "fair",
+            "Career fair",
+            When::Date(day(2027, 1, 12)),
+            When::Date(day(2027, 1, 13)),
+        ),
+    ]);
+    import(&db, Target::New("School".into()), &p, 0, as_utc).unwrap();
+    calendar_rules::save(
+        &db,
+        &[calendar_rules::Rule {
+            keyword: "break".into(),
+            category: Category::Holiday,
+        }],
+    )
+    .unwrap();
+    // The user's own, running past the end of the range: Sun 17 to Tue 19.
+    let mut own = own_all_day("Trip", "2027-01-17", "2027-01-20");
+    own.category = Category::Holiday;
+    add_own(&db, &check(&own).unwrap()).unwrap();
+
+    let days = holidays_between(&db, day(2027, 1, 11), day(2027, 1, 19)).unwrap();
+    assert_eq!(
+        days.into_iter().collect::<Vec<_>>(),
+        [
+            day(2027, 1, 13),
+            day(2027, 1, 14),
+            day(2027, 1, 17),
+            day(2027, 1, 18)
+        ]
+    );
+
+    // Hidden by a rule: no longer a day off.
+    calendar_rules::save(
+        &db,
+        &[calendar_rules::Rule {
+            keyword: "spring".into(),
+            category: Category::Hidden,
+        }],
+    )
+    .unwrap();
+    let days = holidays_between(&db, day(2027, 1, 11), day(2027, 1, 19)).unwrap();
+    assert_eq!(days.len(), 2);
+}
