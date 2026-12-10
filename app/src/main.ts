@@ -4,15 +4,27 @@ import { type Profile, type TimerConfig, errorText, initProfiles, setPickerLocke
 import { mountEarlyEnd } from "./early-end-ui";
 import { onConsentChanged, renderPrivacySwitches } from "./privacy";
 import { type Cue, loadPrefs, play, savePrefs, unlock } from "./sound";
+import {
+  type AwayReason,
+  type AwaySnapshot,
+  EXTEND_MINUTES,
+  PRESETS,
+  REASON_LABEL,
+  awayDigits,
+  awayLabel,
+  parseMinutes,
+  returnNote,
+} from "./away";
 
 type Phase = "focus" | "shortBreak" | "longBreak";
 type Snapshot = {
-  state: "idle" | "running" | "paused" | "awaitingStart";
+  state: "idle" | "running" | "paused" | "awaitingStart" | "away";
   phase: Phase | null;
   remainingMs: number | null;
   totalMs: number;
   cyclePosition: number;
   longBreakEvery: number;
+  away: AwaySnapshot | null;
 };
 type TimerEvent = { type: string; phase?: Phase };
 
@@ -42,23 +54,28 @@ function parseDuration(text: string): number {
 // The countdown digits and the ring are both drawn every animation frame from
 // one local clock, so they always agree and move smoothly. Backend snapshots
 // re-anchor that clock only when the state changes or it drifts by > 0.3 s.
-const clock = { key: "", remaining: 0, total: 1, at: 0, running: false, showProgress: false };
+// While away the clock goes on past zero (counting the time over), so
+// `remaining` can be negative there.
+const clock = { key: "", remaining: 0, total: 1, at: 0, running: false, showProgress: false, away: false };
 
 function localRemaining(now = performance.now()): number {
-  return clock.running ? Math.max(0, clock.remaining - (now - clock.at)) : clock.remaining;
+  if (!clock.running) return clock.remaining;
+  const left = clock.remaining - (now - clock.at);
+  return clock.away ? left : Math.max(0, left);
 }
 
 function sync(s: Snapshot) {
-  const key = `${s.state}:${s.phase}:${s.totalMs}`;
-  const remaining = s.remainingMs ?? s.totalMs;
+  const key = `${s.state}:${s.phase}:${s.totalMs}:${s.away?.untilMs ?? ""}`;
+  const remaining = (s.remainingMs ?? s.totalMs) - (s.away?.overtimeMs ?? 0);
   if (key !== clock.key || Math.abs(localRemaining() - remaining) > 300) {
     Object.assign(clock, {
       key,
       remaining,
       total: s.totalMs,
       at: performance.now(),
-      running: s.state === "running",
-      showProgress: s.state === "running" || s.state === "paused",
+      running: s.state === "running" || s.state === "away",
+      showProgress: s.state !== "idle" && s.state !== "awaitingStart",
+      away: s.state === "away",
     });
   }
 }
@@ -66,9 +83,9 @@ function sync(s: Snapshot) {
 let lastDigits = "";
 function frame() {
   const remaining = localRemaining();
-  const digits = fmt(remaining);
+  const digits = clock.away ? awayDigits(remaining, fmt) : fmt(remaining);
   if (digits !== lastDigits) $("time").textContent = lastDigits = digits;
-  const progress = clock.showProgress ? 1 - remaining / clock.total : 0;
+  const progress = clock.showProgress ? Math.min(1, 1 - remaining / clock.total) : 0;
   $("ring-progress").setAttribute("stroke-dashoffset", String(RING * progress));
   requestAnimationFrame(frame);
 }
@@ -101,10 +118,13 @@ function render(s: Snapshot) {
   root.dataset.phase = view;
 
   const label =
+    s.away ? awayLabel(s.away) :
     s.state === "idle" ? "準備開始" :
     s.state === "paused" ? "已暫停" :
     s.state === "awaitingStart" ? "休息結束" : PHASE_LABEL[s.phase!];
   $("phase-label").textContent = label;
+  $("away-note").textContent = s.away ? returnNote(s.away.back, fmt) : "";
+  if (s.away && $<HTMLDialogElement>("away-dialog").open) $<HTMLDialogElement>("away-dialog").close();
 
   sync(s);
 
@@ -122,20 +142,74 @@ function render(s: Snapshot) {
     "btn-pause": s.state === "running" && s.phase === "focus",
     "btn-resume": s.state === "paused",
     "btn-skip": s.state === "running" && s.phase !== "focus",
-    "btn-stop": s.state !== "idle",
+    "btn-back": s.state === "away",
+    "btn-extend": s.state === "away",
+    "btn-away": s.state !== "away",
+    // Coming back first, then 結束 (through the early-end steps if focus was held).
+    "btn-stop": s.state !== "idle" && s.state !== "away",
   };
   for (const [id, visible] of Object.entries(show)) $(id).hidden = !visible;
   $("overlay").hidden = s.state !== "awaitingStart";
   setPickerLocked(s.state !== "idle" && s.state !== "awaitingStart");
 }
 
-async function call(cmd: string) {
+async function call(cmd: string, args?: Record<string, unknown>) {
   $("error").textContent = "";
   try {
-    render(await invoke<Snapshot>(cmd));
+    render(await invoke<Snapshot>(cmd, args));
   } catch (err) {
     $("error").textContent = typeof err === "object" ? "目前狀態不能這樣操作" : String(err);
   }
+}
+
+// Stepping away: pick a reason (which sets the minutes) or type minutes.
+function awayIntro(s: Snapshot | null): string {
+  if (inFocus(s)) return "這一輪專注會先保留，回來後接著剩下的時間。離開期間封鎖照常。";
+  if (s?.state === "running") return "這段休息會算結束，回來後從下一輪專注開始。";
+  if (s?.state === "awaitingStart") return "回來後從下一輪專注開始。";
+  return "時間到了會提醒你回來。";
+}
+function openAway() {
+  $("away-intro").textContent = awayIntro(snap);
+  $("away-msg").textContent = "";
+  $<HTMLInputElement>("away-minutes").value = "";
+  $<HTMLDialogElement>("away-dialog").showModal();
+}
+async function leave(reason: AwayReason, minutes: number) {
+  await call("away_start", { reason, minutes });
+  if ($("error").textContent) {
+    $("away-msg").textContent = $("error").textContent;
+  } else if ($<HTMLDialogElement>("away-dialog").open) {
+    $<HTMLDialogElement>("away-dialog").close();
+  }
+}
+function mountAway() {
+  $("away-presets").replaceChildren(
+    ...PRESETS.map(({ reason, minutes }) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = `${REASON_LABEL[reason]} ${minutes} 分`;
+      b.addEventListener("click", () => void leave(reason, minutes));
+      return b;
+    }),
+  );
+  $("away-custom").addEventListener("click", () => {
+    const minutes = parseMinutes($<HTMLInputElement>("away-minutes").value);
+    if (minutes === null) $("away-msg").textContent = "請輸入 1 到 180 的整數分鐘";
+    else void leave("other", minutes);
+  });
+  $("away-cancel").addEventListener("click", () => $<HTMLDialogElement>("away-dialog").close());
+  $("btn-away").addEventListener("click", openAway);
+  $("btn-back").addEventListener("click", () => call("away_return"));
+  $("btn-extend").addEventListener("click", () => call("away_extend", { minutes: EXTEND_MINUTES }));
+}
+
+// Keep the PC from sleeping while away (default on). Applied by the Rust side.
+const KEEP_AWAKE_KEY = "keep-awake";
+const loadKeepAwake = () => localStorage.getItem(KEEP_AWAKE_KEY) !== "false";
+async function saveKeepAwake(enabled: boolean) {
+  localStorage.setItem(KEEP_AWAKE_KEY, String(enabled));
+  await invoke("set_keep_awake", { enabled });
 }
 
 // What happens when time is up: raise the window / show a Windows notification
@@ -168,6 +242,7 @@ function fillSettings() {
   const alerts = loadAlerts();
   f.raise.checked = alerts.raise;
   f.toast.checked = alerts.toast;
+  f.keepAwake.checked = loadKeepAwake();
   const sound = loadPrefs();
   f.sound.checked = sound.enabled;
   f.volume.value = String(sound.volume);
@@ -187,6 +262,7 @@ async function saveSettings(e: SubmitEvent) {
     active = await invoke<Profile>("profile_save", { profile: { ...active, timer: next } });
     savePrefs({ enabled: f.sound.checked, volume: Number(f.volume.value) });
     await saveAlerts({ raise: f.raise.checked, toast: f.toast.checked });
+    await saveKeepAwake(f.keepAwake.checked);
     $("settings-msg").textContent = "";
     $<HTMLDialogElement>("settings").close();
     render(await invoke<Snapshot>("timer_snapshot"));
@@ -205,6 +281,7 @@ window.addEventListener("DOMContentLoaded", async () => {
     refresh: async () => render(await invoke<Snapshot>("timer_snapshot")),
   });
   await saveAlerts(loadAlerts());
+  await saveKeepAwake(loadKeepAwake());
   const storageError = await invoke<string | null>("storage_status");
   if (storageError) $("error").textContent = "無法開啟本機資料庫，這次的變更不會被保存";
 
@@ -214,6 +291,7 @@ window.addEventListener("DOMContentLoaded", async () => {
   $("btn-resume").addEventListener("click", () => call("timer_resume"));
   $("btn-skip").addEventListener("click", () => call("timer_skip_break"));
   $("btn-stop").addEventListener("click", stopTimer);
+  mountAway();
   // Consent changed in another window: keep the open switches in step.
   onConsentChanged(() => {
     if ($<HTMLDialogElement>("settings").open) void renderPrivacySwitches($("privacy-switches"));
@@ -248,6 +326,7 @@ window.addEventListener("DOMContentLoaded", async () => {
     for (const ev of e.payload) {
       const cue: Cue | null =
         ev.type === "focusInterrupted" ? "interrupted" :
+        ev.type === "awayTimeUp" ? "breakEnd" :
         ev.type !== "phaseCompleted" ? null :
         ev.phase === "focus" ? "focusEnd" : "breakEnd";
       if (cue) play(cue);

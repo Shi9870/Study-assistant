@@ -32,8 +32,12 @@
         <button id="btn-pause" type="button">暫停</button>
         <button id="btn-resume" class="primary" type="button">繼續</button>
         <button id="btn-skip" type="button">跳過休息</button>
+        <button id="btn-back" class="primary" type="button">我回來了</button>
+        <button id="btn-extend" type="button">再 5 分鐘</button>
+        <button id="btn-away" class="ghost" type="button">離開一下</button>
         <button id="btn-stop" class="ghost" type="button">結束</button>
       </div>
+      <p id="away-note" class="away-note"></p>
       <p id="error" class="error" role="alert"></p>
     </main>
 
@@ -48,6 +52,7 @@
         <label class="check"><input name="raise" type="checkbox" />時間到時把視窗帶到最前面</label>
         <label class="check"><input name="toast" type="checkbox" />時間到時顯示 Windows 通知</label>
         <label class="check"><input name="sound" type="checkbox" />時間到時播放提示音</label>
+        <label class="check"><input name="keepAwake" type="checkbox" />離開一下時讓電腦不進入睡眠</label>
         <label>音量<span class="row"><input name="volume" type="range" min="0" max="1" step="0.05" /><button id="sound-test" class="small" type="button">試聽</button></span></label>
         <div class="link-row">封鎖設定<button id="settings-blocking" class="small" type="button">服務與開放時段…</button></div>
         <section class="privacy-box" aria-labelledby="privacy-title">
@@ -59,6 +64,19 @@
         <div class="dialog-actions">
           <button id="settings-cancel" class="ghost" type="button">取消</button>
           <button class="primary" type="submit">儲存</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="away-dialog" class="settings">
+      <form id="away-form" method="dialog">
+        <h2>離開一下</h2>
+        <p id="away-intro" class="hint left"></p>
+        <div id="away-presets" class="away-presets"></div>
+        <label>其他（分鐘）<span class="row"><input id="away-minutes" class="minutes" type="text" inputmode="numeric" placeholder="1–180" /><button id="away-custom" class="small" type="button">出發</button></span></label>
+        <span id="away-msg" class="hint warn"></span>
+        <div class="dialog-actions">
+          <button id="away-cancel" class="ghost" type="button">取消</button>
         </div>
       </form>
     </dialog>
