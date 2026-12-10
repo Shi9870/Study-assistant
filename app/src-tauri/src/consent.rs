@@ -18,6 +18,8 @@ pub enum Capability {
     BrowserExtension,
     /// Sending the away reminder to the phone through the user's Discord bot.
     PhoneReminder,
+    /// Reading the time of the last keyboard or mouse input.
+    IdleDetection,
 }
 
 impl Capability {
@@ -26,6 +28,7 @@ impl Capability {
             Self::ProcessMonitor => "consent.process_monitor",
             Self::BrowserExtension => "consent.browser_extension",
             Self::PhoneReminder => "consent.phone_reminder",
+            Self::IdleDetection => "consent.idle_detection",
         }
     }
 
@@ -35,6 +38,7 @@ impl Capability {
             Self::ProcessMonitor => 1,
             Self::BrowserExtension => 1,
             Self::PhoneReminder => 1,
+            Self::IdleDetection => 1,
         }
     }
 }

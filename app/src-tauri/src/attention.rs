@@ -1,6 +1,6 @@
 //! What happens when time is up (focus or break ended, focus interrupted by
-//! sleep, or the time away is up): bring the window to the front and/or show
-//! a Windows notification.
+//! sleep, the time away is up, or focus paused for no input): bring the window
+//! to the front and/or show a Windows notification.
 //! Each is a user setting, both default on. Only clock-driven events trigger
 //! them, never the user's own clicks.
 //!
@@ -42,6 +42,10 @@ pub fn time_up_message(ev: &Event) -> Option<(&'static str, &'static str)> {
         Event::PhaseCompleted { .. } => Some(("休息結束", "回來繼續吧。")),
         Event::FocusInterrupted { .. } => Some(("專注中斷", "電腦睡著了，這一輪不計入完成。")),
         Event::AwayTimeUp { .. } => Some(("離開時間到了", "回來後按「我回來了」，或再延長一下。")),
+        Event::IdlePaused { .. } => Some((
+            "你好像離開了",
+            "專注先暫停了，沒在的時間已經補回來。回來後按「繼續專注」。",
+        )),
         _ => None,
     }
 }
@@ -60,7 +64,7 @@ pub fn on_events(app: &AppHandle, events: &[Event]) {
     }
 }
 
-fn bring_to_front(app: &AppHandle) {
+pub(crate) fn bring_to_front(app: &AppHandle) {
     let Some(w) = app.get_webview_window("main") else {
         return;
     };
@@ -127,5 +131,15 @@ mod tests {
         assert!(time_up_message(&started).is_none());
         assert!(time_up_message(&Event::AwayExtended { at: 0, until: 1 }).is_none());
         assert!(time_up_message(&Event::Returned { at: 0, away_ms: 1 }).is_none());
+    }
+
+    #[test]
+    fn an_idle_pause_alerts_so_the_user_sees_it_on_return() {
+        let paused = Event::IdlePaused {
+            at: 0,
+            idle_ms: 1,
+            remaining_ms: 1,
+        };
+        assert_eq!(time_up_message(&paused).map(|m| m.0), Some("你好像離開了"));
     }
 }

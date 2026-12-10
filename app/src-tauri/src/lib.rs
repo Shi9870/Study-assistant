@@ -7,6 +7,7 @@ mod consent;
 mod discord;
 pub mod domains;
 mod early_end;
+mod idle;
 mod intercept;
 mod keep_awake;
 mod link;
@@ -39,7 +40,7 @@ use timer::{Event, Millis, Snapshot, Timer, TimerConfig, TimerError};
 /// The single timer instance; every feature reads state from here (see SPEC state machine).
 struct AppTimer(Mutex<Timer>);
 
-fn now_ms() -> Millis {
+pub(crate) fn now_ms() -> Millis {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_millis() as Millis)
@@ -197,6 +198,27 @@ fn away_start(
     })
 }
 
+/// The timer's state as of its last tick (at most 0.2 s old). Does not tick:
+/// events from a tick must go through `publish`.
+pub(crate) fn timer_state(app: &AppHandle) -> timer::State {
+    let t = app.state::<AppTimer>();
+    let t = t.0.lock().unwrap_or_else(|e| e.into_inner());
+    t.state()
+}
+
+/// No input since `idle_since` during focus (idle detection).
+pub(crate) fn pause_idle(app: &AppHandle, idle_since: Millis) -> Result<Snapshot, TimerError> {
+    act(app, |t, now| t.pause_idle(now, idle_since))
+}
+
+/// "我剛剛其實在": undo the idle pause; idle time counts from now again.
+#[tauri::command]
+fn idle_still_here(app: AppHandle) -> Result<Snapshot, TimerError> {
+    let snap = act(&app, Timer::still_here)?;
+    app.state::<idle::Watch>().dismiss(now_ms());
+    Ok(snap)
+}
+
 /// The deadline of the time away, while away.
 pub(crate) fn away_until(app: &AppHandle) -> Option<Millis> {
     let t = app.state::<AppTimer>();
@@ -311,6 +333,7 @@ pub fn run() {
         .manage(early_end::EarlyEnd::default())
         .manage(keep_awake::KeepAwake::default())
         .manage(phone::LastFailure::default())
+        .manage(idle::Watch::default())
         .setup(|app| {
             let (db, error) = open_db(app);
             let _ = profiles::seed_builtins(&db);
@@ -326,6 +349,7 @@ pub fn run() {
             tray::setup(app)?;
             spawn_tick_loop(app.handle().clone());
             monitor::spawn(app.handle().clone());
+            idle::spawn(app.handle().clone());
             consent::sync_browser_link(app.handle(), &app.state::<Db>());
             native::spawn_server(app.handle().clone());
             Ok(())
@@ -376,6 +400,9 @@ pub fn run() {
             phone::phone_clear_token,
             phone::phone_set_user,
             phone::phone_test,
+            idle::idle_threshold_get,
+            idle::idle_threshold_set,
+            idle_still_here,
             blocking_prefs::blocking_prefs_get,
             blocking_prefs::blocking_prefs_save,
             blocking_prefs::blocking_prefs_cancel,
