@@ -42,10 +42,13 @@
 
       <section id="page-hotkeys" class="page" hidden>
         <h2>快捷鍵</h2>
-        <p class="hint left">這一頁的開關立即生效，不需要按「套用」。</p>
+        <p class="hint left">這一頁的設定立即生效，不需要按「套用」。</p>
         <label class="check"><input id="hotkeys-enabled" type="checkbox" />啟用快捷鍵</label>
         <ul id="hotkeys-list" class="hotkey-list"></ul>
-        <p class="hint left">主視窗在最前面時，直接按 F 或 A 也可以。</p>
+        <span id="hotkeys-msg" class="hint" role="status"></span>
+        <p id="hotkeys-window-hint" class="hint left"></p>
+        <p class="hint left">按「更換」後直接按下想要的組合：要有 Ctrl 或 Alt（可再加 Shift），再加一個字母、數字或 F1–F12。</p>
+        <button id="hotkeys-reset" class="small ghost" type="button">還原預設</button>
       </section>
 
       <section id="page-blocking" class="page" hidden>

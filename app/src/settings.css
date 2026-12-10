@@ -33,3 +33,16 @@ body.prefs-window {
 .cat-actions .hint { flex: 1; margin: 0; min-height: 1em; }
 .cat-actions button { font-size: 14px; padding: 6px 20px; }
 .cat-actions .primary { --phase: var(--accent); background: var(--accent); border-color: var(--accent); }
+
+/* 快捷鍵 page (hotkeys-ui.ts) */
+.hotkey-list { list-style: none; padding: 0; gap: 10px; }
+.hotkey-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.hotkey-row > div { display: grid; gap: 2px; }
+.hotkey-row kbd {
+  justify-self: start; font: inherit; font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums;
+  padding: 2px 8px; border: 1px solid var(--track); border-radius: 6px; background: var(--card);
+}
+.hotkey-row kbd.waiting { font-weight: 400; color: var(--accent); border-color: var(--accent); }
+.hotkey-row.warn .hint { color: var(--accent); }
+#hotkeys-msg { text-align: left; min-height: 1em; }
+#hotkeys-msg.warn { color: var(--accent); }

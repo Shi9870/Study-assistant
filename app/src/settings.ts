@@ -9,7 +9,7 @@ import { loadAlerts, loadKeepAwake, saveAlerts, saveKeepAwake } from "./local-pr
 import { type Profile, type ProfileList, errorText } from "./profiles-ui";
 import { onConsentChanged, renderPrivacySwitches } from "./privacy";
 import { mountPhone, refreshPhone } from "./phone-ui";
-import { mountHotkeys, refreshHotkeys } from "./hotkeys-ui";
+import { cancelCapture, mountHotkeys, refreshHotkeys } from "./hotkeys-ui";
 import { loadPrefs, play, savePrefs, unlock } from "./sound";
 import {
   CATEGORIES,
@@ -155,10 +155,12 @@ async function leave(force = false) {
   if (leaving) return;
   if (!force && dirty() && !(await askLeave())) return;
   leaving = true;
+  await cancelCapture(); // never leave the global keys let go
   await getCurrentWindow().destroy();
 }
 
 function show(id: CategoryId) {
+  void cancelCapture();
   for (const c of CATEGORIES) {
     $(`page-${c.id}`).hidden = c.id !== id;
     $(`cat-${c.id}`).setAttribute("aria-current", String(c.id === id));

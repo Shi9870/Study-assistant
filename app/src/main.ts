@@ -244,10 +244,10 @@ window.addEventListener("DOMContentLoaded", async () => {
   $("btn-stop").addEventListener("click", stopTimer);
   mountAway();
   mountStats();
-  listenWindowKeys((next) => {
+  await listenWindowKeys((next, pressed) => {
     if (next) return render(next as Snapshot);
     const resting = snap?.state === "running" && snap.phase !== "focus";
-    toast(resting ? "休息中，F 不動作" : "目前狀態不能這樣操作");
+    toast(resting ? `休息中，${pressed} 不動作` : "目前狀態不能這樣操作");
   });
   // Esc closes the dialog: treat it like 取消.
   $("early-end").addEventListener("cancel", () => {
