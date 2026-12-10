@@ -4,6 +4,7 @@ import { type Profile, type ProfileList, initProfiles, setPickerLocked } from ".
 import { mountEarlyEnd } from "./early-end-ui";
 import { listenWindowKeys } from "./hotkeys-ui";
 import { makeToast } from "./toast";
+import { setBlocked } from "./blocked.ts";
 import { fmt, loadAlerts, loadKeepAwake, saveAlerts, saveKeepAwake } from "./local-prefs";
 import { mountStats } from "./stats-ui";
 import { type Cue, play, unlock } from "./sound";
@@ -146,7 +147,7 @@ function render(s: Snapshot) {
   if (s.away) {
     const extend = extendButton(s.away.extensionsLeft);
     $("btn-extend").textContent = extend.text;
-    $<HTMLButtonElement>("btn-extend").disabled = !extend.enabled;
+    setBlocked($("btn-extend"), extend.blocked, toast);
   }
   $("overlay").hidden = s.state !== "awaitingStart";
   $("idle-overlay").hidden = !s.idlePaused;

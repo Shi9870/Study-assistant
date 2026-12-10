@@ -2,6 +2,7 @@
 // The cooldown is timed by the backend; this only shows it. Used by the main
 // window's 結束 button and by the intercept window.
 import { invoke } from "@tauri-apps/api/core";
+import { setBlocked } from "./blocked.ts";
 
 type Status = { remainingMs: number; code: string | null };
 type EarlyEndError =
@@ -45,7 +46,8 @@ export function mountEarlyEnd(
   error.setAttribute("role", "alert");
   const end = el("button", "primary", "結束這一輪");
   end.type = "button";
-  end.disabled = true;
+  const sayError = (r: string) => (error.textContent = r);
+  setBlocked(end, "冷靜時間還沒到，倒數結束後才能結束這一輪。", sayError);
   const cancel = el("button", "ghost", "取消");
   cancel.type = "button";
   const actions = el("div", "early-actions");
@@ -71,7 +73,7 @@ export function mountEarlyEnd(
     code.textContent = s.code;
     code.hidden = false;
     input.hidden = false;
-    end.disabled = false;
+    setBlocked(end, null, sayError);
     input.focus();
   };
 

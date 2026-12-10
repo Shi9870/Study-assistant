@@ -5,6 +5,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { emit, listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { setBlocked } from "./blocked.ts";
 import { loadAlerts, loadKeepAwake, saveAlerts, saveKeepAwake } from "./local-prefs";
 import { type Profile, type ProfileList, errorText } from "./profiles-ui";
 import { onConsentChanged, renderPrivacySwitches } from "./privacy";
@@ -64,7 +65,7 @@ function say(text: string, problem = true) {
 
 const dirty = () => changedFields(saved, read()).length > 0;
 function updateButtons() {
-  $<HTMLButtonElement>("btn-apply").disabled = !dirty();
+  setBlocked($("btn-apply"), dirty() ? null : "沒有要套用的變更", (r) => say(r, false));
 }
 
 async function activeProfile(): Promise<Profile | null> {

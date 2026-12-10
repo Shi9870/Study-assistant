@@ -2,6 +2,7 @@
 // The bot token goes straight to Windows Credential Manager through the
 // backend; the UI never gets it back, only whether one is stored.
 import { invoke } from "@tauri-apps/api/core";
+import { setBlocked } from "./blocked.ts";
 
 export type Failure =
   | { type: "network" | "badToken" | "badUser" | "cannotDm" }
@@ -35,7 +36,7 @@ export function phoneErrorText(e: unknown): string {
   const err = e as PhoneError | null;
   switch (err?.type) {
     case "notAgreed":
-      return "請先在上面的隱私權限打開「手機提醒（Discord）」。";
+      return "請先在左邊的「隱私權限」頁打開「手機提醒（Discord）」。";
     case "noToken":
       return "還沒有儲存 Bot 金鑰。";
     case "noUser":
@@ -55,7 +56,7 @@ export function phoneErrorText(e: unknown): string {
 
 /** The line under the heading. */
 export function statusText(s: Status): string {
-  if (!s.consent) return "未啟用。打開上面隱私權限的「手機提醒（Discord）」後才能設定。";
+  if (!s.consent) return "未啟用。在左邊的「隱私權限」頁打開「手機提醒（Discord）」後才能設定。";
   const missing = [!s.hasToken && "Bot 金鑰", !s.userId && "使用者 ID"].filter(Boolean);
   if (missing.length) return `還差：${missing.join("、")}。`;
   if (s.lastFailure) return `上次提醒沒有送出：${failureText(s.lastFailure)}`;
@@ -76,7 +77,7 @@ export async function refreshPhone() {
   $("phone-state").textContent = statusText(s);
   $<HTMLFieldSetElement>("phone-fields").disabled = !s.consent;
   $("phone-token-state").textContent = s.hasToken ? "金鑰已存在 Windows 認證管理員。" : "尚未儲存金鑰。";
-  $<HTMLButtonElement>("phone-token-clear").disabled = !s.hasToken;
+  setBlocked($("phone-token-clear"), s.hasToken ? null : "還沒有儲存金鑰，沒有東西可以清除", (r) => ($("phone-msg").textContent = r));
   $<HTMLInputElement>("phone-user").value = s.userId ?? "";
 }
 

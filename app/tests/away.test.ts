@@ -28,9 +28,9 @@ test("the note says where coming back leads", () => {
 });
 
 test("extending shows how many times are left, then stops", () => {
-  assert.deepEqual(extendButton(2), { text: "再 5 分鐘（還能 2 次）", enabled: true });
-  assert.deepEqual(extendButton(1), { text: "再 5 分鐘（還能 1 次）", enabled: true });
-  assert.equal(extendButton(0).enabled, false);
+  assert.deepEqual(extendButton(2), { text: "再 5 分鐘（還能 2 次）", blocked: null });
+  assert.deepEqual(extendButton(1), { text: "再 5 分鐘（還能 1 次）", blocked: null });
+  assert.match(extendButton(0).blocked ?? "", /最多延長 2 次/);
 });
 
 test("custom minutes are whole numbers from 1 to 180", () => {

@@ -8,13 +8,20 @@ type Stored = { current: Prefs; pending: { from: string; prefs: Prefs } | null }
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
+/** The rounds box works only with the early opening ticked; it says so. */
+function lockRounds(locked: boolean) {
+  const rounds = $<HTMLInputElement>("pref-rounds");
+  rounds.disabled = locked;
+  rounds.title = locked ? "先勾選左邊的方塊，才能設定幾輪後提早開放" : "";
+}
+
 /** Shows the waiting version if there is one, so editing continues from it. */
 function render(s: Stored) {
   const p = s.pending?.prefs ?? s.current;
   $<HTMLSelectElement>("pref-level").value = p.unlockLevel;
   $<HTMLInputElement>("pref-early").checked = p.earlyOpen.enabled;
   $<HTMLInputElement>("pref-rounds").value = String(p.earlyOpen.rounds);
-  $<HTMLInputElement>("pref-rounds").disabled = !p.earlyOpen.enabled;
+  lockRounds(!p.earlyOpen.enabled);
   $("pref-msg").textContent = s.pending ? `這是放寬的修改，${s.pending.from} 起生效。` : "";
   $<HTMLButtonElement>("pref-cancel").hidden = !s.pending;
 }
@@ -42,7 +49,7 @@ async function run(command: string, args: Record<string, unknown> = {}, saved = 
 
 export function initPrefs() {
   $("pref-early").addEventListener("change", () => {
-    $<HTMLInputElement>("pref-rounds").disabled = !$<HTMLInputElement>("pref-early").checked;
+    lockRounds(!$<HTMLInputElement>("pref-early").checked);
   });
   $("pref-save").addEventListener("click", () => run("blocking_prefs_save", { prefs: read() }, "已儲存。"));
   $("pref-cancel").addEventListener("click", () => run("blocking_prefs_cancel"));

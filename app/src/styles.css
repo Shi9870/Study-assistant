@@ -265,3 +265,6 @@ button:disabled { opacity: 0.5; cursor: not-allowed; filter: none; }
 .profile-pick[aria-disabled="true"] { color: var(--muted); cursor: not-allowed; }
 .drawer #profile-new { align-self: flex-start; }
 .drawer .hint.warn { margin: 0; }
+
+/* 防呆 (blocked.ts): looks unusable, but still answers a click with the reason */
+.blocked, button.blocked:hover { opacity: 0.5; cursor: not-allowed; filter: none; }

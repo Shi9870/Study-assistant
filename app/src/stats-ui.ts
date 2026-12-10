@@ -2,6 +2,7 @@
 // and ← → to look at earlier weeks. Everything is drawn with textContent.
 
 import { invoke } from "@tauri-apps/api/core";
+import { setBlocked } from "./blocked.ts";
 
 export type DayStats = {
   date: string;
@@ -143,7 +144,7 @@ let weeksAgo = 0;
 async function load() {
   const msg = el("stats-msg");
   msg.textContent = "";
-  (el("stats-next") as HTMLButtonElement).disabled = weeksAgo === 0;
+  setBlocked(el("stats-next"), weeksAgo === 0 ? "已經是本週，沒有下一週可以看" : null, (r) => (msg.textContent = r));
   try {
     const week = await invoke<Week>("stats_week", { weeksAgo });
     el("stats-title").textContent = weeksAgo === 0 ? `本週 ${weekTitle(week)}` : weekTitle(week);

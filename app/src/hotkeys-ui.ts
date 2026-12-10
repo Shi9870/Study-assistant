@@ -3,6 +3,7 @@
 // global combinations work everywhere and are handled by the backend).
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { setBlocked } from "./blocked.ts";
 
 export type Hotkey = "next" | "away";
 type KeyStatus = { key: Hotkey; label: string; windowKey: string; taken: boolean };
@@ -107,7 +108,8 @@ function show(s: Status) {
       change.type = "button";
       change.className = "small";
       change.textContent = capturing === k.key ? "取消" : "更換";
-      change.disabled = capturing !== null && capturing !== k.key;
+      const busy = capturing !== null && capturing !== k.key;
+      setBlocked(change, busy ? "先完成或取消正在更換的那一個快捷鍵。" : null, (r) => say(r, true));
       change.addEventListener("click", () => (capturing === k.key ? void cancelCapture() : void startCapture(k.key)));
       const text = document.createElement("div");
       text.append(combo, note);

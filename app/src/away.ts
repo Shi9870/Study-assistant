@@ -48,10 +48,11 @@ export function returnNote(back: AwayReturn, fmt: (ms: number) => string): strin
 }
 
 /** The "再 5 分鐘" button: its text, and whether it can still be used. */
-export function extendButton(left: number): { text: string; enabled: boolean } {
+/** The button's text, and why it cannot be pressed (null when it can). */
+export function extendButton(left: number): { text: string; blocked: string | null } {
   return left > 0
-    ? { text: `再 5 分鐘（還能 ${left} 次）`, enabled: true }
-    : { text: "已延長 2 次", enabled: false };
+    ? { text: `再 5 分鐘（還能 ${left} 次）`, blocked: null }
+    : { text: "已延長 2 次", blocked: "每次離開最多延長 2 次。回來後按「我回來了」。" };
 }
 
 /** Whole minutes from 1 to 180, or null. */

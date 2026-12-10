@@ -3,6 +3,7 @@
 // The unlock wait is timed by the backend; the countdown here is only a display.
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { setBlocked } from "./blocked.ts";
 import { mountEarlyEnd } from "./early-end-ui";
 import { type DayRule, describeDay } from "./hours-editor";
 
@@ -141,7 +142,9 @@ function tick() {
     left > 0 ? `請等 ${s >= 60 ? `${Math.floor(s / 60)}:${pad(s % 60)}` : `${s} 秒`}後再繼續。` : "可以繼續了。";
   const needsReason = view?.unlockLevel === "strict";
   const reasonOk = !needsReason || $<HTMLTextAreaElement>("unlock-reason").value.trim() !== "";
-  $<HTMLButtonElement>("unlock-go").disabled = left > 0 || !reasonOk;
+  const why = left > 0 ? "請等倒數結束後再繼續。" : !reasonOk ? "請先寫下為什麼現在需要開啟。" : null;
+  setBlocked($("unlock-go"), why, (r) => ($("unlock-error").textContent = r));
+  if (!why) $("unlock-error").textContent = "";
   if (left <= 0) stopCountdown();
 }
 
