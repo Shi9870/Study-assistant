@@ -1,32 +1,103 @@
 /* The intercept window: why a program was stopped, and the ways forward. */
-body.intercept { --phase: var(--accent); font-size: 14px; }
-.intercept main { display: grid; gap: 12px; padding: 20px 24px; }
-.intercept h1 { margin: 0; font-size: 18px; }
-.intercept .reason { margin: 0; color: var(--muted); line-height: 1.6; }
-.intercept .note { margin: 0; color: var(--accent); font-size: 13px; }
-.intercept .note:empty { display: none; }
+body.intercept {
+  --phase: var(--accent);
+  font-size: 14px;
+}
+.intercept main {
+  display: grid;
+  gap: 12px;
+  padding: 20px 24px;
+}
+.intercept h1 {
+  margin: 0;
+  font-size: 18px;
+}
+.intercept .reason {
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.6;
+}
+.intercept .note {
+  margin: 0;
+  color: var(--accent);
+  font-size: 13px;
+}
+.intercept .note:empty {
+  display: none;
+}
 
 .facts {
-  display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 0;
-  padding: 10px 12px; border-radius: 8px; background: var(--card);
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 14px;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--card);
 }
-.facts dt { color: var(--muted); }
-.facts dd { margin: 0; font-variant-numeric: tabular-nums; }
+.facts dt {
+  color: var(--muted);
+}
+.facts dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
 
-.unlock { display: grid; gap: 8px; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--track); }
-.unlock .wait { margin: 0; font-variant-numeric: tabular-nums; }
-.unlock label { display: grid; gap: 4px; }
+.unlock {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--track);
+}
+.unlock .wait {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.unlock label {
+  display: grid;
+  gap: 4px;
+}
 .unlock textarea {
-  font: inherit; padding: 6px 8px; border-radius: 6px; resize: vertical;
-  border: 1px solid var(--track); background: var(--card); color: var(--fg);
+  font: inherit;
+  padding: 6px 8px;
+  border-radius: 6px;
+  resize: vertical;
+  border: 1px solid var(--track);
+  background: var(--card);
+  color: var(--fg);
 }
-.unlock button { justify-self: start; }
+.unlock button {
+  justify-self: start;
+}
 
-.done { margin: 0; color: var(--rest); font-weight: 600; }
-.actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.done {
+  margin: 0;
+  color: var(--rest);
+  font-weight: 600;
+}
+.actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
 
 /* Covering the screen: same content, centred on a solid background. */
-body.cover { display: grid; place-items: center; min-height: 100vh; }
-body.cover main { width: min(520px, 90vw); font-size: 15px; }
-body.cover h1 { font-size: 24px; }
-.cover-note { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.6; }
+body.cover {
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+}
+body.cover main {
+  width: min(520px, 90vw);
+  font-size: 15px;
+}
+body.cover h1 {
+  font-size: 24px;
+}
+.cover-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.6;
+}

@@ -27,7 +27,12 @@ export type Wheel = { el: HTMLElement; set: (index: number) => void };
  * `labels` are the values in order; `onPick` gets the new index and returns
  * false to refuse it (the wheel then stays where it was).
  */
-export function makeWheel(labels: string[], index: number, name: string, onPick: (i: number) => boolean): Wheel {
+export function makeWheel(
+  labels: string[],
+  index: number,
+  name: string,
+  onPick: (i: number) => boolean,
+): Wheel {
   const n = labels.length;
   const el = document.createElement("div");
   el.className = "wheel";
@@ -65,7 +70,15 @@ export function makeWheel(labels: string[], index: number, name: string, onPick:
   );
   el.addEventListener("keydown", (e) => {
     const steps =
-      e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : e.key === "PageDown" ? 3 : e.key === "PageUp" ? -3 : 0;
+      e.key === "ArrowDown"
+        ? 1
+        : e.key === "ArrowUp"
+          ? -1
+          : e.key === "PageDown"
+            ? 3
+            : e.key === "PageUp"
+              ? -3
+              : 0;
     if (!steps) return;
     e.preventDefault();
     turn(steps);

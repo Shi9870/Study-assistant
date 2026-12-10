@@ -20,7 +20,11 @@ const youtube: SiteRule = {
   focus: true,
   hours: false,
 };
-const deeper: SiteRule = { ...youtube, domain: "a.music.youtube.com", except: ["x.a.music.youtube.com"] };
+const deeper: SiteRule = {
+  ...youtube,
+  domain: "a.music.youtube.com",
+  except: ["x.a.music.youtube.com"],
+};
 
 test("covers is label-aligned", () => {
   assert.ok(covers("youtube.com", "youtube.com"));
@@ -73,9 +77,18 @@ test("only web addresses are taken back", () => {
 });
 
 test("rules without exceptions have no exclusion and ids are unique", () => {
-  const other: SiteRule = { domain: "news.example.com", except: [], serviceId: null, focus: true, hours: false };
+  const other: SiteRule = {
+    domain: "news.example.com",
+    except: [],
+    serviceId: null,
+    focus: true,
+    hours: false,
+  };
   const dnr = toDnr([youtube, other], BASE);
-  assert.deepEqual(dnr.map((r) => r.id), [1, 2]);
+  assert.deepEqual(
+    dnr.map((r) => r.id),
+    [1, 2],
+  );
   assert.equal(dnr[1].condition.excludedRequestDomains, undefined);
   assert.equal(blockedPath(other), "/blocked.html?d=news.example.com&f=1&h=0");
   assert.equal(

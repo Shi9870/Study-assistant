@@ -9,11 +9,7 @@
     "service_worker": "background.js",
     "type": "module"
   },
-  "permissions": [
-    "declarativeNetRequest",
-    "nativeMessaging",
-    "alarms"
-  ],
+  "permissions": ["declarativeNetRequest", "nativeMessaging", "alarms"],
   "host_permissions": ["<all_urls>"],
   "web_accessible_resources": [
     {

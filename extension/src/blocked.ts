@@ -80,7 +80,8 @@ function render(a: Answer) {
   const today = a.openHours ? (weekend ? a.openHours.weekend : a.openHours.weekday) : null;
   const facts: [string, string][] = [["現在", clock(now)]];
   if (today) facts.push([weekend ? "假日開放時段" : "平日開放時段", describeDay(today)]);
-  if (a.hours) facts.push(["下次開放", a.nextOpenMs === null ? "目前的設定沒有開放時段" : when(a.nextOpenMs)]);
+  if (a.hours)
+    facts.push(["下次開放", a.nextOpenMs === null ? "目前的設定沒有開放時段" : when(a.nextOpenMs)]);
   facts.push(["今天完成的專注", `${a.roundsToday} 輪`]);
   $("facts").replaceChildren(
     ...facts.flatMap(([k, v]) => {

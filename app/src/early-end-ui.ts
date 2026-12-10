@@ -6,8 +6,7 @@ import { setBlocked } from "./blocked.ts";
 
 type Status = { remainingMs: number; code: string | null };
 type EarlyEndError =
-  | { type: "notInFocus" | "notStarted" | "wrongCode" }
-  | { type: "tooSoon"; remainingMs: number };
+  { type: "notInFocus" | "notStarted" | "wrongCode" } | { type: "tooSoon"; remainingMs: number };
 
 const pad = (n: number) => String(n).padStart(2, "0");
 

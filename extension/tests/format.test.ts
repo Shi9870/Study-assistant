@@ -6,7 +6,13 @@ test("days are described like the app's intercept window", () => {
   assert.equal(describeDay({ kind: "unrestricted" }), "不限時段");
   assert.equal(describeDay({ kind: "windows", windows: [] }), "整天不開放");
   assert.equal(
-    describeDay({ kind: "windows", windows: [{ startMin: 1080, endMin: 120 }, { startMin: 720, endMin: 1440 }] }),
+    describeDay({
+      kind: "windows",
+      windows: [
+        { startMin: 1080, endMin: 120 },
+        { startMin: 720, endMin: 1440 },
+      ],
+    }),
     "18:00–02:00（到隔天）、12:00–24:00",
   );
 });

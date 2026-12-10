@@ -1,0 +1,30 @@
+name: 功能建議
+description: 新功能或改進現有功能
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: 想解決的問題
+      description: 在什麼情況下遇到什麼困難
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 建議的做法
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: 考慮過的其他做法
+  - type: checkboxes
+    id: impact
+    attributes:
+      label: 會不會需要新的權限或連線
+      description: 本工具預設不連網、不讀取隱私資料；需要的話會先徵求使用者同意
+      options:
+        - label: 需要連網
+        - label: 需要讀取程式清單、閒置時間、相機等需要同意的資料
+        - label: 需要系統管理員權限（原則上不接受）

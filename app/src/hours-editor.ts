@@ -34,13 +34,16 @@ export function moveEnd(w: TimeWindow, end: "start" | "end", min: number): TimeW
   const m = wrap(min);
   const other = wrap(end === "start" ? w.endMin : w.startMin);
   if (m === other) return null;
-  return end === "start" ? { startMin: m, endMin: w.endMin } : { startMin: w.startMin, endMin: m === 0 ? DAY : m };
+  return end === "start"
+    ? { startMin: m, endMin: w.endMin }
+    : { startMin: w.startMin, endMin: m === 0 ? DAY : m };
 }
-
 
 export const MINUTE_STEP = 5;
 export const HOUR_LABELS = Array.from({ length: 24 }, (_, h) => pad(h));
-export const MINUTE_LABELS = Array.from({ length: 60 / MINUTE_STEP }, (_, i) => pad(i * MINUTE_STEP));
+export const MINUTE_LABELS = Array.from({ length: 60 / MINUTE_STEP }, (_, i) =>
+  pad(i * MINUTE_STEP),
+);
 
 /** Wheel positions for a time: hour 0-23, minute index (24:00 shows as 00:00). */
 export function wheelPos(min: number): { hour: number; minute: number } {
@@ -49,14 +52,24 @@ export function wheelPos(min: number): { hour: number; minute: number } {
 }
 
 /** The window with one end set from its wheels, or null if start and end would meet. */
-export function fromWheels(w: TimeWindow, end: "start" | "end", hour: number, minute: number): TimeWindow | null {
+export function fromWheels(
+  w: TimeWindow,
+  end: "start" | "end",
+  hour: number,
+  minute: number,
+): TimeWindow | null {
   return moveEnd(w, end, hour * 60 + minute * MINUTE_STEP);
 }
 
 /** Stretches of the day a window covers, in minutes; one past midnight is two. */
 export function segments(w: TimeWindow): [number, number][] {
   if (!crossesMidnight(w)) return [[w.startMin, w.endMin]];
-  return w.endMin > 0 ? [[w.startMin, DAY], [0, w.endMin]] : [[w.startMin, DAY]];
+  return w.endMin > 0
+    ? [
+        [w.startMin, DAY],
+        [0, w.endMin],
+      ]
+    : [[w.startMin, DAY]];
 }
 
 export const SAME_TIME = "開始和結束不能是同一個時間";
@@ -176,7 +189,12 @@ function windowRow(
  * Renders the editor into `box`. `get` reads the current rule, `set` stores
  * a new one; the editor re-renders itself after structural changes.
  */
-export function renderDay(box: HTMLElement, title: string, get: () => DayRule, set: (r: DayRule) => void) {
+export function renderDay(
+  box: HTMLElement,
+  title: string,
+  get: () => DayRule,
+  set: (r: DayRule) => void,
+) {
   const render = () => renderDay(box, title, get, set);
   const rule = get();
   const h3 = document.createElement("h3");
