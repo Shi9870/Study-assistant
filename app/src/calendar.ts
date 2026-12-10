@@ -4,6 +4,7 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import { setBlocked } from "./blocked.ts";
+import { mountPropose } from "./plan-propose-ui.ts";
 import { mountPlanSettings } from "./plan-settings-ui.ts";
 import { mountTasks, loadTasks } from "./plan-tasks-ui.ts";
 import { makeToast } from "./toast.ts";
@@ -634,6 +635,7 @@ function mount() {
 
   mountTasks({ toast, confirm: confirmDialog });
   mountPlanSettings({ toast, confirm: confirmDialog });
+  mountPropose({ toast, changed: () => void refresh() });
 
   // Back to this window after changes elsewhere: show the latest.
   window.addEventListener("focus", () => {

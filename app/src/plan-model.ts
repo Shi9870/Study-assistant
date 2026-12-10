@@ -94,7 +94,7 @@ export function taskPayload(f: TaskForm): { ok: TaskInput } | { error: string } 
 }
 
 /** "1/20（三）" */
-function shortDate(iso: string): string {
+export function shortDate(iso: string): string {
   const d = parseIsoDate(iso);
   return d ? `${d.getMonth() + 1}/${d.getDate()}（${DAY_NAMES[(d.getDay() + 6) % 7]}）` : iso;
 }

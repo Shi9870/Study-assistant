@@ -36,7 +36,10 @@
           <button id="week-next" class="small ghost" type="button" aria-label="下一週" title="下一週">→</button>
           <h2 id="week-label"></h2>
         </div>
-        <button id="own-new" class="small primary" type="button">＋ 新增行程</button>
+        <div class="cal-head-actions">
+          <button id="plan-propose" class="small" type="button" title="依任務和可安排時段提出排程，接受前不會排入">幫我排</button>
+          <button id="own-new" class="small primary" type="button">＋ 新增行程</button>
+        </div>
       </header>
 
       <p id="cal-empty" class="cal-empty" hidden>還沒有任何行程。按左邊的「匯入行事曆」選一個 .ics 檔，或按「＋ 新增行程」自己加。</p>
@@ -97,7 +100,7 @@
         <label id="task-deadline-time-wrap">截止時間（可不填） <input id="task-deadline-time" type="time" /></label>
         <label>專注設定檔 <select id="task-profile"></select></label>
         <label>偏好時段 <select id="task-preferred"></select></label>
-        <p class="hint left">偏好時段只是參考，排不進去時會排到其他時段。自動排程還在製作中，目前只會記下任務。</p>
+        <p class="hint left">偏好時段只是參考，排不進去時會排到其他時段。</p>
         <p id="task-msg" class="hint warn left" role="alert"></p>
         <div class="dialog-actions wrap">
           <button id="task-delete" class="ghost danger" type="button">刪除</button>
@@ -111,7 +114,7 @@
     <!-- Planning settings -->
     <dialog id="plan-dialog" class="settings plan-dialog">
       <h2>排程設定</h2>
-      <p class="hint left">之後的自動排程只會在可安排的時段內安排任務，而且不會排滿。自動排程還在製作中，這些設定會先保存起來。</p>
+      <p class="hint left">「幫我排」只會在可安排的時段內安排任務，而且不會排滿。</p>
       <div class="plan-body">
         <section>
           <h3>可安排時段</h3>
@@ -143,6 +146,24 @@
       <div class="dialog-actions">
         <button id="plan-cancel" class="ghost" type="button">取消</button>
         <button id="plan-save" class="primary" type="button">儲存</button>
+      </div>
+    </dialog>
+
+    <!-- A schedule proposal (plan-propose-ui.ts) -->
+    <dialog id="propose-dialog" class="settings propose-dialog">
+      <h2>排程提案</h2>
+      <p class="hint left">這只是提案：勾選要的時段，按「接受勾選的」才會排入計畫。任務和行事曆都不會被改動。</p>
+      <p id="propose-empty" class="hint left" hidden>沒有需要排的任務：未完成的任務都已經排好了，或還沒有任務。</p>
+      <div id="propose-days" class="propose-days"></div>
+      <section id="propose-short" class="propose-short" hidden>
+        <h3>排不下的</h3>
+        <ul id="propose-short-list"></ul>
+        <p class="hint left">每天的自由時間會保留，不會為了排滿而壓縮。可以到「排程設定」調整可安排時段或上限，或把截止日往後。</p>
+      </section>
+      <p id="propose-msg" class="hint warn left" role="alert"></p>
+      <div class="dialog-actions">
+        <button id="propose-reject" class="ghost" type="button">全部拒絕</button>
+        <button id="propose-accept" class="primary" type="button">接受勾選的</button>
       </div>
     </dialog>
 
