@@ -5,6 +5,7 @@ import { mountEarlyEnd } from "./early-end-ui";
 import { onConsentChanged, renderPrivacySwitches } from "./privacy";
 import { mountPhone, refreshPhone } from "./phone-ui";
 import { listenWindowKeys, mountHotkeys, refreshHotkeys } from "./hotkeys-ui";
+import { makeToast } from "./toast";
 import { type Cue, loadPrefs, play, savePrefs, unlock } from "./sound";
 import {
   type AwayReason,
@@ -111,7 +112,6 @@ function closeEarlyEnd() {
 }
 function stopTimer() {
   if (!inFocus(snap)) return void call("timer_stop");
-  $("error").textContent = "";
   stopEarlyEnd = mountEarlyEnd($("early-end-box"), closeEarlyEnd, closeEarlyEnd);
   $<HTMLDialogElement>("early-end").showModal();
 }
@@ -170,12 +170,18 @@ function render(s: Snapshot) {
   setPickerLocked(s.state !== "idle" && s.state !== "awaitingStart");
 }
 
-async function call(cmd: string, args?: Record<string, unknown>) {
-  $("error").textContent = "";
+/** A refusal shows for a moment and goes away by itself. */
+let toast: (message: string) => void = () => {};
+
+/** Runs a timer command; on refusal, says why briefly and returns the reason. */
+async function call(cmd: string, args?: Record<string, unknown>): Promise<string | null> {
   try {
     render(await invoke<Snapshot>(cmd, args));
+    return null;
   } catch (err) {
-    $("error").textContent = typeof err === "object" ? "目前狀態不能這樣操作" : String(err);
+    const reason = typeof err === "object" ? "目前狀態不能這樣操作" : String(err);
+    toast(reason);
+    return reason;
   }
 }
 
@@ -192,9 +198,9 @@ function openAway() {
   $<HTMLDialogElement>("away-dialog").showModal();
 }
 async function leave(reason: AwayReason, minutes: number) {
-  await call("away_start", { reason, minutes });
-  if ($("error").textContent) {
-    $("away-msg").textContent = $("error").textContent;
+  const refused = await call("away_start", { reason, minutes });
+  if (refused) {
+    $("away-msg").textContent = refused; // the dialog covers the toast
   } else if ($<HTMLDialogElement>("away-dialog").open) {
     $<HTMLDialogElement>("away-dialog").close();
   }
@@ -302,6 +308,8 @@ async function saveSettings(e: SubmitEvent) {
 }
 
 window.addEventListener("DOMContentLoaded", async () => {
+  toast = makeToast($("toast"));
+  await listen<string>("hotkey:refused", (e) => toast(e.payload));
   $("ring-progress").setAttribute("stroke-dasharray", String(RING));
   await initProfiles({
     get: () => active,
@@ -330,7 +338,7 @@ window.addEventListener("DOMContentLoaded", async () => {
   listenWindowKeys((next) => {
     if (next) return render(next as Snapshot);
     const resting = snap?.state === "running" && snap.phase !== "focus";
-    $("error").textContent = resting ? "休息中，F 不動作" : "目前狀態不能這樣操作";
+    toast(resting ? "休息中，F 不動作" : "目前狀態不能這樣操作");
   });
   // Consent changed (here or in another window): keep the open settings in step.
   onConsentChanged(() => {

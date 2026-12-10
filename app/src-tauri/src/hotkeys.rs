@@ -5,15 +5,15 @@
 //! - Ctrl+Alt+A "離開一下": the bathroom, 10 minutes, without a menu.
 //!
 //! They work from any program; in the main window, F and A alone do the same
-//! (handled by the UI). One switch turns both on or off (default on). A key
+//! (handled by the UI). A global press brings the window to the front; if it
+//! could not do anything, the window says why for a moment. One switch turns both on or off (default on). A key
 //! another program already holds is reported in the settings.
 
 use std::sync::Mutex;
 
 use serde::Serialize;
-use tauri::{AppHandle, Manager, State as TauriState};
+use tauri::{AppHandle, Emitter, Manager, State as TauriState};
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut};
-use tauri_plugin_notification::NotificationExt;
 
 use crate::storage::Db;
 use crate::timer::{AwayReason, Millis, Phase, Snapshot, State, Timer, TimerError};
@@ -74,18 +74,12 @@ pub fn next_step(state: State) -> Option<Step> {
     }
 }
 
-/// The notification after a press, so it is clear from another program
-/// whether it did anything.
-fn message(key: Hotkey, step: Option<Step>, ok: bool) -> &'static str {
-    match (key, step, ok) {
-        (Hotkey::Next, Some(Step::Start), true) => "已開始專注",
-        (Hotkey::Next, Some(Step::Pause), true) => "已暫停",
-        (Hotkey::Next, Some(Step::Resume), true) => "繼續專注",
-        (Hotkey::Next, Some(Step::ComeBack), true) => "歡迎回來",
-        (Hotkey::Next, None, _) => "休息中，快捷鍵不動作",
-        (Hotkey::Away, _, true) => "離開一下：上廁所 10 分鐘",
-        (Hotkey::Away, _, false) => "現在不能離開一下",
-        (Hotkey::Next, _, false) => "現在不能這樣操作",
+/// Why a press did nothing, shown briefly in the window.
+fn refusal(key: Hotkey, step: Option<Step>) -> &'static str {
+    match (key, step) {
+        (Hotkey::Next, None) => "休息中，快捷鍵不動作",
+        (Hotkey::Away, _) => "現在不能離開一下",
+        (Hotkey::Next, Some(_)) => "目前狀態不能這樣操作",
     }
 }
 
@@ -116,17 +110,17 @@ fn act(app: &AppHandle, key: Hotkey) -> (Option<Step>, Result<Snapshot, TimerErr
     }
 }
 
-/// A global press: act, then say what happened.
+/// A global press: act, then bring the window to the front so the change is
+/// seen; if nothing could be done, the window says why for a moment.
 pub fn on_press(app: &AppHandle, shortcut: &Shortcut) {
     let Some(key) = Hotkey::from_shortcut(shortcut) else {
         return;
     };
     let (step, result) = act(app, key);
-    let _ = app
-        .notification()
-        .builder()
-        .title(message(key, step, result.is_ok()))
-        .show();
+    crate::attention::bring_to_front(app);
+    if result.is_err() {
+        let _ = app.emit("hotkey:refused", refusal(key, step));
+    }
 }
 
 /// Keys that could not be registered (held by another program).
@@ -206,8 +200,8 @@ pub fn hotkeys_set_enabled(
     Ok(status(&db, &failed))
 }
 
-/// F or A pressed in the main window: the same as the global key, without a
-/// notification (the window shows the change). Off with the switch.
+/// F or A pressed in the main window: the same as the global key, without the
+/// raise (the window is already in front). Off with the switch.
 #[tauri::command]
 pub fn hotkey_press(
     app: AppHandle,
@@ -255,7 +249,8 @@ mod tests {
         for phase in [Phase::ShortBreak, Phase::LongBreak] {
             assert_eq!(next_step(State::Running { phase, ends_at: 1 }), None);
         }
-        assert_eq!(message(Hotkey::Next, None, false), "休息中，快捷鍵不動作");
+        assert_eq!(refusal(Hotkey::Next, None), "休息中，快捷鍵不動作");
+        assert_eq!(refusal(Hotkey::Away, None), "現在不能離開一下");
     }
 
     #[test]

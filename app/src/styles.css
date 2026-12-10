@@ -193,3 +193,12 @@ button:disabled { opacity: 0.5; cursor: not-allowed; filter: none; }
 /* Hotkeys (hotkeys-ui.ts) */
 .hotkey-list { margin: 0; padding-left: 18px; display: grid; gap: 4px; font-size: 13px; }
 .hotkey-list li.warn { color: var(--accent); }
+
+/* Toast: a refusal shows for a moment, no button (toast.ts) */
+.toast {
+  position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 100;
+  max-width: calc(100vw - 32px); padding: 8px 16px; border-radius: 999px;
+  background: var(--fg); color: var(--bg); font-size: 13px; box-shadow: 0 4px 16px #0003;
+  pointer-events: none; animation: toast-in 0.15s ease-out;
+}
+@keyframes toast-in { from { opacity: 0; transform: translate(-50%, 6px); } }
