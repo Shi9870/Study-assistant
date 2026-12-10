@@ -494,3 +494,120 @@ fn away_refuses_other_actions_and_bad_lengths() {
     assert!(t.resume(T0 + 1).is_err());
     assert!(t.skip_break(T0 + 1).is_err());
 }
+
+// ---- idle during focus ----
+
+#[test]
+fn idle_pause_gives_back_the_time_since_the_last_input() {
+    let mut t = Timer::new(cfg()).unwrap();
+    t.start(T0).unwrap();
+    run(&mut t, T0, T0 + 25 * MIN);
+    // Last input at 20 minutes in, noticed at 25.
+    let ev = t.pause_idle(T0 + 25 * MIN, T0 + 20 * MIN).unwrap();
+    assert!(ev.contains(&Event::IdlePaused {
+        at: T0 + 25 * MIN,
+        idle_ms: 5 * MIN,
+        remaining_ms: 30 * MIN
+    }));
+    assert_eq!(
+        t.state(),
+        State::Paused {
+            remaining: 30 * MIN
+        }
+    );
+    assert!(t.idle_paused());
+    assert!(t.snapshot(T0 + 25 * MIN).idle_paused);
+    // 繼續專注 picks up from the last input.
+    t.resume(T0 + 40 * MIN).unwrap();
+    assert!(!t.idle_paused());
+    assert_eq!(
+        t.state(),
+        State::Running {
+            phase: Phase::Focus,
+            ends_at: T0 + 70 * MIN
+        }
+    );
+}
+
+#[test]
+fn still_here_undoes_the_idle_pause() {
+    let mut t = Timer::new(cfg()).unwrap();
+    t.start(T0).unwrap();
+    run(&mut t, T0, T0 + 25 * MIN);
+    t.pause_idle(T0 + 25 * MIN, T0 + 20 * MIN).unwrap();
+    t.still_here(T0 + 26 * MIN).unwrap();
+    // As if it never paused: the original deadline.
+    assert_eq!(
+        t.state(),
+        State::Running {
+            phase: Phase::Focus,
+            ends_at: T0 + 50 * MIN
+        }
+    );
+    assert!(!t.idle_paused());
+    assert!(t.still_here(T0 + 27 * MIN).is_err());
+}
+
+#[test]
+fn no_time_is_given_back_from_before_focus_ran() {
+    let mut t = Timer::new(cfg()).unwrap();
+    // No input since long before the round started (it auto-started, or
+    // the user clicked with the keyboard untouched for a while).
+    t.start(T0).unwrap();
+    run(&mut t, T0, T0 + 5 * MIN);
+    t.pause_idle(T0 + 5 * MIN, T0 - 30 * MIN).unwrap();
+    assert_eq!(
+        t.state(),
+        State::Paused {
+            remaining: 50 * MIN
+        }
+    );
+    // After a resume, only from the resume on.
+    t.resume(T0 + 10 * MIN).unwrap();
+    run(&mut t, T0 + 10 * MIN, T0 + 15 * MIN);
+    t.pause_idle(T0 + 15 * MIN, T0 + 6 * MIN).unwrap();
+    assert_eq!(
+        t.state(),
+        State::Paused {
+            remaining: 50 * MIN
+        }
+    );
+}
+
+#[test]
+fn a_manual_pause_is_not_an_idle_pause() {
+    let mut t = Timer::new(cfg()).unwrap();
+    t.start(T0).unwrap();
+    run(&mut t, T0, T0 + 25 * MIN);
+    t.pause_idle(T0 + 25 * MIN, T0 + 20 * MIN).unwrap();
+    t.resume(T0 + 26 * MIN).unwrap();
+    t.pause(T0 + 27 * MIN).unwrap();
+    assert!(!t.idle_paused());
+    assert!(t.still_here(T0 + 28 * MIN).is_err());
+}
+
+#[test]
+fn only_a_running_focus_round_can_be_idle_paused() {
+    let mut t = Timer::new(cfg()).unwrap();
+    assert!(t.pause_idle(T0, T0 - MIN).is_err());
+    t.start(T0).unwrap();
+    run(&mut t, T0, T0 + 51 * MIN); // short break
+    assert!(t.pause_idle(T0 + 51 * MIN, T0 + 50 * MIN).is_err());
+}
+
+#[test]
+fn leaving_from_an_idle_pause_keeps_the_given_back_time() {
+    let mut t = Timer::new(cfg()).unwrap();
+    t.start(T0).unwrap();
+    run(&mut t, T0, T0 + 25 * MIN);
+    t.pause_idle(T0 + 25 * MIN, T0 + 20 * MIN).unwrap();
+    t.leave(T0 + 26 * MIN, AwayReason::Meal, 60 * MIN).unwrap();
+    assert_eq!(
+        away(&t).back,
+        AwayReturn::Focus {
+            remaining: 30 * MIN
+        }
+    );
+    t.come_back(T0 + 50 * MIN).unwrap();
+    assert!(!t.idle_paused());
+}

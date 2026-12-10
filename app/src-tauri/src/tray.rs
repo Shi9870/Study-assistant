@@ -113,6 +113,7 @@ mod tests {
             cycle_position: 0,
             long_break_every: 4,
             away: None,
+            idle_paused: false,
         }
     }
 

@@ -200,6 +200,13 @@ pub enum Event {
     AwayTimeUp {
         at: Millis,
     },
+    /// No keyboard or mouse input for a while during focus: paused, with the
+    /// time since the last input given back.
+    IdlePaused {
+        at: Millis,
+        idle_ms: Millis,
+        remaining_ms: Millis,
+    },
     /// "我回來了".
     Returned {
         at: Millis,
@@ -240,6 +247,8 @@ pub struct Snapshot {
     pub long_break_every: u32,
     /// Set while away.
     pub away: Option<AwaySnapshot>,
+    /// Paused because there was no input for a while ("還在嗎？").
+    pub idle_paused: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -260,6 +269,12 @@ pub struct Timer {
     last_tick: Option<Millis>,
     /// Length the current phase started with.
     phase_total: Millis,
+    /// When focus last started running (began, resumed or came back). Time
+    /// given back for being idle never reaches before it.
+    running_since: Millis,
+    /// Set by an idle pause: the deadline before it, so "我剛剛其實在" can
+    /// undo it. Cleared by any other change to a paused round.
+    idle_undo: Option<Millis>,
 }
 
 type Res = Result<Vec<Event>, TimerError>;
@@ -272,6 +287,8 @@ impl Timer {
             completed_focus: 0,
             last_tick: None,
             phase_total: cfg.focus_ms,
+            running_since: 0,
+            idle_undo: None,
             cfg,
         })
     }
@@ -368,6 +385,7 @@ impl Timer {
 
     pub fn pause(&mut self, now: Millis) -> Res {
         let mut ev = self.tick(now);
+        self.idle_undo = None;
         match self.state {
             State::Running {
                 phase: Phase::Focus,
@@ -389,16 +407,68 @@ impl Timer {
         let mut ev = self.tick(now);
         match self.state {
             State::Paused { remaining } => {
-                let ends_at = now + remaining;
-                self.state = State::Running {
-                    phase: Phase::Focus,
-                    ends_at,
-                };
-                ev.push(Event::Resumed { at: now, ends_at });
+                self.idle_undo = None;
+                self.run_focus(now, now + remaining, &mut ev);
                 Ok(ev)
             }
             _ => Err(TimerError::InvalidTransition { action: "resume" }),
         }
+    }
+
+    /// No input since `idle_since` during a running focus round: pause it and
+    /// give back the time since then (but never from before the round last
+    /// started running).
+    pub fn pause_idle(&mut self, now: Millis, idle_since: Millis) -> Res {
+        let mut ev = self.tick(now);
+        let State::Running {
+            phase: Phase::Focus,
+            ends_at,
+        } = self.state
+        else {
+            return Err(TimerError::InvalidTransition { action: "pause" });
+        };
+        let from = idle_since.clamp(self.running_since, now);
+        let remaining = ends_at - from;
+        self.state = State::Paused { remaining };
+        self.idle_undo = Some(ends_at);
+        ev.push(Event::IdlePaused {
+            at: now,
+            idle_ms: now - from,
+            remaining_ms: remaining,
+        });
+        Ok(ev)
+    }
+
+    /// "我剛剛其實在": undo the idle pause as if it never happened.
+    pub fn still_here(&mut self, now: Millis) -> Res {
+        let mut ev = self.tick(now);
+        match (self.state, self.idle_undo) {
+            (State::Paused { .. }, Some(ends_at)) => {
+                self.idle_undo = None;
+                let since = self.running_since;
+                self.run_focus(now, ends_at, &mut ev);
+                // It never stopped, as far as giving back idle time goes.
+                self.running_since = since;
+                Ok(ev)
+            }
+            _ => Err(TimerError::InvalidTransition {
+                action: "undo the idle pause",
+            }),
+        }
+    }
+
+    /// Whether the round is paused because the user seemed to be idle.
+    pub fn idle_paused(&self) -> bool {
+        matches!(self.state, State::Paused { .. }) && self.idle_undo.is_some()
+    }
+
+    fn run_focus(&mut self, now: Millis, ends_at: Millis, ev: &mut Vec<Event>) {
+        self.state = State::Running {
+            phase: Phase::Focus,
+            ends_at,
+        };
+        self.running_since = now;
+        ev.push(Event::Resumed { at: now, ends_at });
     }
 
     /// Skip the rest of a break and go to the "back to work" prompt.
@@ -436,6 +506,7 @@ impl Timer {
             return refused;
         }
         let mut ev = self.tick(now);
+        self.idle_undo = None;
         let back = match self.state {
             State::Idle => AwayReturn::Idle,
             State::Running {
@@ -499,18 +570,11 @@ impl Timer {
             at: now,
             away_ms: now - a.since,
         });
-        self.state = match a.back {
-            AwayReturn::Idle => State::Idle,
-            AwayReturn::AwaitingStart => State::AwaitingStart,
-            AwayReturn::Focus { remaining } => {
-                let ends_at = now + remaining;
-                ev.push(Event::Resumed { at: now, ends_at });
-                State::Running {
-                    phase: Phase::Focus,
-                    ends_at,
-                }
-            }
-        };
+        match a.back {
+            AwayReturn::Idle => self.state = State::Idle,
+            AwayReturn::AwaitingStart => self.state = State::AwaitingStart,
+            AwayReturn::Focus { remaining } => self.run_focus(now, now + remaining, &mut ev),
+        }
         Ok(ev)
     }
 
@@ -518,6 +582,7 @@ impl Timer {
     /// (The friction before ending focus early, F3/F6, is enforced by the caller.)
     pub fn stop(&mut self, now: Millis) -> Res {
         let mut ev = self.tick(now);
+        self.idle_undo = None;
         let remaining = match self.state {
             State::Idle => return Err(TimerError::InvalidTransition { action: "stop" }),
             State::Running {
@@ -575,6 +640,7 @@ impl Timer {
             cycle_position: self.completed_focus % self.cfg.long_break_every,
             long_break_every: self.cfg.long_break_every,
             away,
+            idle_paused: self.idle_paused(),
         }
     }
 
@@ -582,6 +648,9 @@ impl Timer {
         self.phase_total = self.cfg.duration(phase);
         let ends_at = at + self.phase_total;
         self.state = State::Running { phase, ends_at };
+        if phase == Phase::Focus {
+            self.running_since = at;
+        }
         ev.push(Event::PhaseStarted { phase, at, ends_at });
     }
 }
