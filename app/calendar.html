@@ -4,6 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="stylesheet" href="/src/styles.css" />
+    <link rel="stylesheet" href="/src/hours-editor.css" />
     <link rel="stylesheet" href="/src/calendar.css" />
     <title>行事曆</title>
     <script type="module" src="/src/calendar.ts"></script>
@@ -24,6 +25,7 @@
         <summary id="task-done-summary"></summary>
         <ul id="task-done-list" class="task-list"></ul>
       </details>
+      <button id="plan-settings" class="small ghost" type="button">排程設定</button>
     </aside>
 
     <main class="cal-main">
@@ -104,6 +106,44 @@
           <button class="primary" type="submit">儲存</button>
         </div>
       </form>
+    </dialog>
+
+    <!-- Planning settings -->
+    <dialog id="plan-dialog" class="settings plan-dialog">
+      <h2>排程設定</h2>
+      <p class="hint left">之後的自動排程只會在可安排的時段內安排任務，而且不會排滿。自動排程還在製作中，這些設定會先保存起來。</p>
+      <div class="plan-body">
+        <section>
+          <h3>可安排時段</h3>
+          <div id="plan-weekday" class="plan-day"></div>
+          <div id="plan-dayoff" class="plan-day"></div>
+          <p class="hint left">跨過午夜的時段算在開始的那一天，例如 22:00 到 01:00。行事曆裡的假日在這裡立即算假日。</p>
+        </section>
+        <section>
+          <h3>排程偏好</h3>
+          <div id="plan-prefs" class="plan-prefs"></div>
+          <p class="hint left">自由時間是可安排時段裡不排任務的時間；行事曆上佔用時間的行程不算。排不下時會保留自由時間，並告訴你還差幾輪。</p>
+          <h3>日期例外</h3>
+          <p class="hint left">某天臨時不能讀書，或時間和平常不同。</p>
+          <ul id="plan-exceptions" class="plan-exceptions"></ul>
+          <p id="plan-exceptions-empty" class="hint left">沒有例外。</p>
+          <button id="plan-exception-new" class="small" type="button">＋ 新增例外</button>
+          <div id="plan-exception-editor" class="plan-day" hidden>
+            <label>日期 <input id="plan-exception-date" type="date" /></label>
+            <div id="plan-exception-day" class="plan-exception-day"></div>
+            <p id="plan-exception-msg" class="hint warn left" role="alert"></p>
+            <div class="dialog-actions">
+              <button id="plan-exception-cancel" class="ghost small" type="button">取消</button>
+              <button id="plan-exception-add" class="small" type="button">加入</button>
+            </div>
+          </div>
+        </section>
+      </div>
+      <p id="plan-msg" class="hint warn left" role="alert"></p>
+      <div class="dialog-actions">
+        <button id="plan-cancel" class="ghost" type="button">取消</button>
+        <button id="plan-save" class="primary" type="button">儲存</button>
+      </div>
     </dialog>
 
     <!-- An imported event: read-only -->

@@ -499,3 +499,72 @@ button.task-open {
   color: var(--muted);
   padding: 2px 0 6px;
 }
+
+/* ---- planning settings (plan-settings-ui.ts) ---- */
+.plan-dialog {
+  width: min(860px, calc(100vw - 32px));
+}
+.plan-dialog > .hint {
+  margin: 6px 0 12px;
+}
+.plan-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 20px;
+}
+.plan-body section {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+}
+.plan-body h3 {
+  margin: 4px 0 0;
+  font-size: 14px;
+}
+.plan-day {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--track);
+}
+.plan-day h3 {
+  margin: 0;
+  font-size: 13px;
+}
+.plan-exception-day {
+  display: grid;
+  gap: 6px;
+}
+.plan-prefs {
+  display: grid;
+  gap: 6px;
+}
+.pref-input {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.pref-unit {
+  width: 2.5em;
+  color: var(--muted);
+  font-size: 13px;
+}
+.plan-exceptions {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+.plan-exception {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+}
+.plan-exception button.small {
+  padding: 2px 8px;
+}

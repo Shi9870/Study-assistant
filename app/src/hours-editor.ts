@@ -185,6 +185,21 @@ function windowRow(
   return li;
 }
 
+/** The words of the mode menu; `unrestricted` null leaves that choice out. */
+export type DayWords = {
+  what: string;
+  unrestricted: string | null;
+  windows: string;
+  closed: string;
+};
+
+export const OPEN_HOURS_WORDS: DayWords = {
+  what: "開放方式",
+  unrestricted: "不限時段",
+  windows: "只在以下時段開放",
+  closed: "整天不開放",
+};
+
 /**
  * Renders the editor into `box`. `get` reads the current rule, `set` stores
  * a new one; the editor re-renders itself after structural changes.
@@ -194,17 +209,24 @@ export function renderDay(
   title: string,
   get: () => DayRule,
   set: (r: DayRule) => void,
+  words: DayWords = OPEN_HOURS_WORDS,
 ) {
-  const render = () => renderDay(box, title, get, set);
+  const render = () => renderDay(box, title, get, set, words);
   const rule = get();
   const h3 = document.createElement("h3");
   h3.textContent = title;
 
   const mode = document.createElement("select");
-  mode.setAttribute("aria-label", `${title}的開放方式`);
-  mode.append(option(0, "不限時段"), option(1, "只在以下時段開放"), option(2, "整天不開放"));
-  const modes: Mode[] = ["unrestricted", "windows", "closed"];
-  mode.value = String(modes.indexOf(modeOf(rule)));
+  mode.setAttribute("aria-label", `${title}的${words.what}`);
+  const modes: Mode[] =
+    words.unrestricted === null ? ["windows", "closed"] : ["unrestricted", "windows", "closed"];
+  const label: Record<Mode, string> = {
+    unrestricted: words.unrestricted ?? "",
+    windows: words.windows,
+    closed: words.closed,
+  };
+  mode.append(...modes.map((m, i) => option(i, label[m])));
+  mode.value = String(Math.max(0, modes.indexOf(modeOf(rule))));
   mode.addEventListener("change", () => {
     const m = modes[Number(mode.value)];
     if (m === "unrestricted") set({ kind: "unrestricted" });
