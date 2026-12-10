@@ -99,7 +99,9 @@ function setCover(on: boolean) {
 function render(v: InterceptView) {
   view = v;
   stopCountdown();
-  $("title").textContent = v.accessDenied ? `無法關閉「${v.serviceName}」` : `已關閉「${v.serviceName}」`;
+  $("title").textContent = v.accessDenied
+    ? `無法關閉「${v.serviceName}」`
+    : `已關閉「${v.serviceName}」`;
   $("reason").textContent = reasonText(v);
   $("denied").hidden = !v.accessDenied;
 
@@ -139,10 +141,13 @@ function tick() {
   const left = Math.max(0, deadline - Date.now());
   const s = Math.ceil(left / 1000);
   $("unlock-wait").textContent =
-    left > 0 ? `請等 ${s >= 60 ? `${Math.floor(s / 60)}:${pad(s % 60)}` : `${s} 秒`}後再繼續。` : "可以繼續了。";
+    left > 0
+      ? `請等 ${s >= 60 ? `${Math.floor(s / 60)}:${pad(s % 60)}` : `${s} 秒`}後再繼續。`
+      : "可以繼續了。";
   const needsReason = view?.unlockLevel === "strict";
   const reasonOk = !needsReason || $<HTMLTextAreaElement>("unlock-reason").value.trim() !== "";
-  const why = left > 0 ? "請等倒數結束後再繼續。" : !reasonOk ? "請先寫下為什麼現在需要開啟。" : null;
+  const why =
+    left > 0 ? "請等倒數結束後再繼續。" : !reasonOk ? "請先寫下為什麼現在需要開啟。" : null;
   setBlocked($("unlock-go"), why, (r) => ($("unlock-error").textContent = r));
   if (!why) $("unlock-error").textContent = "";
   if (left <= 0) stopCountdown();

@@ -24,13 +24,24 @@ export type Service = {
 type Pending = { from: string; service: Service | null };
 type Entry = Service & { pending: Pending | null };
 type Outcome = { type: "applied"; service: Service | null } | { type: "scheduled"; from: string };
-type ServiceError = { type: string; value?: string; reason?: string; domain?: string; exe?: string };
+type ServiceError = {
+  type: string;
+  value?: string;
+  reason?: string;
+  domain?: string;
+  exe?: string;
+};
 type PickedProgram = { matcher: AppMatcher; requiresAdmin: boolean; protected: boolean };
 type StoreApp = { name: string; matcher: AppMatcher };
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-const form = () => $<HTMLFormElement>("svc-form").elements as unknown as Record<string, HTMLInputElement>;
-const lines = (text: string) => text.split("\n").map((s) => s.trim()).filter(Boolean);
+const form = () =>
+  $<HTMLFormElement>("svc-form").elements as unknown as Record<string, HTMLInputElement>;
+const lines = (text: string) =>
+  text
+    .split("\n")
+    .map((s) => s.trim())
+    .filter(Boolean);
 
 const DOMAIN_REASONS: Record<string, string> = {
   empty: "是空的",
@@ -44,17 +55,28 @@ const DOMAIN_REASONS: Record<string, string> = {
 function errorText(err: unknown): string {
   const e = err as ServiceError;
   switch (e?.type) {
-    case "invalidName": return "名稱需要 1 到 30 個字";
-    case "invalidDomain": return `「${e.value}」${DOMAIN_REASONS[e.reason ?? ""] ?? "不是有效的網域"}`;
-    case "blockedAndAllowed": return `${e.domain} 不能同時在封鎖與例外清單裡`;
-    case "invalidApp": return `程式「${e.exe}」的辨識資訊不完整`;
-    case "protectedApp": return `「${e.exe}」是系統程式或本程式，不能加入`;
-    case "invalidHours": return "開放時段的時間不正確";
-    case "nameTaken": return "已經有同名的服務";
-    case "notFound": return "找不到這個服務，可能已被刪除";
-    case "noTemplate": return "這個服務不是內建範本，沒有預設值可以還原";
-    case "locked": return "專注中或休息中不能修改服務";
-    default: return "儲存失敗，請再試一次";
+    case "invalidName":
+      return "名稱需要 1 到 30 個字";
+    case "invalidDomain":
+      return `「${e.value}」${DOMAIN_REASONS[e.reason ?? ""] ?? "不是有效的網域"}`;
+    case "blockedAndAllowed":
+      return `${e.domain} 不能同時在封鎖與例外清單裡`;
+    case "invalidApp":
+      return `程式「${e.exe}」的辨識資訊不完整`;
+    case "protectedApp":
+      return `「${e.exe}」是系統程式或本程式，不能加入`;
+    case "invalidHours":
+      return "開放時段的時間不正確";
+    case "nameTaken":
+      return "已經有同名的服務";
+    case "notFound":
+      return "找不到這個服務，可能已被刪除";
+    case "noTemplate":
+      return "這個服務不是內建範本，沒有預設值可以還原";
+    case "locked":
+      return "專注中或休息中不能修改服務";
+    default:
+      return "儲存失敗，請再試一次";
   }
 }
 
@@ -267,12 +289,22 @@ function fill(s: Service) {
 }
 
 function renderHours() {
-  renderDay($("hours-weekday"), "平日（週一到週五）", () => draft.hours.weekday, (r) => {
-    draft.hours.weekday = r;
-  });
-  renderDay($("hours-weekend"), "假日（週六、週日）", () => draft.hours.weekend, (r) => {
-    draft.hours.weekend = r;
-  });
+  renderDay(
+    $("hours-weekday"),
+    "平日（週一到週五）",
+    () => draft.hours.weekday,
+    (r) => {
+      draft.hours.weekday = r;
+    },
+  );
+  renderDay(
+    $("hours-weekend"),
+    "假日（週六、週日）",
+    () => draft.hours.weekend,
+    (r) => {
+      draft.hours.weekend = r;
+    },
+  );
 }
 
 /** Shows the pending version if there is one, so editing continues from it. */
@@ -293,7 +325,8 @@ function applyKind() {
   const lost: string[] = [];
   if (kind === "web" && draft.apps.length) lost.push("程式");
   const f = form();
-  if (kind === "app" && lines(f.domains.value + "\n" + f.exceptions.value).length) lost.push("網域");
+  if (kind === "app" && lines(f.domains.value + "\n" + f.exceptions.value).length)
+    lost.push("網域");
   const warn = $("svc-kind-warn");
   warn.hidden = lost.length === 0;
   warn.textContent = `儲存後會移除這個服務的${lost.join("和")}。`;

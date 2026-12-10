@@ -1,7 +1,14 @@
 // Runs with Node's built-in test runner (`npm test`); no extra packages.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type DayStats, barHeights, dayLine, formatDuration, totals, weekTitle } from "../src/stats-ui.ts";
+import {
+  type DayStats,
+  barHeights,
+  dayLine,
+  formatDuration,
+  totals,
+  weekTitle,
+} from "../src/stats-ui.ts";
 
 const MIN = 60_000;
 const day = (date: string, focusMin: number, extra: Partial<DayStats> = {}): DayStats => ({
@@ -47,7 +54,10 @@ test("totals add up every day", () => {
 });
 
 test("a day line names the day, its time and rounds", () => {
-  assert.equal(dayLine(day("2026-12-09", 80, { completed: 2 }), 2), "週三 12/9 · 1 小時 20 分 · 完成 2 輪");
+  assert.equal(
+    dayLine(day("2026-12-09", 80, { completed: 2 }), 2),
+    "週三 12/9 · 1 小時 20 分 · 完成 2 輪",
+  );
   assert.equal(
     dayLine(day("2026-12-07", 20, { endedEarly: 1 }), 0),
     "週一 12/7 · 20 分 · 完成 0 輪 · 提早結束 1 輪",

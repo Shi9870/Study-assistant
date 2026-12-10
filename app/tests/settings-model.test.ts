@@ -1,7 +1,13 @@
 // Runs with Node's built-in test runner (`npm test`); no extra packages.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CATEGORIES, type Values, changedFields, check, timerValues } from "../src/settings-model.ts";
+import {
+  CATEGORIES,
+  type Values,
+  changedFields,
+  check,
+  timerValues,
+} from "../src/settings-model.ts";
 
 const values = (over: Partial<Values> = {}): Values => ({
   focus: "50:00",
@@ -26,13 +32,28 @@ test("the categories are the seven agreed ones, in order", () => {
 });
 
 test("a profile's timer fills the 計時 page", () => {
-  const t = { focusMs: 25 * 60_000, shortBreakMs: 5 * 60_000, longBreakMs: 15 * 60_000, longBreakEvery: 4, autoStartFocus: true };
-  assert.deepEqual(timerValues(t), { focus: "25:00", short: "05:00", long: "15:00", every: "4", auto: true });
+  const t = {
+    focusMs: 25 * 60_000,
+    shortBreakMs: 5 * 60_000,
+    longBreakMs: 15 * 60_000,
+    longBreakEvery: 4,
+    autoStartFocus: true,
+  };
+  assert.deepEqual(timerValues(t), {
+    focus: "25:00",
+    short: "05:00",
+    long: "15:00",
+    every: "4",
+    auto: true,
+  });
 });
 
 test("only fields that differ count as unsaved", () => {
   assert.deepEqual(changedFields(values(), values()), []);
-  assert.deepEqual(changedFields(values(), values({ focus: "45", sound: false })), ["focus", "sound"]);
+  assert.deepEqual(changedFields(values(), values({ focus: "45", sound: false })), [
+    "focus",
+    "sound",
+  ]);
 });
 
 test("good values pass and come back parsed", () => {

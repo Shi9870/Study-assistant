@@ -1,7 +1,15 @@
 // Runs with Node's built-in test runner (`npm test`); no extra packages.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type AwaySnapshot, awayLabel, extendButton, idleText, parseIdleMinutes, parseMinutes, returnNote } from "../src/away.ts";
+import {
+  type AwaySnapshot,
+  awayLabel,
+  extendButton,
+  idleText,
+  parseIdleMinutes,
+  parseMinutes,
+  returnNote,
+} from "../src/away.ts";
 
 const fmt = (ms: number) => {
   const s = Math.ceil(ms / 1000);
@@ -22,7 +30,10 @@ test("the label says why, and when the time is up", () => {
 });
 
 test("the note says where coming back leads", () => {
-  assert.equal(returnNote({ kind: "focus", remaining: 23 * 60_000 }, fmt), "回來後接著剩下的 23:00 繼續專注");
+  assert.equal(
+    returnNote({ kind: "focus", remaining: 23 * 60_000 }, fmt),
+    "回來後接著剩下的 23:00 繼續專注",
+  );
   assert.match(returnNote({ kind: "awaitingStart" }, fmt), /下一輪/);
   assert.equal(returnNote({ kind: "idle" }, fmt), "");
 });
@@ -36,7 +47,8 @@ test("extending shows how many times are left, then stops", () => {
 test("custom minutes are whole numbers from 1 to 180", () => {
   assert.equal(parseMinutes("15"), 15);
   assert.equal(parseMinutes(" 180 "), 180);
-  for (const bad of ["0", "181", "1.5", "", "abc", "-3"]) assert.equal(parseMinutes(bad), null, bad);
+  for (const bad of ["0", "181", "1.5", "", "abc", "-3"])
+    assert.equal(parseMinutes(bad), null, bad);
 });
 
 test("the idle card says how long there was no input", () => {

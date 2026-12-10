@@ -23,7 +23,8 @@ import {
 } from "./settings-model";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-const field = (name: keyof Values) => document.querySelector<HTMLInputElement>(`input[name="${name}"]`)!;
+const field = (name: keyof Values) =>
+  document.querySelector<HTMLInputElement>(`input[name="${name}"]`)!;
 
 /** The profile the 計時 page was filled from (its timer is what gets saved). */
 let profileId: number | null = null;
@@ -221,7 +222,8 @@ window.addEventListener("DOMContentLoaded", async () => {
   // page, unless it holds changes not yet applied.
   await listen("profile:changed", async () => {
     const now = read();
-    if (changedFields(saved, now).some((k) => (TIMER_FIELDS as readonly string[]).includes(k))) return;
+    if (changedFields(saved, now).some((k) => (TIMER_FIELDS as readonly string[]).includes(k)))
+      return;
     const p = await activeProfile();
     if (!p) return;
     showProfile(p);

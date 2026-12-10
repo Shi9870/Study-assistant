@@ -35,7 +35,11 @@ type Snapshot = {
 type TimerEvent = { type: string; phase?: Phase };
 
 const RING = 2 * Math.PI * 90;
-const PHASE_LABEL: Record<Phase, string> = { focus: "專注中", shortBreak: "短休息", longBreak: "長休息" };
+const PHASE_LABEL: Record<Phase, string> = {
+  focus: "專注中",
+  shortBreak: "短休息",
+  longBreak: "長休息",
+};
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const root = document.querySelector<HTMLElement>(".timer")!;
@@ -107,17 +111,22 @@ function render(s: Snapshot) {
   const view = s.state === "paused" ? "paused" : s.state === "running" ? s.phase! : s.state;
   root.dataset.phase = view;
 
-  const label =
-    s.away ? awayLabel(s.away) :
-    s.state === "idle" ? "準備開始" :
-    s.state === "paused" ? "已暫停" :
-    s.state === "awaitingStart" ? "休息結束" : PHASE_LABEL[s.phase!];
+  const label = s.away
+    ? awayLabel(s.away)
+    : s.state === "idle"
+      ? "準備開始"
+      : s.state === "paused"
+        ? "已暫停"
+        : s.state === "awaitingStart"
+          ? "休息結束"
+          : PHASE_LABEL[s.phase!];
   $("phase-label").textContent = label;
   if (!s.away) welcomed = false;
   $("away-note").textContent = s.away
     ? [welcomed ? WELCOME_NOTE : "", returnNote(s.away.back, fmt)].filter(Boolean).join(" ")
     : "";
-  if (s.away && $<HTMLDialogElement>("away-dialog").open) $<HTMLDialogElement>("away-dialog").close();
+  if (s.away && $<HTMLDialogElement>("away-dialog").open)
+    $<HTMLDialogElement>("away-dialog").close();
 
   sync(s);
 
@@ -172,7 +181,8 @@ async function call(cmd: string, args?: Record<string, unknown>): Promise<string
 
 // Stepping away: pick a reason (which sets the minutes) or type minutes.
 function awayIntro(s: Snapshot | null): string {
-  if (inFocus(s)) return "這一輪專注會先保留，按「我回來了」就接著剩下的時間繼續。離開期間封鎖照常。";
+  if (inFocus(s))
+    return "這一輪專注會先保留，按「我回來了」就接著剩下的時間繼續。離開期間封鎖照常。";
   if (s?.state === "awaitingStart") return "回來後從下一輪專注開始。";
   return "時間到了會提醒你回來。";
 }
@@ -278,11 +288,17 @@ window.addEventListener("DOMContentLoaded", async () => {
     void refreshToday();
     for (const ev of e.payload) {
       const cue: Cue | null =
-        ev.type === "focusInterrupted" ? "interrupted" :
-        ev.type === "awayTimeUp" ? "breakEnd" :
-        ev.type === "idlePaused" ? "interrupted" :
-        ev.type !== "phaseCompleted" ? null :
-        ev.phase === "focus" ? "focusEnd" : "breakEnd";
+        ev.type === "focusInterrupted"
+          ? "interrupted"
+          : ev.type === "awayTimeUp"
+            ? "breakEnd"
+            : ev.type === "idlePaused"
+              ? "interrupted"
+              : ev.type !== "phaseCompleted"
+                ? null
+                : ev.phase === "focus"
+                  ? "focusEnd"
+                  : "breakEnd";
       if (cue) play(cue);
     }
   });

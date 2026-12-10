@@ -9,3 +9,6 @@ package-lock.json
 
 # Prose: prettier would pad the wide Chinese tables and rewrap the text
 *.md
+
+# Static pages: reflowing inline markup can change the whitespace the pages render
+*.html

@@ -51,7 +51,9 @@ export function initPrefs() {
   $("pref-early").addEventListener("change", () => {
     lockRounds(!$<HTMLInputElement>("pref-early").checked);
   });
-  $("pref-save").addEventListener("click", () => run("blocking_prefs_save", { prefs: read() }, "已儲存。"));
+  $("pref-save").addEventListener("click", () =>
+    run("blocking_prefs_save", { prefs: read() }, "已儲存。"),
+  );
   $("pref-cancel").addEventListener("click", () => run("blocking_prefs_cancel"));
   void run("blocking_prefs_get");
 }

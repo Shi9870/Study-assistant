@@ -122,13 +122,15 @@ function renderTotals(week: Week) {
   ];
   const list = el("stats-totals");
   list.replaceChildren(
-    ...rows.map(([name, value]) => {
-      const dt = document.createElement("dt");
-      dt.textContent = name;
-      const dd = document.createElement("dd");
-      dd.textContent = value;
-      return [dt, dd];
-    }).flat(),
+    ...rows
+      .map(([name, value]) => {
+        const dt = document.createElement("dt");
+        dt.textContent = name;
+        const dd = document.createElement("dd");
+        dd.textContent = value;
+        return [dt, dd];
+      })
+      .flat(),
   );
 }
 
@@ -137,7 +139,11 @@ let weeksAgo = 0;
 async function load() {
   const msg = el("stats-msg");
   msg.textContent = "";
-  setBlocked(el("stats-next"), weeksAgo === 0 ? "不能到未來><" : null, (r) => (msg.textContent = r));
+  setBlocked(
+    el("stats-next"),
+    weeksAgo === 0 ? "不能到未來><" : null,
+    (r) => (msg.textContent = r),
+  );
   try {
     const week = await invoke<Week>("stats_week", { weeksAgo });
     el("stats-title").textContent = weeksAgo === 0 ? `本週 ${weekTitle(week)}` : weekTitle(week);

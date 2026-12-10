@@ -3,9 +3,7 @@
 
 export type AwayReason = "bathroom" | "shower" | "meal" | "other";
 export type AwayReturn =
-  | { kind: "idle" }
-  | { kind: "focus"; remaining: number }
-  | { kind: "awaitingStart" };
+  { kind: "idle" } | { kind: "focus"; remaining: number } | { kind: "awaitingStart" };
 export type AwaySnapshot = {
   reason: AwayReason;
   untilMs: number;

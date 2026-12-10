@@ -1,14 +1,30 @@
 // Runs with Node's built-in test runner (`npm test`); no extra packages.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { describeDay, fromWheels, moveEnd, segments, wheelPos, windowText } from "../src/hours-editor.ts";
+import {
+  describeDay,
+  fromWheels,
+  moveEnd,
+  segments,
+  wheelPos,
+  windowText,
+} from "../src/hours-editor.ts";
 
 const DAY = 1440;
 
 test("an end at 00:00 means 24:00", () => {
-  assert.deepEqual(moveEnd({ startMin: 18 * 60, endMin: 22 * 60 }, "end", 0), { startMin: 1080, endMin: DAY });
-  assert.deepEqual(moveEnd({ startMin: 18 * 60, endMin: 22 * 60 }, "end", DAY), { startMin: 1080, endMin: DAY });
-  assert.deepEqual(moveEnd({ startMin: 60, endMin: 120 }, "start", DAY), { startMin: 0, endMin: 120 });
+  assert.deepEqual(moveEnd({ startMin: 18 * 60, endMin: 22 * 60 }, "end", 0), {
+    startMin: 1080,
+    endMin: DAY,
+  });
+  assert.deepEqual(moveEnd({ startMin: 18 * 60, endMin: 22 * 60 }, "end", DAY), {
+    startMin: 1080,
+    endMin: DAY,
+  });
+  assert.deepEqual(moveEnd({ startMin: 60, endMin: 120 }, "start", DAY), {
+    startMin: 0,
+    endMin: 120,
+  });
 });
 
 test("start and end may not meet", () => {
@@ -34,7 +50,11 @@ test("turning a wheel sets that end, and refuses a window of no length", () => {
 
 test("results always pass the backend's rules", () => {
   const ok = (w: { startMin: number; endMin: number }) =>
-    w.startMin >= 0 && w.startMin < DAY && w.endMin > 0 && w.endMin <= DAY && w.startMin !== w.endMin;
+    w.startMin >= 0 &&
+    w.startMin < DAY &&
+    w.endMin > 0 &&
+    w.endMin <= DAY &&
+    w.startMin !== w.endMin;
   for (let h = 0; h < 24; h++) {
     for (let m = 0; m < 12; m++) {
       for (const end of ["start", "end"] as const) {
@@ -47,7 +67,10 @@ test("results always pass the backend's rules", () => {
 
 test("the bar splits a window past midnight in two", () => {
   assert.deepEqual(segments({ startMin: 600, endMin: 660 }), [[600, 660]]);
-  assert.deepEqual(segments({ startMin: 1080, endMin: 120 }), [[1080, DAY], [0, 120]]);
+  assert.deepEqual(segments({ startMin: 1080, endMin: 120 }), [
+    [1080, DAY],
+    [0, 120],
+  ]);
   assert.deepEqual(segments({ startMin: 1080, endMin: DAY }), [[1080, DAY]]);
 });
 
@@ -60,7 +83,13 @@ test("describes a day for the intercept window", () => {
   assert.equal(describeDay({ kind: "unrestricted" }), "不限時段");
   assert.equal(describeDay({ kind: "windows", windows: [] }), "整天不開放");
   assert.equal(
-    describeDay({ kind: "windows", windows: [{ startMin: 1080, endMin: 120 }, { startMin: 720, endMin: 780 }] }),
+    describeDay({
+      kind: "windows",
+      windows: [
+        { startMin: 1080, endMin: 120 },
+        { startMin: 720, endMin: 780 },
+      ],
+    }),
     "18:00–02:00（到隔天）、12:00–13:00",
   );
 });

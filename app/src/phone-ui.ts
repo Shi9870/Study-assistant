@@ -13,7 +13,12 @@ export type PhoneError =
   | { type: "notAgreed" | "noToken" | "noUser" | "invalidToken" | "invalidUser" | "storage" }
   | { type: "discord"; failure: Failure };
 
-type Status = { consent: boolean; hasToken: boolean; userId: string | null; lastFailure: Failure | null };
+type Status = {
+  consent: boolean;
+  hasToken: boolean;
+  userId: string | null;
+  lastFailure: Failure | null;
+};
 
 export function failureText(f: Failure): string {
   switch (f.type) {
@@ -76,8 +81,14 @@ export async function refreshPhone() {
   }
   $("phone-state").textContent = statusText(s);
   $<HTMLFieldSetElement>("phone-fields").disabled = !s.consent;
-  $("phone-token-state").textContent = s.hasToken ? "金鑰已存在 Windows 認證管理員。" : "尚未儲存金鑰。";
-  setBlocked($("phone-token-clear"), s.hasToken ? null : "還沒有儲存金鑰，沒有東西可以清除", (r) => ($("phone-msg").textContent = r));
+  $("phone-token-state").textContent = s.hasToken
+    ? "金鑰已存在 Windows 認證管理員。"
+    : "尚未儲存金鑰。";
+  setBlocked(
+    $("phone-token-clear"),
+    s.hasToken ? null : "還沒有儲存金鑰，沒有東西可以清除",
+    (r) => ($("phone-msg").textContent = r),
+  );
   $<HTMLInputElement>("phone-user").value = s.userId ?? "";
 }
 
@@ -99,10 +110,14 @@ export function mountPhone() {
     await run("phone_set_token", { token: token.value }, "金鑰已存到 Windows 認證管理員。");
     token.value = "";
   };
-  const saveUser = () => run("phone_set_user", { userId: $<HTMLInputElement>("phone-user").value }, "已儲存。");
+  const saveUser = () =>
+    run("phone_set_user", { userId: $<HTMLInputElement>("phone-user").value }, "已儲存。");
   $("phone-token-save").addEventListener("click", () => void saveToken());
   $("phone-user-save").addEventListener("click", () => void saveUser());
-  $("phone-token-clear").addEventListener("click", () => void run("phone_clear_token", {}, "金鑰已從認證管理員移除。"));
+  $("phone-token-clear").addEventListener(
+    "click",
+    () => void run("phone_clear_token", {}, "金鑰已從認證管理員移除。"),
+  );
   $("phone-test").addEventListener("click", async () => {
     const b = $<HTMLButtonElement>("phone-test");
     b.disabled = true;

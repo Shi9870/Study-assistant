@@ -54,7 +54,9 @@ export function windowKeys(s: Status): Record<string, Hotkey> {
  * waiting (only modifiers so far), cancel (Esc alone), or a combination for
  * the backend to check.
  */
-export function readCombo(e: KeyLike): { kind: "wait" } | { kind: "cancel" } | { kind: "combo"; combo: string } {
+export function readCombo(
+  e: KeyLike,
+): { kind: "wait" } | { kind: "cancel" } | { kind: "combo"; combo: string } {
   const mods = e.ctrlKey || e.altKey || e.shiftKey || e.metaKey;
   if (e.key === "Escape" && !mods) return { kind: "cancel" };
   if (["Control", "Alt", "Shift", "Meta", "AltGraph"].includes(e.key)) return { kind: "wait" };
@@ -110,7 +112,9 @@ function show(s: Status) {
       change.textContent = capturing === k.key ? "取消" : "更換";
       const busy = capturing !== null && capturing !== k.key;
       setBlocked(change, busy ? "先完成或取消正在更換的那一個快捷鍵。" : null, (r) => say(r, true));
-      change.addEventListener("click", () => (capturing === k.key ? void cancelCapture() : void startCapture(k.key)));
+      change.addEventListener("click", () =>
+        capturing === k.key ? void cancelCapture() : void startCapture(k.key),
+      );
       const text = document.createElement("div");
       text.append(combo, note);
       li.append(text, change);
@@ -191,7 +195,8 @@ export function mountHotkeys() {
 }
 
 const typingIn = (t: EventTarget | null) =>
-  t instanceof HTMLElement && (t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName));
+  t instanceof HTMLElement &&
+  (t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName));
 
 /**
  * The main key alone in the main window, following the settings.
