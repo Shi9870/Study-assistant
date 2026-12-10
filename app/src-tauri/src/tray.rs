@@ -93,9 +93,7 @@ pub fn tooltip(s: &Snapshot) -> String {
         ("paused", _) => format!("已暫停 · 剩 {left}"),
         ("awaitingStart", _) => "休息結束 · 按「開始專注」繼續".into(),
         ("away", _) => match &s.away {
-            Some(a) if a.overtime_ms > 0 => {
-                format!("離開時間到了 · 已超過 {}", mmss(a.overtime_ms))
-            }
+            Some(a) if a.time_up => "離開時間到了 · 回來後按「我回來了」".into(),
             _ => format!("離開中 · 剩 {left}"),
         },
         _ => "Study Assistant · 準備開始".into(),
@@ -133,22 +131,19 @@ mod tests {
     }
 
     #[test]
-    fn tooltip_shows_time_away_and_overtime() {
+    fn tooltip_shows_time_away_and_when_it_is_up() {
         use crate::timer::{AwayReason, AwayReturn, AwaySnapshot};
-        let away = |overtime_ms| Snapshot {
+        let away = |time_up| Snapshot {
             away: Some(AwaySnapshot {
                 reason: AwayReason::Bathroom,
                 until_ms: 0,
-                overtime_ms,
+                time_up,
+                extensions_left: 2,
                 back: AwayReturn::Idle,
             }),
-            ..snap(
-                "away",
-                None,
-                Some(if overtime_ms > 0 { 0 } else { 125_000 }),
-            )
+            ..snap("away", None, Some(if time_up { 0 } else { 125_000 }))
         };
-        assert_eq!(tooltip(&away(0)), "離開中 · 剩 02:05");
-        assert_eq!(tooltip(&away(61_000)), "離開時間到了 · 已超過 01:01");
+        assert_eq!(tooltip(&away(false)), "離開中 · 剩 02:05");
+        assert_eq!(tooltip(&away(true)), "離開時間到了 · 回來後按「我回來了」");
     }
 }

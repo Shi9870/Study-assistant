@@ -278,7 +278,7 @@ fn away(t: &Timer) -> Away {
 }
 
 #[test]
-fn stepping_away_holds_the_focus_round_and_resumes_it_paused() {
+fn stepping_away_holds_the_focus_round_and_coming_back_runs_it() {
     let mut t = Timer::new(cfg()).unwrap();
     t.start(T0).unwrap();
     run(&mut t, T0, T0 + 20 * MIN);
@@ -304,22 +304,27 @@ fn stepping_away_holds_the_focus_round_and_resumes_it_paused() {
         at: T0 + 80 * MIN,
         away_ms: 60 * MIN
     }));
+    // Runs again right away, no extra 繼續.
+    assert!(ev.contains(&Event::Resumed {
+        at: T0 + 80 * MIN,
+        ends_at: T0 + 110 * MIN
+    }));
     assert_eq!(
         t.state(),
-        State::Paused {
-            remaining: 30 * MIN
+        State::Running {
+            phase: Phase::Focus,
+            ends_at: T0 + 110 * MIN
         }
     );
-    t.resume(T0 + 81 * MIN).unwrap();
-    let ev = run(&mut t, T0 + 81 * MIN, T0 + 111 * MIN);
+    let ev = run(&mut t, T0 + 80 * MIN, T0 + 110 * MIN);
     assert!(ev.contains(&Event::PhaseCompleted {
         phase: Phase::Focus,
-        at: T0 + 111 * MIN
+        at: T0 + 110 * MIN
     }));
 }
 
 #[test]
-fn stepping_away_from_a_paused_round_keeps_its_time() {
+fn stepping_away_from_a_paused_round_keeps_its_time_and_runs_on_return() {
     let mut t = Timer::new(cfg()).unwrap();
     t.start(T0).unwrap();
     run(&mut t, T0, T0 + 10 * MIN);
@@ -334,27 +339,43 @@ fn stepping_away_from_a_paused_round_keeps_its_time() {
     t.come_back(T0 + 70 * MIN).unwrap();
     assert_eq!(
         t.state(),
-        State::Paused {
-            remaining: 40 * MIN
+        State::Running {
+            phase: Phase::Focus,
+            ends_at: T0 + 110 * MIN
         }
     );
 }
 
 #[test]
-fn stepping_away_during_a_break_uses_it_up_without_touching_the_count() {
+fn no_stepping_away_during_a_break() {
     let mut t = Timer::new(cfg()).unwrap();
     t.start(T0).unwrap();
     run(&mut t, T0, T0 + 51 * MIN); // focus done, short break running
-    let before = t.snapshot(T0 + 51 * MIN).cycle_position;
-    let ev = t
-        .leave(T0 + 52 * MIN, AwayReason::Shower, 20 * MIN)
-        .unwrap();
-    // Not logged as a skipped break: the user did not choose to skip it.
-    assert!(!ev.iter().any(|e| matches!(e, Event::BreakSkipped { .. })));
-    assert_eq!(away(&t).back, AwayReturn::AwaitingStart);
-    t.come_back(T0 + 75 * MIN).unwrap();
+    assert!(
+        t.leave(T0 + 52 * MIN, AwayReason::Shower, 20 * MIN)
+            .is_err()
+    );
+    assert!(matches!(
+        t.state(),
+        State::Running {
+            phase: Phase::ShortBreak,
+            ..
+        }
+    ));
+}
+
+#[test]
+fn stepping_away_after_a_break_comes_back_to_the_wait_without_touching_the_count() {
+    let mut t = Timer::new(cfg()).unwrap();
+    t.start(T0).unwrap();
+    run(&mut t, T0, T0 + 61 * MIN); // focus and short break done
     assert_eq!(t.state(), State::AwaitingStart);
-    assert_eq!(t.snapshot(T0 + 75 * MIN).cycle_position, before);
+    let before = t.snapshot(T0 + 61 * MIN).cycle_position;
+    t.leave(T0 + 61 * MIN, AwayReason::Meal, 60 * MIN).unwrap();
+    assert_eq!(away(&t).back, AwayReturn::AwaitingStart);
+    t.come_back(T0 + 100 * MIN).unwrap();
+    assert_eq!(t.state(), State::AwaitingStart);
+    assert_eq!(t.snapshot(T0 + 100 * MIN).cycle_position, before);
 }
 
 #[test]
@@ -377,27 +398,34 @@ fn time_up_is_announced_once_per_deadline() {
     };
     assert_eq!(ups(&run(&mut t, T0, T0 + 10 * MIN - 1000)), 0);
     assert_eq!(ups(&run(&mut t, T0 + 10 * MIN, T0 + 15 * MIN)), 1);
+    // The clock stays at zero; it does not count the time over.
     let s = t.snapshot(T0 + 15 * MIN);
     assert_eq!(s.state, "away");
     assert_eq!(s.remaining_ms, Some(0));
-    assert_eq!(s.away.unwrap().overtime_ms, 5 * MIN);
+    assert!(s.away.unwrap().time_up);
     // Extending after the time is up counts from now, and announces again.
-    t.extend_away(T0 + 15 * MIN, 5 * MIN).unwrap();
+    t.extend_away(T0 + 15 * MIN).unwrap();
     assert_eq!(away(&t).until, T0 + 20 * MIN);
-    assert_eq!(t.snapshot(T0 + 16 * MIN).away.unwrap().overtime_ms, 0);
+    assert!(!t.snapshot(T0 + 16 * MIN).away.unwrap().time_up);
     assert_eq!(ups(&run(&mut t, T0 + 15 * MIN, T0 + 21 * MIN)), 1);
 }
 
 #[test]
-fn extending_before_the_time_is_up_adds_to_the_deadline() {
+fn extending_adds_five_minutes_at_most_twice() {
     let mut t = Timer::new(cfg()).unwrap();
     t.leave(T0, AwayReason::Bathroom, 10 * MIN).unwrap();
-    let ev = t.extend_away(T0 + 2 * MIN, 5 * MIN).unwrap();
+    assert_eq!(t.snapshot(T0).away.unwrap().extensions_left, 2);
+    let ev = t.extend_away(T0 + 2 * MIN).unwrap();
     assert!(ev.contains(&Event::AwayExtended {
         at: T0 + 2 * MIN,
         until: T0 + 15 * MIN
     }));
     assert_eq!(t.snapshot(T0 + 2 * MIN).total_ms, 15 * MIN);
+    t.extend_away(T0 + 3 * MIN).unwrap();
+    assert_eq!(away(&t).until, T0 + 20 * MIN);
+    assert_eq!(t.snapshot(T0 + 3 * MIN).away.unwrap().extensions_left, 0);
+    assert!(t.extend_away(T0 + 4 * MIN).is_err());
+    assert_eq!(away(&t).until, T0 + 20 * MIN);
 }
 
 #[test]
@@ -439,7 +467,7 @@ fn away_refuses_other_actions_and_bad_lengths() {
     let mut t = Timer::new(cfg()).unwrap();
     assert!(t.leave(T0, AwayReason::Other, 0).is_err());
     assert!(t.leave(T0, AwayReason::Other, AWAY_MAX_MS + 1).is_err());
-    assert!(t.extend_away(T0, 5 * MIN).is_err()); // not away
+    assert!(t.extend_away(T0).is_err()); // not away
     assert!(t.come_back(T0).is_err());
     t.leave(T0, AwayReason::Other, AWAY_MAX_MS).unwrap();
     assert!(t.leave(T0 + 1, AwayReason::Bathroom, MIN).is_err());
@@ -447,5 +475,4 @@ fn away_refuses_other_actions_and_bad_lengths() {
     assert!(t.pause(T0 + 1).is_err());
     assert!(t.resume(T0 + 1).is_err());
     assert!(t.skip_break(T0 + 1).is_err());
-    assert!(t.extend_away(T0 + 1, 0).is_err());
 }

@@ -187,12 +187,10 @@ fn away_start(
     })
 }
 
-/// "再 N 分鐘".
+/// "再 5 分鐘" (at most twice).
 #[tauri::command]
-fn away_extend(app: AppHandle, minutes: u32) -> Result<Snapshot, TimerError> {
-    act(&app, |t, now| {
-        t.extend_away(now, Millis::from(minutes) * MINUTE_MS)
-    })
+fn away_extend(app: AppHandle) -> Result<Snapshot, TimerError> {
+    act(&app, Timer::extend_away)
 }
 
 /// "我回來了". Also from the tray menu.
@@ -255,7 +253,7 @@ fn open_db(app: &tauri::App) -> (Db, Option<String>) {
 /// displayed second), keeping the countdown exact without flooding IPC.
 fn spawn_tick_loop(app: AppHandle) {
     std::thread::spawn(move || {
-        let mut last_shown: Option<(Snapshot, Millis, Millis)> = None;
+        let mut last_shown: Option<(Snapshot, Millis)> = None;
         loop {
             std::thread::sleep(Duration::from_millis(200));
             let timer = app.state::<AppTimer>();
@@ -265,19 +263,12 @@ fn spawn_tick_loop(app: AppHandle) {
                 (t.tick(now), t.snapshot(now))
             };
             let second = snap.remaining_ms.map_or(-1, |ms| (ms + 999) / 1000);
-            // Overtime away also counts up by the second.
-            let over = snap.away.as_ref().map_or(0, |a| a.overtime_ms / 1000);
             let shown = (
                 Snapshot {
                     remaining_ms: None,
-                    away: snap.away.clone().map(|a| timer::AwaySnapshot {
-                        overtime_ms: 0,
-                        ..a
-                    }),
                     ..snap.clone()
                 },
                 second,
-                over,
             );
             if !events.is_empty() || last_shown.as_ref() != Some(&shown) {
                 publish(&app, &events, &snap);
