@@ -22,6 +22,7 @@ mod monitor;
 pub mod native;
 pub mod open_hours;
 mod phone;
+mod plan_settings;
 mod plan_tasks;
 pub mod processes;
 mod profile_commands;
@@ -433,6 +434,10 @@ pub fn run() {
             plan_tasks::task_update,
             plan_tasks::task_set_done,
             plan_tasks::task_delete,
+            plan_settings::plan_settings_get,
+            plan_settings::plan_settings_set,
+            plan_settings::plan_exception_set,
+            plan_settings::plan_exception_delete,
             programs::store_apps_list,
             consent::consent_get,
             consent::consent_set,

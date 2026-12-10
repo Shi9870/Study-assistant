@@ -62,6 +62,8 @@ const MIGRATIONS: &[Step] = &[
     Step::Sql(crate::holiday_eligibility::MIGRATION_V10),
     // v11: tasks for daily planning.
     Step::Sql(crate::plan_tasks::MIGRATION_V11),
+    // v12: dates whose planning times differ from the usual.
+    Step::Sql(crate::plan_settings::MIGRATION_V12),
 ];
 
 #[derive(Debug)]
