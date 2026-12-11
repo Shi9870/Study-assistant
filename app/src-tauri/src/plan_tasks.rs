@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use tauri::State;
 
 use crate::calendar_store::clean_text;
+use crate::focus_task::FocusTask;
 use crate::storage::{Db, StorageError};
 use crate::timer::Millis;
 use crate::{now_ms, profiles};
@@ -338,14 +339,24 @@ pub fn task_update(db: State<Db>, id: i64, task: TaskInput) -> Result<Task, Task
 }
 
 #[tauri::command]
-pub fn task_set_done(db: State<Db>, id: i64, done: bool) -> Result<Task, TaskError> {
+pub fn task_set_done(
+    db: State<Db>,
+    focus: State<FocusTask>,
+    id: i64,
+    done: bool,
+) -> Result<Task, TaskError> {
     let ok = set_done(&db, id, done, now_ms())?;
+    if ok && done {
+        focus.forget(&db, id)?;
+    }
     found(&db, id, ok)
 }
 
+/// Its session rows stay (without the task); it stops being the current task.
 #[tauri::command]
-pub fn task_delete(db: State<Db>, id: i64) -> Result<(), TaskError> {
+pub fn task_delete(db: State<Db>, focus: State<FocusTask>, id: i64) -> Result<(), TaskError> {
     if delete(&db, id)? {
+        focus.forget(&db, id)?;
         Ok(())
     } else {
         Err(TaskError::UnknownTask)

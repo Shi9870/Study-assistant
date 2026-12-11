@@ -66,6 +66,8 @@ const MIGRATIONS: &[Step] = &[
     Step::Sql(crate::plan_settings::MIGRATION_V12),
     // v13: the confirmed plan (blocks accepted from proposals).
     Step::Sql(crate::plan_proposals::MIGRATION_V13),
+    // v14: the task each focus round was for.
+    Step::Sql(crate::sessions::MIGRATION_V14),
 ];
 
 #[derive(Debug)]
@@ -322,6 +324,92 @@ mod tests {
         assert_eq!(eligible.into_iter().collect::<Vec<_>>(), [day(15)]);
         assert_eq!(marks(&db)[1], ("2027-01-15".to_string(), at(14, 10)));
         drop(db);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn foreign_keys_are_on_for_files_and_memory() {
+        let on = |db: &Db| {
+            db.with(|c| Ok(c.pragma_query_value(None, "foreign_keys", |r| r.get::<_, i64>(0))?))
+                .unwrap()
+        };
+        assert_eq!(on(&Db::open_in_memory().unwrap()), 1);
+        let dir = std::env::temp_dir().join(format!("sa-test-fk-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let db = Db::open(&dir.join("fk.db")).unwrap();
+        assert_eq!(on(&db), 1);
+        drop(db);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Sessions, a task and a confirmed block left by the version before
+    /// sessions knew their task.
+    #[test]
+    fn upgrading_to_session_tasks_keeps_rows_and_stats() {
+        use crate::stats::week;
+        use chrono::NaiveDate;
+
+        let dir = std::env::temp_dir().join(format!("sa-test-v14-{}", std::process::id()));
+        let path = dir.join("upgrade.db");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        {
+            let mut conn = Connection::open(&path).unwrap();
+            conn.pragma_update(None, "foreign_keys", "ON").unwrap();
+            for (i, step) in MIGRATIONS[..13].iter().enumerate() {
+                let tx = conn.transaction().unwrap();
+                match step {
+                    Step::Sql(sql) => tx.execute_batch(sql).unwrap(),
+                    Step::Rust(f) => f(&tx).unwrap(),
+                }
+                tx.pragma_update(None, "user_version", i as u32 + 1)
+                    .unwrap();
+                tx.commit().unwrap();
+            }
+            conn.execute_batch(
+                "INSERT INTO sessions (at_ms, local_date, kind, amount_ms) VALUES
+                     (1, '2026-12-07', 'focusCompleted', 0);
+                 INSERT INTO sessions (at_ms, local_date, kind, amount_ms, focused_ms) VALUES
+                     (2, '2026-12-07', 'focusCompleted', 0, 3000000),
+                     (3, '2026-12-07', 'focusEndedEarly', 600000, 1200000),
+                     (4, '2026-12-08', 'breakSkipped', 60000, NULL);
+                 INSERT INTO tasks (id, title, rounds, priority, created_ms)
+                     VALUES (1, '讀論文', 4, 'medium', 0);
+                 INSERT INTO plan_blocks (task_id, start_ms, end_ms, rounds, reasons, confirmed_ms)
+                     VALUES (1, 10, 20, 2, '[]', 0);",
+            )
+            .unwrap();
+        }
+        let monday = NaiveDate::from_ymd_opt(2026, 12, 7).unwrap();
+        for _ in 0..2 {
+            let db = Db::open(&path).unwrap();
+            assert_eq!(
+                db.with(|c| schema_version(c)).unwrap(),
+                MIGRATIONS.len() as u32
+            );
+            let tasks: Vec<Option<i64>> = db
+                .with(|c| {
+                    let mut stmt = c.prepare("SELECT task_id FROM sessions ORDER BY id")?;
+                    let rows = stmt.query_map([], |r| r.get(0))?;
+                    Ok(rows.collect::<rusqlite::Result<_>>()?)
+                })
+                .unwrap();
+            assert_eq!(tasks, [None; 4]);
+            let blocks: i64 = db
+                .with(|c| Ok(c.query_row("SELECT COUNT(*) FROM plan_blocks", [], |r| r.get(0))?))
+                .unwrap();
+            assert_eq!(blocks, 1);
+            let d = &week(&db, monday).unwrap().days[0];
+            assert_eq!(
+                (d.completed, d.ended_early, d.focus_ms),
+                (2, 1, 70 * 60_000)
+            );
+            assert!(
+                crate::sessions::focus_completed_by_task(&db)
+                    .unwrap()
+                    .is_empty()
+            );
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 

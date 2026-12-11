@@ -10,6 +10,7 @@ mod consent;
 mod discord;
 pub mod domains;
 mod early_end;
+mod focus_task;
 mod holiday_eligibility;
 mod hotkeys;
 pub mod ics;
@@ -45,7 +46,7 @@ mod tray;
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use storage::Db;
+use storage::{Db, StorageError};
 use tauri::{AppHandle, Emitter, Manager, State};
 use timer::{Event, Millis, Snapshot, Timer, TimerConfig, TimerError};
 
@@ -59,10 +60,45 @@ pub(crate) fn now_ms() -> Millis {
         .unwrap_or(0)
 }
 
-/// Pushes the latest snapshot (and any events) to the UI.
+/// Writes the session rows of `events`, each focus row with the task its
+/// round was started for. Called with the timer lock held, right after the
+/// events were made, so rows are written in the order the events happened
+/// (`publish` may run out of order). Returns the failure to report once
+/// the lock is released.
+fn log_sessions(app: &AppHandle, events: &[Event]) -> Option<StorageError> {
+    focus_task::log_events(
+        &app.state::<focus_task::FocusTask>(),
+        &app.state::<Db>(),
+        events,
+    )
+    .err()
+}
+
+/// Session rows that could not be written: the timer goes on, but the loss
+/// is noted on stderr and in errors.log in the app's data folder.
+fn report_log_failure(app: &AppHandle, events: &[Event], e: &StorageError) {
+    let kinds: Vec<_> = sessions::records_from(events, &[])
+        .iter()
+        .map(|r| r.kind)
+        .collect();
+    let line = format!("{} session rows not written {kinds:?}: {e}\n", now_ms());
+    eprint!("{line}");
+    if let Ok(dir) = app.path().app_data_dir() {
+        use std::io::Write;
+        if let Ok(mut file) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(dir.join("errors.log"))
+        {
+            let _ = file.write_all(line.as_bytes());
+        }
+    }
+}
+
+/// Pushes the latest snapshot (and any events) to the UI. Session rows are
+/// already written (`log_sessions`).
 fn publish(app: &AppHandle, events: &[Event], snap: &Snapshot) {
     if !events.is_empty() {
-        let _ = sessions::record(&app.state::<Db>(), events);
         app.state::<early_end::EarlyEnd>().on_events(events);
         let _ = app.emit("timer:events", events);
         attention::on_events(app, events);
@@ -87,11 +123,15 @@ pub(crate) fn act(
 ) -> Result<Snapshot, TimerError> {
     let now = now_ms();
     let timer = app.state::<AppTimer>();
-    let (events, snap) = {
+    let (events, snap, failed) = {
         let mut t = timer.0.lock().unwrap_or_else(|e| e.into_inner());
         let events = f(&mut t, now)?;
-        (events, t.snapshot(now))
+        let failed = log_sessions(app, &events);
+        (events, t.snapshot(now), failed)
     };
+    if let Some(e) = failed {
+        report_log_failure(app, &events, &e);
+    }
     publish(app, &events, &snap);
     Ok(snap)
 }
@@ -313,10 +353,15 @@ fn spawn_tick_loop(app: AppHandle) {
             std::thread::sleep(Duration::from_millis(200));
             let timer = app.state::<AppTimer>();
             let now = now_ms();
-            let (events, snap) = {
+            let (events, snap, failed) = {
                 let mut t = timer.0.lock().unwrap_or_else(|e| e.into_inner());
-                (t.tick(now), t.snapshot(now))
+                let events = t.tick(now);
+                let failed = log_sessions(&app, &events);
+                (events, t.snapshot(now), failed)
             };
+            if let Some(e) = failed {
+                report_log_failure(&app, &events, &e);
+            }
             let second = snap.remaining_ms.map_or(-1, |ms| (ms + 999) / 1000);
             let shown = (
                 Snapshot {
@@ -369,6 +414,7 @@ pub fn run() {
                 .expect("default timer config is valid");
             app.manage(AppTimer(Mutex::new(timer)));
             app.manage(hotkeys::Bindings::load(&db));
+            app.manage(focus_task::FocusTask::load(&db));
             app.manage(db);
             app.manage(StorageStatus(error));
             tray::setup(app)?;
@@ -441,6 +487,10 @@ pub fn run() {
             plan_settings::plan_settings_set,
             plan_settings::plan_exception_set,
             plan_settings::plan_exception_delete,
+            focus_task::focus_task_get,
+            focus_task::focus_task_set,
+            focus_task::focus_last_session,
+            focus_task::focus_session_reassign,
             plan_proposals::plan_propose,
             plan_proposals::plan_accept,
             plan_proposals::plan_reject,
