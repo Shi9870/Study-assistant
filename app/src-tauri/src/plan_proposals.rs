@@ -18,6 +18,7 @@ use tauri::State;
 
 use crate::calendar_store::{self, local_instant, local_midnight};
 use crate::plan_engine::{self, Block, EngineTask, Input, Planned, Proposal, Shortfall};
+use crate::plan_progress::{self, Progress};
 use crate::plan_settings;
 use crate::plan_tasks::{self, Task};
 use crate::profile_commands::{self, ACTIVE_KEY};
@@ -74,7 +75,7 @@ impl From<rusqlite::Error> for PlanError {
 
 /// Everything a proposal depends on, read on `c` so it can run inside the
 /// accepting transaction. Settings other than planning's and the active
-/// profile do not count.
+/// profile do not count, nor do focus rounds that were for no task.
 const FINGERPRINT_QUERIES: &[&str] = &[
     "SELECT id, title, rounds, priority, deadline_date, deadline_time, profile_id,
             preferred, created_ms, done_ms FROM tasks ORDER BY id",
@@ -84,11 +85,23 @@ const FINGERPRINT_QUERIES: &[&str] = &[
     "SELECT date, windows FROM plan_exceptions ORDER BY date",
     "SELECT id, task_id, start_ms, end_ms, rounds FROM plan_blocks ORDER BY id",
     "SELECT id, data FROM profiles ORDER BY id",
+    "SELECT task_id, COUNT(*) FROM sessions
+     WHERE kind = 'focusCompleted' AND task_id IS NOT NULL
+     GROUP BY task_id ORDER BY task_id",
+    "SELECT id, task_id, delta_rounds FROM progress_adjustments ORDER BY id",
 ];
 
-fn fingerprint(c: &Connection, today: NaiveDate) -> Result<u64, rusqlite::Error> {
+/// The print also holds which blocks have ended by `now`: an ended block
+/// stops holding back its task's rounds.
+fn fingerprint(c: &Connection, today: NaiveDate, now: Millis) -> Result<u64, rusqlite::Error> {
     let mut h = DefaultHasher::new();
     today.hash(&mut h);
+    let mut stmt = c.prepare("SELECT id FROM plan_blocks WHERE end_ms <= ?1 ORDER BY id")?;
+    let ended = stmt.query_map([now], |r| r.get::<_, i64>(0))?;
+    for id in ended {
+        id?.hash(&mut h);
+    }
+    0xFEu8.hash(&mut h);
     for sql in FINGERPRINT_QUERIES {
         sql.hash(&mut h);
         let mut stmt = c.prepare(sql)?;
@@ -171,30 +184,38 @@ fn timer_for(t: &Task, active: &TimerConfig, db: &Db) -> TimerConfig {
         .map_or_else(|| active.clone(), |p| p.data.timer)
 }
 
-/// Open tasks with rounds left, as the planner sees them.
+/// Open tasks with rounds left, as the planner sees them. Rounds left are
+/// the estimate less the completed rounds (`progress`) and less the rounds
+/// of blocks that have not ended by `now` (still to come or under way);
+/// an ended block holds nothing back: what was done in it is counted as
+/// completed, what was not is left to plan again. Never below 0.
 pub fn engine_tasks(
     db: &Db,
     tasks: &[Task],
     planned: &[PlanBlock],
+    progress: &BTreeMap<i64, Progress>,
+    now: Millis,
     local: &impl Fn(chrono::NaiveDateTime) -> Option<Millis>,
 ) -> Vec<EngineTask> {
     let active = profile_commands::active(db)
         .map(|p| p.data.timer)
         .unwrap_or_default();
-    let mut planned_rounds: HashMap<i64, u32> = HashMap::new();
-    for b in planned {
-        *planned_rounds.entry(b.task_id).or_default() += b.rounds;
+    let mut reserved: HashMap<i64, u32> = HashMap::new();
+    for b in planned.iter().filter(|b| b.end_ms > now) {
+        *reserved.entry(b.task_id).or_default() += b.rounds;
     }
     tasks
         .iter()
         .filter(|t| t.done_ms.is_none())
         .map(|t| {
             let timer = timer_for(t, &active, db);
+            let completed = progress.get(&t.id).map_or(0, |p| p.completed);
             EngineTask {
                 id: t.id,
                 rounds_left: t
                     .rounds
-                    .saturating_sub(planned_rounds.get(&t.id).copied().unwrap_or(0)),
+                    .saturating_sub(completed)
+                    .saturating_sub(reserved.get(&t.id).copied().unwrap_or(0)),
                 priority: t.priority,
                 deadline: deadline_ms(t, local),
                 preferred: t.preferred,
@@ -254,7 +275,15 @@ pub fn propose(db: &Db, now: Millis, today: NaiveDate) -> Result<Proposal, Stora
             rounds: b.rounds,
         })
         .collect();
-    let tasks = engine_tasks(db, &plan_tasks::list(db)?, &stored, &local_instant);
+    let progress = plan_progress::progress_all(db)?;
+    let tasks = engine_tasks(
+        db,
+        &plan_tasks::list(db)?,
+        &stored,
+        &progress,
+        now,
+        &local_instant,
+    );
     Ok(plan_engine::plan(
         &Input {
             now,
@@ -301,10 +330,10 @@ pub fn make(
 ) -> Result<Proposal, PlanError> {
     // Reading the exceptions drops past ones; do it before taking the print.
     plan_settings::exceptions(db, today)?;
-    let print = db.with(|c| Ok(fingerprint(c, today)?))?;
+    let print = db.with(|c| Ok(fingerprint(c, today, now)?))?;
     let proposal = propose(db, now, today)?;
     // Something changed while planning: the next accept would refuse it.
-    if db.with(|c| Ok(fingerprint(c, today)?))? != print {
+    if db.with(|c| Ok(fingerprint(c, today, now)?))? != print {
         return Err(PlanError::Stale);
     }
     pending.put(Waiting {
@@ -342,7 +371,7 @@ pub fn accept(
         .collect();
     db.with(|c| {
         let tx = c.transaction()?;
-        if fingerprint(&tx, today)? != waiting.fingerprint
+        if fingerprint(&tx, today, now)? != waiting.fingerprint
             || picked.iter().any(|b| b.start_ms < now)
         {
             return Ok(Err(PlanError::Stale));

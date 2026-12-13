@@ -42,6 +42,56 @@ fn stored_rounds(db: &Db) -> u32 {
     blocks(db).unwrap().iter().map(|b| b.rounds).sum()
 }
 
+/// A session row of `kind` for `task`; returns its id.
+fn session(db: &Db, kind: &str, task: Option<i64>) -> i64 {
+    db.with(|c| {
+        c.execute(
+            "INSERT INTO sessions (at_ms, local_date, kind, amount_ms, focused_ms, task_id)
+             VALUES (1, '2027-01-10', ?1, 0, 1500000, ?2)",
+            params![kind, task],
+        )?;
+        Ok(c.last_insert_rowid())
+    })
+    .unwrap()
+}
+
+fn block(id: i64, task_id: i64, start_ms: Millis, end_ms: Millis, rounds: u32) -> PlanBlock {
+    PlanBlock {
+        id,
+        task_id,
+        start_ms,
+        end_ms,
+        rounds,
+    }
+}
+
+/// (task, rounds left) of each task the planner would get at `now`.
+fn rounds_left(db: &Db, planned: &[PlanBlock], now: Millis) -> Vec<(i64, u32)> {
+    let progress = plan_progress::progress_all(db).unwrap();
+    engine_tasks(
+        db,
+        &plan_tasks::list(db).unwrap(),
+        planned,
+        &progress,
+        now,
+        &local_instant,
+    )
+    .iter()
+    .map(|t| (t.id, t.rounds_left))
+    .collect()
+}
+
+fn store_block(db: &Db, task_id: i64, start_ms: Millis, end_ms: Millis) {
+    db.with(|c| {
+        Ok(c.execute(
+            "INSERT INTO plan_blocks (task_id, start_ms, end_ms, rounds, reasons, confirmed_ms)
+             VALUES (?1, ?2, ?3, 1, '[]', 0)",
+            params![task_id, start_ms, end_ms],
+        )?)
+    })
+    .unwrap();
+}
+
 #[test]
 fn accepting_every_block_stores_them_and_clears_the_proposal() {
     let (db, pending, id) = setup(6);
@@ -227,6 +277,12 @@ fn any_change_makes_the_proposal_stale() {
             db.with(|c| Ok(c.execute("UPDATE profiles SET data = data || ' '", [])?))
                 .unwrap();
         }),
+        ("focus round for the task", |db, id| {
+            session(db, "focusCompleted", Some(id));
+        }),
+        ("manual progress", |db, id| {
+            plan_progress::adjust(db, id, 1, "補記", 2).unwrap();
+        }),
     ];
     for (what, change) in changes {
         let (db, pending, id) = setup(4);
@@ -302,36 +358,112 @@ fn deleting_a_task_removes_its_blocks() {
 }
 
 #[test]
-fn rounds_left_count_every_planned_block_and_skip_done_tasks() {
+fn rounds_left_subtract_completed_rounds_and_blocks_not_yet_ended() {
     let db = new_db();
-    let a = task(&db, "讀論文", 5);
+    let a = task(&db, "讀論文", 10);
     let b = task(&db, "寫報告", 2);
     plan_tasks::set_done(&db, b, true, 2).unwrap();
+    // 2 completed rounds for the task and a manual +1: 3 completed. The
+    // others do not count: an early end, and rounds that were for no task.
+    session(&db, "focusCompleted", Some(a));
+    session(&db, "focusCompleted", Some(a));
+    session(&db, "focusEndedEarly", Some(a));
+    session(&db, "focusCompleted", None);
+    plan_progress::adjust(&db, a, 1, "補記", 5).unwrap();
+    let now = 1_000;
     let planned = [
-        // One in the past counts too.
-        PlanBlock {
-            id: 1,
-            task_id: a,
-            start_ms: 0,
-            end_ms: 1,
-            rounds: 2,
-        },
-        PlanBlock {
-            id: 2,
-            task_id: a,
-            start_ms: 10,
-            end_ms: 11,
-            rounds: 4,
-        },
+        // Ended (exactly now): holds nothing back.
+        block(1, a, 0, now, 3),
+        // Under way: all its rounds.
+        block(2, a, now - 10, now + 10, 2),
+        // Still to come.
+        block(3, a, now + 100, now + 200, 1),
     ];
-    let tasks = engine_tasks(
-        &db,
-        &plan_tasks::list(&db).unwrap(),
-        &planned,
-        &local_instant,
+    // The done task is left out.
+    assert_eq!(rounds_left(&db, &planned, now), [(a, 10 - 3 - 2 - 1)]);
+    // Once the block under way has ended, its rounds are free again.
+    assert_eq!(rounds_left(&db, &planned, now + 10), [(a, 10 - 3 - 1)]);
+    assert_eq!(rounds_left(&db, &planned, now + 200), [(a, 10 - 3)]);
+}
+
+#[test]
+fn rounds_left_never_go_below_zero() {
+    let db = new_db();
+    let full = task(&db, "讀論文", 4);
+    for _ in 0..3 {
+        session(&db, "focusCompleted", Some(full));
+    }
+    let over = task(&db, "寫報告", 2);
+    plan_progress::adjust(&db, over, 5, "早就做完", 1).unwrap();
+    let planned = [block(1, full, 100, 200, 2)];
+    assert_eq!(rounds_left(&db, &planned, 0), [(full, 0), (over, 0)]);
+}
+
+#[test]
+fn a_stored_total_below_zero_counts_as_nothing_done() {
+    let db = new_db();
+    let (t, other) = (task(&db, "讀論文", 4), task(&db, "寫報告", 2));
+    let s = session(&db, "focusCompleted", Some(t));
+    plan_progress::adjust(&db, t, -1, "算錯", 1).unwrap();
+    crate::sessions::reassign_latest(&db, s, Some(other))
+        .unwrap()
+        .unwrap();
+    // t: focus 0, manual −1, so 0 completed (not −1, which would give 5).
+    assert_eq!(rounds_left(&db, &[], 0), [(t, 4), (other, 1)]);
+}
+
+#[test]
+fn proposals_plan_only_what_is_left() {
+    let (db, pending, id) = setup(4);
+    session(&db, "focusCompleted", Some(id));
+    plan_progress::adjust(&db, id, 1, "在圖書館沒開計時", 1).unwrap();
+    let p = make(&db, &pending, morning(), today()).unwrap();
+    assert_eq!(p.blocks.iter().map(|b| b.rounds).sum::<u32>(), 2);
+    assert!(p.shortfalls.is_empty(), "{p:?}");
+}
+
+#[test]
+fn a_round_moved_to_the_task_makes_it_stale() {
+    let (db, pending, id) = setup(4);
+    let s = session(&db, "focusCompleted", None);
+    make(&db, &pending, morning(), today()).unwrap();
+    crate::sessions::reassign_latest(&db, s, Some(id))
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        accept(&db, &pending, &[0], morning(), today()),
+        Err(PlanError::Stale)
     );
-    assert_eq!(tasks.len(), 1);
-    assert_eq!((tasks[0].id, tasks[0].rounds_left), (a, 0));
+}
+
+#[test]
+fn rounds_that_do_not_count_leave_it_valid() {
+    let (db, pending, id) = setup(4);
+    make(&db, &pending, morning(), today()).unwrap();
+    session(&db, "focusCompleted", None);
+    session(&db, "focusEndedEarly", Some(id));
+    session(&db, "focusInterrupted", Some(id));
+    session(&db, "breakSkipped", None);
+    assert_eq!(accept(&db, &pending, &[0], morning(), today()), Ok(1));
+}
+
+#[test]
+fn a_block_ending_after_the_proposal_makes_it_stale() {
+    let minute = 60_000;
+    for (accept_at, expected) in [
+        (morning() + minute / 2, Ok(1)),
+        (morning() + 2 * minute, Err(PlanError::Stale)),
+    ] {
+        let (db, pending, id) = setup(4);
+        // Under way at the proposal, ends a minute later.
+        store_block(&db, id, morning() - minute, morning() + minute);
+        make(&db, &pending, morning(), today()).unwrap();
+        assert_eq!(
+            accept(&db, &pending, &[0], accept_at, today()),
+            expected,
+            "{accept_at}"
+        );
+    }
 }
 
 #[test]
@@ -360,7 +492,14 @@ fn tasks_use_their_own_profile_timer_or_the_active_one() {
     };
     let own = plan_tasks::add(&db, &plan_tasks::check(&db, &other).unwrap(), 1).unwrap();
     let active = profile_commands::active(&db).unwrap().data.timer;
-    let tasks = engine_tasks(&db, &plan_tasks::list(&db).unwrap(), &[], &local_instant);
+    let tasks = engine_tasks(
+        &db,
+        &plan_tasks::list(&db).unwrap(),
+        &[],
+        &BTreeMap::new(),
+        0,
+        &local_instant,
+    );
     let find = |id| tasks.iter().find(|t| t.id == id).unwrap();
     assert_eq!(find(plain).focus_ms, active.focus_ms);
     assert_eq!(find(own).focus_ms, profile.data.timer.focus_ms);
