@@ -745,3 +745,24 @@ fn clean_text_counts_code_points() {
     // A stripped mark does not count.
     assert!(clean_text(&format!("{}\u{202E}", "a".repeat(200)), 200).is_some());
 }
+
+/// The cases the window runs too (app/tests/fixtures/clean-text.json), so
+/// both sides clean and count text the same way.
+#[test]
+fn clean_text_matches_the_shared_cases() {
+    let fixture: serde_json::Value =
+        serde_json::from_str(include_str!("../../tests/fixtures/clean-text.json")).unwrap();
+    let cases = fixture["cases"].as_array().unwrap();
+    assert!(cases.len() > 10);
+    for c in cases {
+        let name = c["name"].as_str().unwrap();
+        let times = c["times"].as_u64().unwrap_or(1) as usize;
+        let input = c["input"].as_str().unwrap().repeat(times);
+        let got = clean_text(&input, c["max"].as_u64().unwrap() as usize);
+        if let Some(len) = c["expectLength"].as_u64() {
+            assert_eq!(got.map(|s| s.chars().count()), Some(len as usize), "{name}");
+        } else {
+            assert_eq!(got.as_deref(), c["expect"].as_str(), "{name}");
+        }
+    }
+}

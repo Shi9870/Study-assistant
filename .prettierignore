@@ -12,3 +12,7 @@ package-lock.json
 
 # Static pages: reflowing inline markup can change the whitespace the pages render
 *.html
+
+# Test cases written with \u escapes on purpose: prettier would turn the
+# invisible and bidirectional characters into raw ones
+app/tests/fixtures/clean-text.json

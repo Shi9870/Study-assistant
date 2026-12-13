@@ -7,6 +7,7 @@ import { makeToast } from "./toast";
 import { setBlocked } from "./blocked.ts";
 import { fmt, loadAlerts, loadKeepAwake, saveAlerts, saveKeepAwake } from "./local-prefs";
 import { mountStats } from "./stats-ui";
+import { mountFocusTask, refreshFocusTask, renderFocusTask } from "./focus-task-ui.ts";
 import { type Cue, play, unlock } from "./sound";
 import {
   type AwayReason,
@@ -162,6 +163,7 @@ function render(s: Snapshot) {
   $("idle-overlay").hidden = !s.idlePaused;
   if (s.idlePaused) $("idle-text").textContent = idleText(idleMinutes);
   setPickerLocked(s.state !== "idle" && s.state !== "awaitingStart");
+  renderFocusTask(s);
 }
 
 /** A refusal shows for a moment and goes away by itself. */
@@ -234,6 +236,7 @@ window.addEventListener("DOMContentLoaded", async () => {
     set: (p) => {
       active = p;
       void emit("profile:changed"); // keeps an open settings window in step
+      void refreshFocusTask(); // the task's profile hint follows the active one
     },
     refresh: async () => render(await invoke<Snapshot>("timer_snapshot")),
     notify: (message) => toast(message),
@@ -256,6 +259,7 @@ window.addEventListener("DOMContentLoaded", async () => {
   $("btn-stop").addEventListener("click", stopTimer);
   mountAway();
   mountStats();
+  await mountFocusTask((message) => toast(message));
   await listenWindowKeys((next, pressed) => {
     if (next) return render(next as Snapshot);
     const resting = snap?.state === "running" && snap.phase !== "focus";

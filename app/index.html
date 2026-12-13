@@ -16,6 +16,15 @@
       <button id="btn-stats" class="icon icon-stats" type="button" aria-label="週統計" title="週統計"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="2" y="8" width="3" height="6" rx="1" /><rect x="6.5" y="4" width="3" height="10" rx="1" /><rect x="11" y="6" width="3" height="8" rx="1" /></svg></button>
       <button id="btn-settings" class="icon" type="button" aria-label="計時設定" title="計時設定">⚙</button>
       <p id="phase-label" class="phase-label">準備開始</p>
+      <div class="focus-task">
+        <div class="focus-task-row">
+          <label for="focus-task-select" id="focus-task-label">任務</label>
+          <select id="focus-task-select" aria-describedby="focus-task-lock focus-task-profile"></select>
+          <span id="focus-task-progress" hidden></span>
+        </div>
+        <p id="focus-task-lock" class="focus-task-note" hidden></p>
+        <p id="focus-task-profile" class="focus-task-note warn" hidden></p>
+      </div>
 
       <div class="ring">
         <svg viewBox="0 0 200 200" aria-hidden="true">
@@ -27,6 +36,11 @@
 
       <ol id="cycle" class="cycle" aria-label="長休息進度"></ol>
       <p id="today" class="today"></p>
+      <p id="last-round" class="last-round" hidden>
+        <span id="last-round-text"></span>
+        <span id="last-round-note" hidden></span>
+        <button id="last-round-fix" class="link" type="button">修改</button>
+      </p>
 
       <div class="actions">
         <button id="btn-start" class="primary" type="button">開始專注</button>
@@ -52,6 +66,20 @@
         <span id="away-msg" class="hint warn"></span>
         <div class="dialog-actions">
           <button id="away-cancel" class="ghost" type="button">取消</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="reassign-dialog" class="settings">
+      <form id="reassign-form">
+        <h2>修改上一輪記在哪個任務</h2>
+        <p id="reassign-what" class="hint left"></p>
+        <label>任務 <select id="reassign-select"></select></label>
+        <p class="hint left">只能修改最新的一輪。正在進行的這一輪結束後，就不能再改上一輪。</p>
+        <p id="reassign-msg" class="hint warn" role="alert"></p>
+        <div class="dialog-actions">
+          <button id="reassign-cancel" class="ghost" type="button">取消</button>
+          <button class="primary" type="submit">儲存</button>
         </div>
       </form>
     </dialog>

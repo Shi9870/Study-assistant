@@ -2,6 +2,8 @@
 // folded away, and the task dialog. Titles are shown with textContent.
 
 import { invoke } from "@tauri-apps/api/core";
+import { emit } from "@tauri-apps/api/event";
+import { TASKS_CHANGED } from "./focus-task-model.ts";
 import {
   type Preferred,
   type Priority,
@@ -86,9 +88,13 @@ function render() {
   $("task-done-list").replaceChildren(...done.map(item));
 }
 
+/** Tells the other windows to read tasks again (nothing else is sent). */
+const announce = () => void emit(TASKS_CHANGED);
+
 async function setDone(t: Task, done: boolean) {
   try {
     await invoke<Task>("task_set_done", { id: t.id, done });
+    announce();
   } catch (e) {
     deps.toast(planErrorText(e));
   }
@@ -172,6 +178,7 @@ async function saveTask() {
     else await invoke<Task>("task_add", { task: r.ok });
     $<HTMLDialogElement>("task-dialog").close();
     deps.toast("任務已儲存");
+    announce();
     await loadTasks();
     deps.changed();
   } catch (e) {
@@ -189,6 +196,7 @@ async function deleteTask() {
   if (!sure) return;
   try {
     await invoke("task_delete", { id: editing.id });
+    announce();
     $<HTMLDialogElement>("task-dialog").close();
     await loadTasks();
     deps.changed();
