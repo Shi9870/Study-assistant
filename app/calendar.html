@@ -69,8 +69,9 @@
     <dialog id="own-dialog" class="settings cal-dialog">
       <form id="own-form" method="dialog">
         <h2 id="own-heading">新增行程</h2>
-        <label>標題 <input id="own-title" type="text" maxlength="100" required /></label>
-        <label>地點（可不填） <input id="own-location" type="text" maxlength="100" /></label>
+        <!-- maxlength counts UTF-16 units: twice the limit never stops a valid entry; the limit itself is checked in code points -->
+        <label>標題 <input id="own-title" type="text" maxlength="200" required /></label>
+        <label>地點（可不填） <input id="own-location" type="text" maxlength="200" /></label>
         <label>分類 <select id="own-category"></select></label>
         <label class="check"><input id="own-allday" type="checkbox" /> 全天</label>
         <label>日期 <input id="own-date" type="date" /></label>
@@ -94,7 +95,8 @@
     <dialog id="task-dialog" class="settings cal-dialog">
       <form id="task-form" method="dialog">
         <h2 id="task-heading">新增任務</h2>
-        <label>標題 <input id="task-title" type="text" maxlength="100" required /></label>
+        <!-- maxlength: twice the 100 code point limit (it counts UTF-16 units) -->
+        <label>標題 <input id="task-title" type="text" maxlength="200" required /></label>
         <label>預估輪數 <input id="task-rounds" type="number" min="1" max="100" step="1" /></label>
         <label>優先度 <select id="task-priority"></select></label>
         <label>截止日（可不填） <input id="task-deadline-date" type="date" /></label>

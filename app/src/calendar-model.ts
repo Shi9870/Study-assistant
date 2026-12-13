@@ -1,6 +1,8 @@
 // Pure helpers for the calendar window: weeks, laying out events, the own
 // event form and messages. No DOM and no Tauri, so they run under node --test.
 
+import { cleanText, requiredText } from "./text-model.ts";
+
 export type Category = "busy" | "exam" | "deadline" | "holiday" | "other" | "hidden";
 
 export const CATEGORY_LABEL: Record<Category, string> = {
@@ -245,6 +247,10 @@ export function allDayBars(events: ShownEvent[], monday: Date): AllDayBar[] {
 
 // ---- the own event form ----
 
+/** The app's limits, in code points (see text-model.ts). */
+export const MAX_EVENT_TITLE = 100;
+export const MAX_EVENT_LOCATION = 100;
+
 export type OwnForm = {
   title: string;
   location: string;
@@ -282,11 +288,18 @@ function atTime(date: Date, time: string): Date | null {
  * The app checks everything again.
  */
 export function ownPayload(f: OwnForm): { ok: OwnPayload; overnight: boolean } | { error: string } {
-  const title = f.title.trim();
-  if (!title) return { error: "請輸入標題" };
+  const checked = requiredText(f.title, MAX_EVENT_TITLE);
+  if ("error" in checked) {
+    return {
+      error: checked.error === "empty" ? "請輸入標題" : `標題最多 ${MAX_EVENT_TITLE} 字`,
+    };
+  }
+  const title = checked.ok;
+  const location = cleanText(f.location, MAX_EVENT_LOCATION);
+  if (location === null) return { error: `地點最多 ${MAX_EVENT_LOCATION} 字` };
   const date = parseIsoDate(f.date);
   if (!date) return { error: "請選擇日期" };
-  const base = { title, location: f.location.trim(), category: f.category, allDay: f.allDay };
+  const base = { title, location, category: f.category, allDay: f.allDay };
   if (f.allDay) {
     const last = parseIsoDate(f.endDate || f.date);
     if (!last) return { error: "請選擇結束日期" };

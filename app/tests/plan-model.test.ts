@@ -1,8 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { MAX_EVENT_LOCATION, MAX_EVENT_TITLE } from "../src/calendar-model.ts";
 import {
   type Task,
   type TaskForm,
+  MAX_TITLE,
   exceptionText,
   formForTask,
   planErrorText,
@@ -179,4 +182,25 @@ test("planning errors have their own words, others fall back to the calendar's",
   assert.equal(planErrorText({ type: "invalidDate" }), "日期格式不對");
   assert.equal(planErrorText({ type: "invalidTitle", max: 100 }), "請輸入標題（最多 100 字）");
   assert.equal(planErrorText({ type: "storage", message: "x" }), "存檔失敗，請再試一次");
+});
+
+test("task titles count code points, cleaned as the app does", () => {
+  const ok = (r: ReturnType<typeof taskPayload>) => {
+    assert.ok("ok" in r, JSON.stringify(r));
+    return r.ok;
+  };
+  assert.equal(ok(taskPayload(form({ title: "🍅".repeat(100) }))).title, "🍅".repeat(100));
+  assert.deepEqual(taskPayload(form({ title: "🍅".repeat(101) })), { error: "標題最多 100 字" });
+  assert.equal(ok(taskPayload(form({ title: " 讀\u{202E}論文\n" }))).title, "讀論文");
+  assert.deepEqual(taskPayload(form({ title: "\u{202E} \t" })), { error: "請輸入標題" });
+});
+
+test("the title boxes never stop a title the app would take", () => {
+  // maxlength counts UTF-16 units: a code point takes at most 2.
+  const html = readFileSync(new URL("../calendar.html", import.meta.url), "utf8");
+  const maxlength = (id: string) =>
+    Number(new RegExp(`id="${id}"[^>]*maxlength="(\\d+)"`).exec(html)?.[1]);
+  assert.equal(maxlength("task-title"), 2 * MAX_TITLE);
+  assert.equal(maxlength("own-title"), 2 * MAX_EVENT_TITLE);
+  assert.equal(maxlength("own-location"), 2 * MAX_EVENT_LOCATION);
 });

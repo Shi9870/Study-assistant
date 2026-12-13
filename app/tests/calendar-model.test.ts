@@ -258,3 +258,19 @@ test("errors from the app read as sentences", () => {
     "依第 2 條規則",
   );
 });
+
+test("titles and places count code points, cleaned as the app does", () => {
+  const ok = (r: ReturnType<typeof ownPayload>) => {
+    assert.ok("ok" in r, JSON.stringify(r));
+    return r.ok;
+  };
+  assert.equal(ok(ownPayload({ ...form, title: "🍅".repeat(100) })).title, "🍅".repeat(100));
+  assert.deepEqual(ownPayload({ ...form, title: "🍅".repeat(101) }), { error: "標題最多 100 字" });
+  assert.equal(ok(ownPayload({ ...form, title: "期末\u{202E}考\n" })).title, "期末考");
+  assert.deepEqual(ownPayload({ ...form, title: "\u{2066}\t" }), { error: "請輸入標題" });
+  assert.equal(ok(ownPayload({ ...form, location: " 🍅".repeat(50) })).location.length, 149);
+  assert.deepEqual(ownPayload({ ...form, location: "🍅".repeat(101) }), {
+    error: "地點最多 100 字",
+  });
+  assert.equal(ok(ownPayload({ ...form, location: "Room \u{2066}A\u{2069}" })).location, "Room A");
+});

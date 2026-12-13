@@ -3,6 +3,7 @@
 // node --test. The app checks everything again.
 
 import { DAY_NAMES, errorText, parseIsoDate } from "./calendar-model.ts";
+import { requiredText } from "./text-model.ts";
 
 export type Priority = "low" | "medium" | "high";
 export type Preferred = "morning" | "afternoon" | "evening";
@@ -68,9 +69,11 @@ export function formForTask(t: Task | null): TaskForm {
 }
 
 export function taskPayload(f: TaskForm): { ok: TaskInput } | { error: string } {
-  const title = f.title.trim();
-  if (!title) return { error: "請輸入標題" };
-  if ([...title].length > MAX_TITLE) return { error: `標題最多 ${MAX_TITLE} 字` };
+  const checked = requiredText(f.title, MAX_TITLE);
+  if ("error" in checked) {
+    return { error: checked.error === "empty" ? "請輸入標題" : `標題最多 ${MAX_TITLE} 字` };
+  }
+  const title = checked.ok;
   const rounds = Number(f.rounds);
   if (!Number.isInteger(rounds) || rounds < 1 || rounds > MAX_ROUNDS) {
     return { error: `預估輪數請填 1 到 ${MAX_ROUNDS}` };
