@@ -21,3 +21,4 @@
 | [0013](0013-code-signing-and-update-keys.md) | 程式碼簽章、獨立更新金鑰、私鑰不落地 | 提議中 |
 | [0014](0014-camera-detection-experimental.md) | 鏡頭偵測是實驗性功能，以獨立行程執行 | 提議中 |
 | [0016](0016-schedule-proposals-and-user-autonomy.md) | 排程只產生提案，使用者保有決定權；第一版只有規則式引擎 | 已接受 |
+| [0017](0017-task-progress.md) | 任務進度＝記到任務的完成輪數＋只能新增的手動調整 | 已接受 |
