@@ -10,6 +10,7 @@ mod consent;
 mod discord;
 pub mod domains;
 mod early_end;
+mod error_log;
 mod focus_task;
 mod holiday_eligibility;
 mod hotkeys;
@@ -85,14 +86,7 @@ fn report_log_failure(app: &AppHandle, events: &[Event], e: &StorageError) {
     let line = format!("{} session rows not written {kinds:?}: {e}\n", now_ms());
     eprint!("{line}");
     if let Ok(dir) = app.path().app_data_dir() {
-        use std::io::Write;
-        if let Ok(mut file) = std::fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(dir.join("errors.log"))
-        {
-            let _ = file.write_all(line.as_bytes());
-        }
+        let _ = error_log::append(&dir, &line);
     }
 }
 
