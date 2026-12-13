@@ -689,6 +689,56 @@ button.task-open {
   text-decoration: line-through;
 }
 
+/* ---- what a timed block shows at its height (fitFor in calendar-model.ts) ----
+   Boxes keep the clock's scale; the text gives way, not the time. Keep these
+   sizes in step with FIT_MIN_PX. */
+.ev-block {
+  container-type: inline-size;
+}
+.ev-clock {
+  display: none;
+}
+.ev.fit-tall,
+.ev.fit-two {
+  padding: 1px 6px;
+  line-height: 1.2;
+}
+.ev.fit-two .ev-where {
+  display: none;
+}
+.ev.fit-one {
+  justify-content: center;
+  padding: 0 6px;
+  line-height: 12px;
+}
+.ev.fit-one .ev-clock {
+  display: inline;
+}
+.ev.fit-one .ev-time,
+.ev.fit-one .ev-where {
+  display: none;
+}
+.ev.fit-bar {
+  padding: 0;
+  border-radius: 2px;
+}
+.ev.fit-bar > span {
+  display: none;
+}
+/* Narrow columns (events side by side): the extras go first, then the time. */
+@container (max-width: 90px) {
+  .ev-rounds,
+  .ev-where {
+    display: none;
+  }
+}
+@container (max-width: 48px) {
+  .ev-time,
+  .ev.fit-one .ev-clock {
+    display: none;
+  }
+}
+
 /* A task's progress */
 .task-progress {
   display: grid;

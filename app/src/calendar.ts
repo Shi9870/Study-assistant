@@ -23,6 +23,7 @@ import {
   RULE_CATEGORIES,
   addDays,
   allDayBars,
+  boxes,
   clockTime,
   errorText,
   formFor,
@@ -30,6 +31,7 @@ import {
   isoDate,
   mondayOf,
   ownPayload,
+  PX_PER_HOUR,
   parseIsoDate,
   ruleText,
   skippedText,
@@ -48,7 +50,6 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", text = "") 
 };
 const toast = makeToast($("toast"), 4000);
 
-const PX_PER_HOUR = 48;
 let monday = mondayOf(new Date());
 let calendars: Calendar[] = [];
 let events: ShownEvent[] = [];
@@ -222,6 +223,7 @@ function renderWeek() {
   // Timed events
   const segs = timedSegments<ShownEvent | PlanItem>([...events, ...planned.map(planItem)], monday);
   const [h0, h1] = hourRange(segs);
+  const drawn = boxes(segs, h0);
   const height = (h1 - h0) * PX_PER_HOUR;
   const hours = $("week-hours");
   hours.style.height = `${height}px`;
@@ -246,16 +248,16 @@ function renderWeek() {
         const y = e.offsetY;
         openOwn(null, date, h0 + Math.floor(y / PX_PER_HOUR));
       });
-      for (const s of segs.filter((x) => x.day === day)) {
-        const top = ((s.startMin - h0 * 60) / 60) * PX_PER_HOUR;
+      for (const [i, s] of segs.entries()) {
+        if (s.day !== day) continue;
+        const box = drawn[i];
         const item =
           "plan" in s.event
             ? plannedElement(s.event)
             : eventElement(s.event, s.point ? "point" : "block");
-        item.style.top = `${top}px`;
-        if (!s.point) {
-          item.style.height = `${Math.max(((s.endMin - s.startMin) / 60) * PX_PER_HOUR - 2, 16)}px`;
-        }
+        item.style.top = `${box.top}px`;
+        if (box.height !== null) item.style.height = `${box.height}px`;
+        if (box.fit) item.classList.add(`fit-${box.fit}`);
         item.style.left = `calc(${(s.lane / s.lanes) * 100}% + 2px)`;
         item.style.width = `calc(${100 / s.lanes}% - 4px)`;
         col.append(item);
@@ -313,15 +315,22 @@ function eventElement(e: ShownEvent, shape: "bar" | "block" | "point"): HTMLButt
   const title = el("span", "ev-title", e.title || "（無標題）");
   b.append(title);
   if (shape === "block" && e.startMs !== null && e.endMs !== null) {
+    title.prepend(el("span", "ev-clock", `${clockTime(e.startMs)} `));
     b.append(el("span", "ev-time", `${clockTime(e.startMs)}–${clockTime(e.endMs)}`));
   }
   if (shape === "point" && e.startMs !== null) {
     title.textContent = `${clockTime(e.startMs)} ${e.title || "（無標題）"}`;
   }
   if (shape === "block" && e.location) b.append(el("span", "ev-where", e.location));
-  b.title = [e.title, whenText(e), e.location, CATEGORY_LABEL[e.category]]
-    .filter(Boolean)
-    .join("\n");
+  const about = [
+    e.title || "（無標題）",
+    whenText(e),
+    e.location,
+    CATEGORY_LABEL[e.category],
+  ].filter(Boolean);
+  b.title = about.join("\n");
+  // A short block may show no text at all; its name still says everything.
+  b.setAttribute("aria-label", about.join("，"));
   b.addEventListener("click", () => (e.editable ? openOwn(e) : openInfo(e)));
   return b;
 }
@@ -334,10 +343,11 @@ function plannedElement(p: PlannedView): HTMLElement {
   const text = plannedText(p);
   b.title = text;
   b.setAttribute("aria-label", text.split("\n").join("，"));
-  b.append(
-    el("span", "ev-title", p.title),
-    el("span", "ev-time", `${clockTime(p.startMs)}–${clockTime(p.endMs)}・${p.rounds} 輪`),
-  );
+  const title = el("span", "ev-title", p.title);
+  title.prepend(el("span", "ev-clock", `${clockTime(p.startMs)} `));
+  const time = el("span", "ev-time", `${clockTime(p.startMs)}–${clockTime(p.endMs)}`);
+  time.append(el("span", "ev-rounds", `・${p.rounds} 輪`));
+  b.append(title, time);
   return b;
 }
 

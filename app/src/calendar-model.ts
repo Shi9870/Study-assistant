@@ -199,6 +199,67 @@ export function hourRange(segments: Segment<Timed>[], from = 8, to = 22): [numbe
   return [Math.max(0, lo), Math.min(24, hi)];
 }
 
+// ---- drawing the pieces ----
+
+/** Pixels per hour in the week grid. */
+export const PX_PER_HOUR = 48;
+
+/** The surface left between a block and the next one. */
+const GAP_PX = 2;
+/** A block too short to see is still drawn this tall, if there is room. */
+const SLIVER_PX = 3;
+
+/**
+ * What a block shows at its height. The heights match calendar.css:
+ * 12px text, 1px padding and a 1px border on each side of a planned block.
+ * - tall: title, time and place (three 14.4px lines)
+ * - two: title and time (two 14.4px lines)
+ * - one: "10:55 title" (one 12px line, no padding)
+ * - bar: colour only
+ */
+export type Fit = "tall" | "two" | "one" | "bar";
+export const FIT_MIN_PX: Record<Exclude<Fit, "bar">, number> = { tall: 48, two: 33, one: 14 };
+
+export function fitFor(heightPx: number): Fit {
+  if (heightPx >= FIT_MIN_PX.tall) return "tall";
+  if (heightPx >= FIT_MIN_PX.two) return "two";
+  if (heightPx >= FIT_MIN_PX.one) return "one";
+  return "bar";
+}
+
+/** Where a piece is drawn. A marker has no height of its own here. */
+export type Box = { top: number; height: number | null; fit: Fit | null };
+
+/**
+ * Boxes for `segs`, in the same order. Tops follow the clock exactly. A
+ * block is as tall as its time less a small gap; a very short one becomes
+ * a thin bar, but never reaches anything that starts after it in the same
+ * column space, so nothing is drawn over its neighbour. The lanes are the
+ * ones timedSegments chose.
+ */
+export function boxes<T extends Timed>(
+  segs: Segment<T>[],
+  firstHour: number,
+  pxPerHour = PX_PER_HOUR,
+): Box[] {
+  const px = (min: number) => ((min - firstHour * 60) / 60) * pxPerHour;
+  const side = (s: Segment<T>) => [s.lane / s.lanes, (s.lane + 1) / s.lanes];
+  return segs.map((s) => {
+    const top = px(s.startMin);
+    if (s.point) return { top, height: null, fit: null };
+    const [lo, hi] = side(s);
+    let room = Infinity;
+    for (const t of segs) {
+      if (t === s || t.day !== s.day || t.startMin < s.startMin) continue;
+      const [tlo, thi] = side(t);
+      if (tlo < hi && lo < thi) room = Math.min(room, px(t.startMin) - top - 1);
+    }
+    const real = ((s.endMin - s.startMin) / 60) * pxPerHour;
+    const height = Math.max(0, Math.min(Math.max(real - GAP_PX, SLIVER_PX), room));
+    return { top, height, fit: fitFor(height) };
+  });
+}
+
 // ---- all-day events ----
 
 export type AllDayBar = {
