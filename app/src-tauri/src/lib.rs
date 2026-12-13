@@ -24,6 +24,7 @@ pub mod native;
 pub mod open_hours;
 mod phone;
 mod plan_engine;
+mod plan_progress;
 mod plan_proposals;
 mod plan_settings;
 mod plan_tasks;
@@ -491,6 +492,9 @@ pub fn run() {
             focus_task::focus_task_set,
             focus_task::focus_last_session,
             focus_task::focus_session_reassign,
+            plan_progress::progress_list,
+            plan_progress::progress_adjust,
+            plan_progress::progress_history,
             plan_proposals::plan_propose,
             plan_proposals::plan_accept,
             plan_proposals::plan_reject,

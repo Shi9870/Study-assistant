@@ -77,6 +77,20 @@ END:VEVENT
 }
 
 #[test]
+fn imported_titles_lose_bidirectional_marks() {
+    let p = parse(&cal("BEGIN:VEVENT
+UID:b-1
+DTSTART:20270111T120000Z
+SUMMARY:Exam \u{202E}txt.exe\u{202C} 期末考
+LOCATION:Room \u{2066}A\u{2069}
+END:VEVENT
+"))
+    .unwrap();
+    assert_eq!(p.events[0].title, "Exam txt.exe 期末考");
+    assert_eq!(p.events[0].location, "Room A");
+}
+
+#[test]
 fn an_all_day_event_ending_on_its_start_day_lasts_one_day() {
     // Seen in the wild: DTEND equal to DTSTART for a one-day event, which
     // RFC 5545 would read as zero length.

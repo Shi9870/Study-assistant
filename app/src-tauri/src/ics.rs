@@ -367,7 +367,7 @@ fn first_line(s: &str) -> String {
         .unwrap_or("")
         .trim()
         .chars()
-        .filter(|c| !c.is_control())
+        .filter(|&c| !crate::calendar_store::is_stripped(c))
         .take(MAX_TEXT)
         .collect()
 }

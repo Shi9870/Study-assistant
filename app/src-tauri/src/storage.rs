@@ -68,6 +68,8 @@ const MIGRATIONS: &[Step] = &[
     Step::Sql(crate::plan_proposals::MIGRATION_V13),
     // v14: the task each focus round was for.
     Step::Sql(crate::sessions::MIGRATION_V14),
+    // v15: manual changes to a task's progress.
+    Step::Sql(crate::plan_progress::MIGRATION_V15),
 ];
 
 #[derive(Debug)]
@@ -409,6 +411,61 @@ mod tests {
                     .unwrap()
                     .is_empty()
             );
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Tasks, linked sessions and a confirmed block left by the version
+    /// before manual progress changes.
+    #[test]
+    fn upgrading_to_manual_progress_keeps_rows() {
+        let dir = std::env::temp_dir().join(format!("sa-test-v15-{}", std::process::id()));
+        let path = dir.join("upgrade.db");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        {
+            let mut conn = Connection::open(&path).unwrap();
+            conn.pragma_update(None, "foreign_keys", "ON").unwrap();
+            for (i, step) in MIGRATIONS[..14].iter().enumerate() {
+                let tx = conn.transaction().unwrap();
+                match step {
+                    Step::Sql(sql) => tx.execute_batch(sql).unwrap(),
+                    Step::Rust(f) => f(&tx).unwrap(),
+                }
+                tx.pragma_update(None, "user_version", i as u32 + 1)
+                    .unwrap();
+                tx.commit().unwrap();
+            }
+            conn.execute_batch(
+                "INSERT INTO tasks (id, title, rounds, priority, created_ms)
+                     VALUES (1, '讀論文', 4, 'medium', 0);
+                 INSERT INTO sessions (at_ms, local_date, kind, amount_ms, focused_ms, task_id) VALUES
+                     (1, '2026-12-07', 'focusCompleted', 0, 1500000, 1),
+                     (2, '2026-12-07', 'focusCompleted', 0, 1500000, NULL);
+                 INSERT INTO plan_blocks (task_id, start_ms, end_ms, rounds, reasons, confirmed_ms)
+                     VALUES (1, 10, 20, 2, '[]', 0);",
+            )
+            .unwrap();
+        }
+        for _ in 0..2 {
+            let db = Db::open(&path).unwrap();
+            assert_eq!(
+                db.with(|c| schema_version(c)).unwrap(),
+                MIGRATIONS.len() as u32
+            );
+            let counts: (i64, i64, i64) = db
+                .with(|c| {
+                    Ok(c.query_row(
+                        "SELECT (SELECT COUNT(*) FROM sessions), (SELECT COUNT(*) FROM plan_blocks),
+                                (SELECT COUNT(*) FROM progress_adjustments)",
+                        [],
+                        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                    )?)
+                })
+                .unwrap();
+            assert_eq!(counts, (2, 1, 0));
+            let all = crate::plan_progress::progress_all(&db).unwrap();
+            assert_eq!((all[&1].focus_rounds, all[&1].completed), (1, 1));
         }
         let _ = std::fs::remove_dir_all(&dir);
     }

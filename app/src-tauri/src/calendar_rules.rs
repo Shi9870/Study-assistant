@@ -9,6 +9,7 @@ use rusqlite::params;
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
+use crate::calendar_store::is_stripped;
 use crate::storage::{Db, StorageError};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -103,7 +104,7 @@ pub fn validate(rules: Vec<Rule>) -> Result<Vec<Rule>, RuleError> {
         .into_iter()
         .enumerate()
         .map(|(index, r)| {
-            let keyword: String = r.keyword.chars().filter(|c| !c.is_control()).collect();
+            let keyword: String = r.keyword.chars().filter(|&c| !is_stripped(c)).collect();
             let keyword = keyword.trim().to_string();
             if keyword.is_empty() {
                 return Err(RuleError::EmptyKeyword { index });
@@ -242,7 +243,7 @@ pub fn calendar_rules_preview(
             keyword: r
                 .keyword
                 .chars()
-                .filter(|c| !c.is_control())
+                .filter(|&c| !is_stripped(c))
                 .take(MAX_KEYWORD)
                 .collect::<String>()
                 .trim()

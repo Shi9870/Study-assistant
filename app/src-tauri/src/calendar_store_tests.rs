@@ -712,3 +712,36 @@ fn holidays_are_the_days_of_all_day_holiday_events() {
     let days = holidays_between(&db, day(2027, 1, 11), day(2027, 1, 19)).unwrap();
     assert_eq!(days.len(), 2);
 }
+
+#[test]
+fn clean_text_drops_control_and_bidirectional_marks_and_keeps_the_rest() {
+    for c in ('\u{202A}'..='\u{202E}').chain('\u{2066}'..='\u{2069}') {
+        assert!(is_stripped(c), "{:X}", c as u32);
+        assert_eq!(clean_text(&format!("a{c}b"), 10).as_deref(), Some("ab"));
+    }
+    assert_eq!(
+        clean_text(" 行\n事\t曆\u{7} ", 10).as_deref(),
+        Some("行事曆")
+    );
+    // Neighbours of the stripped ranges are ordinary text.
+    for c in ['\u{2029}', '\u{202F}', '\u{2065}', '\u{206A}'] {
+        assert!(!is_stripped(c), "{:X}", c as u32);
+    }
+    let kept = "期末考 Exam #2: 讀完 ch.3（重點）！ — “ok”… 🍅👩‍💻";
+    assert_eq!(clean_text(kept, 100).as_deref(), Some(kept));
+    assert_eq!(clean_name("\u{202E}Work\u{202C}"), "Work");
+}
+
+#[test]
+fn clean_text_counts_code_points() {
+    // 🍅 is one code point; 👍🏽 is two (thumb and skin tone).
+    assert_eq!(
+        clean_text(&"🍅".repeat(200), 200).map(|s| s.len()),
+        Some(800)
+    );
+    assert_eq!(clean_text(&"🍅".repeat(201), 200), None);
+    assert!(clean_text(&"👍🏽".repeat(100), 200).is_some());
+    assert_eq!(clean_text(&format!("{}a", "👍🏽".repeat(100)), 200), None);
+    // A stripped mark does not count.
+    assert!(clean_text(&format!("{}\u{202E}", "a".repeat(200)), 200).is_some());
+}

@@ -72,6 +72,10 @@ fn validation_trims_and_refuses_bad_rules() {
         Ok(vec![rule("exam", Category::Exam)])
     );
     assert_eq!(
+        validate(vec![rule("\u{202E}期末\u{2069}", Category::Exam)]),
+        Ok(vec![rule("期末", Category::Exam)])
+    );
+    assert_eq!(
         validate(vec![
             rule("ok", Category::Busy),
             rule("   ", Category::Busy)

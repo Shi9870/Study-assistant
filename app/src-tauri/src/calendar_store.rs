@@ -214,7 +214,7 @@ pub fn clean_name(name: &str) -> String {
     let name: String = name
         .trim()
         .chars()
-        .filter(|c| !c.is_control())
+        .filter(|&c| !is_stripped(c))
         .take(MAX_NAME)
         .collect();
     if name.is_empty() {
@@ -638,8 +638,19 @@ pub struct CheckedEvent {
     pub span: Span,
 }
 
+/// Characters no stored text keeps: control characters (line breaks
+/// included) and the bidirectional embedding, override and isolate marks
+/// (U+202A–U+202E, U+2066–U+2069), which can make text read differently
+/// from what was stored. Every text input uses this one rule.
+pub(crate) fn is_stripped(c: char) -> bool {
+    c.is_control() || matches!(c, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
+}
+
+/// Text without stripped characters, trimmed; `None` if longer than `max`
+/// Unicode code points (not what a reader sees as one character: an emoji
+/// made of several code points counts as several).
 pub(crate) fn clean_text(s: &str, max: usize) -> Option<String> {
-    let s: String = s.chars().filter(|c| !c.is_control()).collect();
+    let s: String = s.chars().filter(|&c| !is_stripped(c)).collect();
     let s = s.trim();
     (s.chars().count() <= max).then(|| s.to_string())
 }
