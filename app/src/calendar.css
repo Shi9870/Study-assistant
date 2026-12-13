@@ -688,3 +688,69 @@ button.task-open {
 .ev.plan.done .ev-title {
   text-decoration: line-through;
 }
+
+/* A task's progress */
+.task-progress {
+  display: grid;
+  gap: 4px;
+  justify-items: start;
+  padding: 8px 0 0;
+  border-top: 1px solid var(--track);
+}
+.task-progress h3,
+#progress-form h3 {
+  margin: 4px 0 0;
+  font-size: 14px;
+}
+.task-progress p {
+  margin: 0;
+}
+.progress-main {
+  font-weight: 600;
+}
+.progress-dir {
+  display: flex;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.progress-dir legend {
+  float: left;
+  margin-right: 8px;
+  padding: 0;
+}
+.cal-dialog #progress-reason {
+  width: 100%;
+}
+.progress-count {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+  text-align: right;
+}
+.progress-count.over {
+  color: var(--accent);
+}
+.progress-history {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+  max-height: 180px;
+  overflow-y: auto;
+}
+.progress-history li {
+  display: grid;
+  gap: 1px;
+  font-size: 13px;
+}
+.progress-head {
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.progress-reason {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}

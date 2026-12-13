@@ -4,6 +4,7 @@
 
 import { DAY_NAMES, errorText, parseIsoDate } from "./calendar-model.ts";
 import { requiredText } from "./text-model.ts";
+import { progressText } from "./progress-model.ts";
 
 export type Priority = "low" | "medium" | "high";
 export type Preferred = "morning" | "afternoon" | "evening";
@@ -111,9 +112,18 @@ function deadlineMs(t: Task): number | null {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate(), h, m).getTime();
 }
 
-/** "3 輪・高・截止 1/20（三）23:59・晚上・考試週", noting a missed deadline. */
-export function taskMeta(t: Task, profileName: (id: number) => string | null, nowMs: number) {
-  const parts = [`${t.rounds} 輪`, `${PRIORITY_LABEL[t.priority]}優先`];
+/**
+ * "已完成 1／3 輪・高・截止 1/20（三）23:59・晚上・考試週", noting a missed
+ * deadline; "3 輪・…" when the progress is not known.
+ */
+export function taskMeta(
+  t: Task,
+  profileName: (id: number) => string | null,
+  nowMs: number,
+  completed?: number,
+) {
+  const rounds = completed === undefined ? `${t.rounds} 輪` : progressText(completed, t.rounds);
+  const parts = [rounds, `${PRIORITY_LABEL[t.priority]}優先`];
   if (t.deadlineDate) {
     const due = deadlineMs(t);
     const late = t.doneMs === null && due !== null && due < nowMs;

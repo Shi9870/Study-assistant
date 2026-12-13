@@ -1,9 +1,14 @@
 // Tasks in the calendar window's side bar: the open ones, the done ones
 // folded away, and the task dialog. Titles are shown with textContent.
+//
+// `tasks:changed` and `timer:events` only make it read again from the app;
+// their payloads are never used.
 
 import { invoke } from "@tauri-apps/api/core";
-import { emit } from "@tauri-apps/api/event";
+import { emit, listen } from "@tauri-apps/api/event";
 import { TASKS_CHANGED } from "./focus-task-model.ts";
+import { mountProgress, refreshTaskProgress, showTaskProgress } from "./progress-ui.ts";
+import type { Progress } from "./progress-model.ts";
 import {
   type Preferred,
   type Priority,
@@ -39,18 +44,22 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", text = "") 
 let deps: TaskDeps;
 let tasks: Task[] = [];
 let profiles: Profile[] = [];
+/** Completed rounds by task id. */
+let completed = new Map<number, number>();
 let editing: Task | null = null;
 
 const profileName = (id: number) => profiles.find((p) => p.id === id)?.name ?? null;
 
 export async function loadTasks() {
   try {
-    const [list, ps] = await Promise.all([
+    const [list, ps, progress] = await Promise.all([
       invoke<Task[]>("tasks_list"),
       invoke<ProfileList>("profiles_list"),
+      invoke<Progress[]>("progress_list"),
     ]);
     tasks = list;
     profiles = ps.profiles;
+    completed = new Map(progress.map((p) => [p.taskId, p.completed]));
   } catch (e) {
     deps.toast(planErrorText(e));
   }
@@ -70,7 +79,11 @@ function item(t: Task): HTMLLIElement {
   open.type = "button";
   open.title = "修改任務";
   const title = el("span", "task-title", t.title);
-  const meta = el("span", "task-meta", taskMeta(t, profileName, Date.now()));
+  const meta = el(
+    "span",
+    "task-meta",
+    taskMeta(t, profileName, Date.now(), completed.get(t.id) ?? 0),
+  );
   if (meta.textContent?.includes("已過截止")) meta.classList.add("late");
   open.append(title, meta);
   open.addEventListener("click", () => openTask(t));
@@ -155,6 +168,7 @@ function openTask(t: Task | null) {
   $("task-delete").hidden = !t;
   $("task-msg").textContent = "";
   syncDeadline();
+  void showTaskProgress(t);
   $<HTMLDialogElement>("task-dialog").showModal();
   $<HTMLInputElement>("task-title").focus();
 }
@@ -190,7 +204,7 @@ async function deleteTask() {
   if (!editing) return;
   const sure = await deps.confirm(
     `刪除「${editing.title}」？`,
-    "刪除後無法復原。已排入計畫的時段也會一起刪除。",
+    "刪除後無法復原。已排入計畫的時段與手動調整的進度紀錄會一起刪除；專注紀錄會保留，但不再屬於任何任務。",
     "刪除",
   );
   if (!sure) return;
@@ -217,5 +231,14 @@ export function mountTasks(d: TaskDeps) {
   });
   $("task-cancel").addEventListener("click", () => $<HTMLDialogElement>("task-dialog").close());
   $("task-delete").addEventListener("click", () => void deleteTask());
+  mountProgress({ toast: d.toast, confirm: d.confirm, changed: () => void loadTasks() });
+  const again = () => {
+    void loadTasks();
+    refreshTaskProgress();
+  };
+  // Rounds are recorded before timer:events goes out; tasks:changed comes
+  // from the other windows. Both only mean "read again".
+  void listen("timer:events", again);
+  void listen(TASKS_CHANGED, again);
   void loadTasks();
 }

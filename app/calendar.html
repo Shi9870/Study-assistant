@@ -104,6 +104,13 @@
         <label>專注設定檔 <select id="task-profile"></select></label>
         <label>偏好時段 <select id="task-preferred"></select></label>
         <p class="hint left">偏好時段只是參考，排不進去時會排到其他時段。</p>
+        <section id="task-progress" class="task-progress" hidden>
+          <h3>進度</h3>
+          <p id="task-progress-text" class="progress-main"></p>
+          <p id="task-progress-detail" class="hint left"></p>
+          <p id="task-progress-deficit" class="hint left" hidden></p>
+          <button id="task-progress-adjust" class="small" type="button">調整進度…</button>
+        </section>
         <p id="task-msg" class="hint warn left" role="alert"></p>
         <div class="dialog-actions wrap">
           <button id="task-delete" class="ghost danger" type="button">刪除</button>
@@ -193,6 +200,33 @@
           <button id="rename-cancel" class="ghost" type="button">取消</button>
           <button class="primary" type="submit">儲存</button>
         </div>
+      </form>
+    </dialog>
+
+    <!-- A task's manual progress changes: added, never edited -->
+    <dialog id="progress-dialog" class="settings cal-dialog">
+      <form id="progress-form">
+        <h2 id="progress-heading">調整進度</h2>
+        <p id="progress-now" class="hint left"></p>
+        <p id="progress-deficit" class="hint left" hidden></p>
+        <fieldset class="progress-dir">
+          <legend>方向</legend>
+          <label class="check"><input id="progress-add" name="progress-dir" type="radio" value="add" checked /> 增加</label>
+          <label class="check"><input id="progress-remove" name="progress-dir" type="radio" value="remove" /> 減少</label>
+        </fieldset>
+        <label>輪數 <input id="progress-rounds" type="number" min="1" max="100" step="1" value="1" /></label>
+        <!-- maxlength: twice the 200 code point limit (it counts UTF-16 units); the count below is the real check -->
+        <label class="stack">原因（必填） <input id="progress-reason" type="text" maxlength="400" autocomplete="off" aria-describedby="progress-count" /></label>
+        <p id="progress-count" class="progress-count">0／200</p>
+        <p id="progress-preview" class="hint left" hidden></p>
+        <p id="progress-msg" class="hint warn left" role="alert"></p>
+        <div class="dialog-actions">
+          <button id="progress-close" class="ghost" type="button">關閉</button>
+          <button class="primary" type="submit">送出</button>
+        </div>
+        <h3>調整紀錄</h3>
+        <ul id="progress-history" class="progress-history"></ul>
+        <p id="progress-empty" class="hint left" hidden>還沒有手動調整。</p>
       </form>
     </dialog>
 
