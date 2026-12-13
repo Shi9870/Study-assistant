@@ -6,7 +6,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { setBlocked } from "./blocked.ts";
 import { mountPropose } from "./plan-propose-ui.ts";
 import { mountPlanSettings } from "./plan-settings-ui.ts";
-import { mountTasks, loadTasks } from "./plan-tasks-ui.ts";
+import { mountPlanDetail, openPlanDetail } from "./plan-detail-ui.ts";
+import { mountTasks, loadTasks, openTaskById } from "./plan-tasks-ui.ts";
 import { type PlanItem, type PlannedView, planItem, plannedText } from "./proposal-model.ts";
 import { makeToast } from "./toast.ts";
 import {
@@ -335,11 +336,13 @@ function eventElement(e: ShownEvent, shape: "bar" | "block" | "point"): HTMLButt
   return b;
 }
 
-/** A confirmed block: drawn apart from events, read-only for now. */
+/** A confirmed block: drawn apart from events; opens its details. */
 function plannedElement(p: PlannedView): HTMLElement {
-  const b = el("div", "ev ev-block plan");
+  const b = el("button", "ev ev-block plan");
+  b.type = "button";
+  b.setAttribute("aria-haspopup", "dialog");
   if (p.taskDone) b.classList.add("done");
-  b.tabIndex = 0;
+  b.addEventListener("click", () => openPlanDetail(p));
   const text = plannedText(p);
   b.title = text;
   b.setAttribute("aria-label", text.split("\n").join("，"));
@@ -672,6 +675,7 @@ function mount() {
   mountTasks({ toast, confirm: confirmDialog, changed: () => void refresh() });
   mountPlanSettings({ toast, confirm: confirmDialog });
   mountPropose({ toast, changed: () => void refresh() });
+  mountPlanDetail({ toast, openTask: openTaskById });
 
   // Back to this window after changes elsewhere: show the latest.
   window.addEventListener("focus", () => {

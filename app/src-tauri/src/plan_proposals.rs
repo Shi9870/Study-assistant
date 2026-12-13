@@ -17,7 +17,7 @@ use serde::Serialize;
 use tauri::State;
 
 use crate::calendar_store::{self, local_instant, local_midnight};
-use crate::plan_engine::{self, Block, EngineTask, Input, Planned, Proposal, Shortfall};
+use crate::plan_engine::{self, Block, EngineTask, Input, Planned, Proposal, Reason, Shortfall};
 use crate::plan_progress::{self, Progress};
 use crate::plan_settings;
 use crate::plan_tasks::{self, Task};
@@ -407,6 +407,14 @@ pub struct PlannedView {
     pub end_ms: Millis,
     pub rounds: u32,
     pub task_done: bool,
+    /// Why the planner put it there, as stored when it was confirmed.
+    pub reasons: Vec<Reason>,
+}
+
+/// The stored reasons of a block. Text that does not read back gives none,
+/// so one bad row never hides the rest of the week.
+fn stored_reasons(text: &str) -> Vec<Reason> {
+    serde_json::from_str(text).unwrap_or_default()
 }
 
 /// Confirmed blocks that overlap `from_ms`..`to_ms`, in time order.
@@ -417,7 +425,8 @@ pub fn blocks_between(
 ) -> Result<Vec<PlannedView>, StorageError> {
     db.with(|c| {
         let mut stmt = c.prepare(
-            "SELECT b.id, b.task_id, t.title, b.start_ms, b.end_ms, b.rounds, t.done_ms IS NOT NULL
+            "SELECT b.id, b.task_id, t.title, b.start_ms, b.end_ms, b.rounds, t.done_ms IS NOT NULL,
+                    b.reasons
              FROM plan_blocks b JOIN tasks t ON t.id = b.task_id
              WHERE b.start_ms < ?2 AND b.end_ms > ?1
              ORDER BY b.start_ms, b.id",
@@ -431,6 +440,7 @@ pub fn blocks_between(
                 end_ms: r.get(4)?,
                 rounds: r.get(5)?,
                 task_done: r.get(6)?,
+                reasons: stored_reasons(&r.get::<_, String>(7)?),
             })
         })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)

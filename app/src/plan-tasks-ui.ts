@@ -173,6 +173,14 @@ function openTask(t: Task | null) {
   $<HTMLInputElement>("task-title").focus();
 }
 
+/** Opens a task's dialog; false if the task is no longer there. */
+export function openTaskById(id: number): boolean {
+  const t = tasks.find((x) => x.id === id);
+  if (!t) return false;
+  openTask(t);
+  return true;
+}
+
 async function saveTask() {
   const r = taskPayload({
     title: $<HTMLInputElement>("task-title").value,

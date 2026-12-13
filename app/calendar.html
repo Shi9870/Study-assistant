@@ -191,6 +191,31 @@
       </div>
     </dialog>
 
+    <!-- A confirmed block: what, when, how long and why -->
+    <dialog id="plan-detail-dialog" class="settings cal-dialog" aria-labelledby="plan-detail-title">
+      <h2 id="plan-detail-title"></h2>
+      <p id="plan-detail-status" class="info-line"></p>
+      <dl class="plan-detail">
+        <dt>時間</dt>
+        <dd id="plan-detail-when"></dd>
+        <dt>輪數</dt>
+        <dd id="plan-detail-rounds"></dd>
+        <dt>時間拆解</dt>
+        <dd id="plan-detail-breakdown"></dd>
+        <dt>設定檔</dt>
+        <dd id="plan-detail-profile"></dd>
+        <dt>進度</dt>
+        <dd id="plan-detail-progress"></dd>
+      </dl>
+      <h3 class="plan-detail-head">排程理由</h3>
+      <ul id="plan-detail-reasons" class="propose-reasons"></ul>
+      <p id="plan-detail-noreasons" class="hint left" hidden></p>
+      <div class="dialog-actions">
+        <button id="plan-detail-task" class="ghost" type="button">查看任務</button>
+        <button id="plan-detail-close" class="primary" type="button">關閉</button>
+      </div>
+    </dialog>
+
     <!-- Rename a calendar -->
     <dialog id="rename-dialog" class="settings cal-dialog">
       <form id="rename-form" method="dialog">

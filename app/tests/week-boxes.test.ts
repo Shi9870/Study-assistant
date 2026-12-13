@@ -170,11 +170,19 @@ test("the stylesheet uses the sizes the heights were worked out for", () => {
     return css.slice(start, css.indexOf("}", start));
   };
   assert.match(rule("button.ev"), /font-size: 12px;/);
-  assert.match(rule(".ev.plan"), /font-size: 12px;/);
-  assert.match(rule(".ev.plan,\n.swatch.plan"), /border: 1px /);
-  assert.match(rule(".ev.fit-tall,\n.ev.fit-two"), /padding: 1px 6px;\s+line-height: 1\.2;/);
-  assert.match(rule(".ev.fit-one"), /padding: 0 6px;\s+line-height: 12px;/);
+  assert.match(rule("button.ev.plan"), /font-size: 12px;/);
+  assert.match(rule("button.ev.plan,\n.swatch.plan"), /border: 1px /);
+  assert.match(
+    rule("button.ev.fit-tall,\nbutton.ev.fit-two"),
+    /padding: 1px 6px;\s+line-height: 1\.2;/,
+  );
+  assert.match(rule("button.ev.fit-one"), /padding: 0 6px;\s+line-height: 12px;/);
   assert.match(css, /\.ev-block \{\s+container-type: inline-size;/);
+  // The very narrow rule must outrank the one that shows the start time.
+  assert.match(
+    css,
+    /@container \(max-width: 48px\) \{\s+\.ev-time,\s+button\.ev\.fit-one \.ev-clock \{\s+display: none;/,
+  );
   // Narrow columns hide the extras first.
   assert.match(
     css,

@@ -6,7 +6,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{Duration, NaiveDate, NaiveDateTime};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::open_hours::is_weekend;
 use crate::plan_settings::{Availability, Prefs};
@@ -65,8 +65,9 @@ pub struct Input<'a> {
     pub tasks: &'a [EngineTask],
 }
 
-/// Why a block is where it is. The window turns these into words.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+/// Why a block is where it is. The window turns these into words. Stored
+/// with a confirmed block and read back for its details.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(
     tag = "type",
     rename_all = "camelCase",

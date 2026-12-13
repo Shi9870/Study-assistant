@@ -656,8 +656,9 @@ button.task-open {
   font-size: 13px;
 }
 
-/* ---- the confirmed plan in the week (calendar.ts) ---- */
-.ev.plan,
+/* ---- the confirmed plan in the week (calendar.ts) ----
+   A button, so it outranks button.ev's solid colours. */
+button.ev.plan,
 .swatch.plan {
   background: repeating-linear-gradient(
     135deg,
@@ -666,7 +667,7 @@ button.task-open {
   );
   border: 1px dashed var(--accent);
 }
-.ev.plan {
+button.ev.plan {
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -676,7 +677,7 @@ button.task-open {
   line-height: 1.3;
   overflow: hidden;
   color: var(--fg);
-  cursor: default;
+  cursor: pointer;
 }
 .ev.plan:focus-visible {
   outline: 2px solid var(--fg);
@@ -689,6 +690,25 @@ button.task-open {
   text-decoration: line-through;
 }
 
+/* A confirmed block's details */
+.plan-detail {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 12px;
+  margin: 8px 0 12px;
+}
+.plan-detail dt {
+  color: var(--muted);
+}
+.plan-detail dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.plan-detail-head {
+  margin: 0 0 4px;
+  font-size: 14px;
+}
+
 /* ---- what a timed block shows at its height (fitFor in calendar-model.ts) ----
    Boxes keep the clock's scale; the text gives way, not the time. Keep these
    sizes in step with FIT_MIN_PX. */
@@ -698,31 +718,31 @@ button.task-open {
 .ev-clock {
   display: none;
 }
-.ev.fit-tall,
-.ev.fit-two {
+button.ev.fit-tall,
+button.ev.fit-two {
   padding: 1px 6px;
   line-height: 1.2;
 }
-.ev.fit-two .ev-where {
+button.ev.fit-two .ev-where {
   display: none;
 }
-.ev.fit-one {
+button.ev.fit-one {
   justify-content: center;
   padding: 0 6px;
   line-height: 12px;
 }
-.ev.fit-one .ev-clock {
+button.ev.fit-one .ev-clock {
   display: inline;
 }
-.ev.fit-one .ev-time,
-.ev.fit-one .ev-where {
+button.ev.fit-one .ev-time,
+button.ev.fit-one .ev-where {
   display: none;
 }
-.ev.fit-bar {
+button.ev.fit-bar {
   padding: 0;
   border-radius: 2px;
 }
-.ev.fit-bar > span {
+button.ev.fit-bar > span {
   display: none;
 }
 /* Narrow columns (events side by side): the extras go first, then the time. */
@@ -734,7 +754,7 @@ button.task-open {
 }
 @container (max-width: 48px) {
   .ev-time,
-  .ev.fit-one .ev-clock {
+  button.ev.fit-one .ev-clock {
     display: none;
   }
 }

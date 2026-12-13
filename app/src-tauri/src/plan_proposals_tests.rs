@@ -574,3 +574,63 @@ fn the_week_shows_blocks_that_overlap_it_with_their_task() {
         [("讀論文", 90, false), ("寫報告", 150, true)]
     );
 }
+
+#[test]
+fn the_week_shows_why_each_block_is_there() {
+    let (db, pending, _) = setup(2);
+    let p = make(&db, &pending, morning(), today()).unwrap();
+    assert!(!p.blocks[0].reasons.is_empty());
+    accept(&db, &pending, &[0], morning(), today()).unwrap();
+    let shown = blocks_between(&db, morning(), morning() + 14 * 86_400_000).unwrap();
+    assert_eq!(shown.len(), 1);
+    assert_eq!(shown[0].reasons, p.blocks[0].reasons);
+}
+
+#[test]
+fn reasons_that_do_not_read_back_hide_nothing_else() {
+    let db = new_db();
+    let a = task(&db, "讀論文", 4);
+    for (start, reasons) in [
+        (100, "not json"),
+        (200, r#"[{"type":"noSuchReason"}]"#),
+        (300, r#"[{"type":"priority","priority":"high"}]"#),
+    ] {
+        db.with(|c| {
+            Ok(c.execute(
+                "INSERT INTO plan_blocks (task_id, start_ms, end_ms, rounds, reasons, confirmed_ms)
+                 VALUES (?1, ?2, ?3, 1, ?4, 0)",
+                params![a, start, start + 50, reasons],
+            )?)
+        })
+        .unwrap();
+    }
+    let shown = blocks_between(&db, 0, 1_000).unwrap();
+    assert_eq!(
+        shown.iter().map(|v| v.reasons.clone()).collect::<Vec<_>>(),
+        [
+            vec![],
+            vec![],
+            vec![Reason::Priority {
+                priority: Priority::High
+            }],
+        ]
+    );
+}
+
+#[test]
+fn every_reason_reads_back_as_it_was_written() {
+    let all = vec![
+        Reason::Priority {
+            priority: Priority::Low,
+        },
+        Reason::Deadline { deadline_ms: 1_234 },
+        Reason::Preferred {
+            preferred: plan_tasks::Preferred::Evening,
+        },
+        Reason::PreferredFull {
+            preferred: plan_tasks::Preferred::Morning,
+        },
+        Reason::AheadForDeadline { passed: vec![3, 4] },
+    ];
+    assert_eq!(stored_reasons(&serde_json::to_string(&all).unwrap()), all);
+}
