@@ -20,6 +20,9 @@ pub enum Capability {
     PhoneReminder,
     /// Reading the time of the last keyboard or mouse input.
     IdleDetection,
+    /// Letting plugins on this computer (a desktop sprite) read the timer's
+    /// state through the read-only channel (observe.rs).
+    PluginObserve,
 }
 
 impl Capability {
@@ -29,6 +32,7 @@ impl Capability {
             Self::BrowserExtension => "consent.browser_extension",
             Self::PhoneReminder => "consent.phone_reminder",
             Self::IdleDetection => "consent.idle_detection",
+            Self::PluginObserve => "consent.plugin_observe",
         }
     }
 
@@ -39,6 +43,7 @@ impl Capability {
             Self::BrowserExtension => 1,
             Self::PhoneReminder => 1,
             Self::IdleDetection => 1,
+            Self::PluginObserve => 1,
         }
     }
 }
@@ -85,6 +90,10 @@ pub fn consent_set(
         }
     }
     set(&db, capability, agree).map_err(|e| e.to_string())?;
+    if capability == Capability::PluginObserve && !agree {
+        // Linked plugins stop at once, not at the next change.
+        app.state::<crate::observe::Observers>().close_all();
+    }
     let _ = app.emit("consent:changed", capability);
     Ok(())
 }

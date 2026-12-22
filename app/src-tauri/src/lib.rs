@@ -22,6 +22,7 @@ mod link;
 mod loosening;
 mod monitor;
 pub mod native;
+mod observe;
 pub mod open_hours;
 mod phone;
 mod plan_engine;
@@ -106,6 +107,7 @@ fn publish(app: &AppHandle, events: &[Event], snap: &Snapshot) {
         }
     }
     let _ = app.emit("timer:snapshot", snap);
+    observe::publish(app, snap);
     tray::update(app, snap);
     app.state::<keep_awake::KeepAwake>()
         .update(snap.away.is_some());
@@ -397,6 +399,7 @@ pub fn run() {
         .manage(phone::LastFailure::default())
         .manage(idle::Watch::default())
         .manage(hotkeys::Failed::default())
+        .manage(observe::Observers::default())
         .setup(|app| {
             let (db, error) = open_db(app);
             let _ = profiles::seed_builtins(&db);
@@ -419,6 +422,7 @@ pub fn run() {
             hotkeys::apply(app.handle(), hotkeys::enabled(&app.state::<Db>()));
             consent::sync_browser_link(app.handle(), &app.state::<Db>());
             native::spawn_server(app.handle().clone());
+            observe::spawn_server(app.handle().clone());
             Ok(())
         })
         // Closing the window hides it to the tray; the timer keeps running.

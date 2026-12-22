@@ -52,7 +52,7 @@ pub fn write_frame(w: &mut impl Write, data: &[u8]) -> io::Result<()> {
 }
 
 /// The pipe for this Windows user.
-fn pipe_name() -> String {
+pub(crate) fn pipe_name() -> String {
     let user: String = std::env::var("USERNAME")
         .unwrap_or_default()
         .chars()
