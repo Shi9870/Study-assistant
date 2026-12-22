@@ -133,6 +133,21 @@ mod tests {
     }
 
     #[test]
+    fn plugins_are_off_until_agreed_and_named_as_the_window_names_them() {
+        let db = Db::open_in_memory().unwrap();
+        assert!(!granted(&db, Capability::PluginObserve).unwrap());
+        assert_eq!(
+            serde_json::to_string(&Capability::PluginObserve).unwrap(),
+            "\"pluginObserve\""
+        );
+        assert_eq!(Capability::PluginObserve.key(), "consent.plugin_observe");
+        set(&db, Capability::PluginObserve, true).unwrap();
+        assert!(granted(&db, Capability::PluginObserve).unwrap());
+        // Agreeing to plugins says nothing about the other capabilities.
+        assert!(!granted(&db, Capability::BrowserExtension).unwrap());
+    }
+
+    #[test]
     fn consent_to_an_older_explanation_does_not_count() {
         let db = Db::open_in_memory().unwrap();
         let old = CAP.current_version() - 1;

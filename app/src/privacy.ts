@@ -6,7 +6,12 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
-export type Capability = "processMonitor" | "browserExtension" | "phoneReminder" | "idleDetection";
+export type Capability =
+  | "processMonitor"
+  | "browserExtension"
+  | "phoneReminder"
+  | "idleDetection"
+  | "pluginObserve";
 
 type Info = {
   /** Switch label. */
@@ -46,7 +51,8 @@ export const CAPABILITIES: Record<Capability, Info> = {
   },
   idleDetection: {
     label: "閒置偵測",
-    summary: "專注中太久沒有操作就自動暫停；離開一下時發現你回來了。關閉時不偵測。",
+    summary:
+      "專注中太久沒有操作就自動暫停；離開一下時發現你回來了。關閉時不偵測。",
     heading: "閒置偵測需要你的同意",
     paragraphs: [
       "啟用後，本程式每秒讀取一次「最後一次鍵盤或滑鼠輸入的時間」。只讀這個時間，不讀你按了哪個鍵、打了什麼字，也不讀滑鼠的位置。",
@@ -58,7 +64,8 @@ export const CAPABILITIES: Record<Capability, Info> = {
   },
   phoneReminder: {
     label: "手機提醒（Discord）",
-    summary: "離開一下的時間到了，用你自己的 Discord Bot 私訊你。關閉時不連網。",
+    summary:
+      "離開一下的時間到了，用你自己的 Discord Bot 私訊你。關閉時不連網。",
     heading: "手機提醒需要你的同意",
     paragraphs: [
       "啟用後，離開一下的時間到了，本程式會用你自己建立的 Discord Bot 私訊你一則固定內容的提醒，並在訊息上加一個 ⏩。提醒不包含離開的原因，也不包含其他資料。",
@@ -66,6 +73,19 @@ export const CAPABILITIES: Record<Capability, Info> = {
       "只會連線到 discord.com，而且只在離開一下的時間到了之後，以及你按「送出測試訊息」時。本程式不會開放任何連入的連線。",
       "Discord 會看到 Bot 送出的訊息與送出的時間。Bot 金鑰只存在 Windows 認證管理員，不寫入設定檔或紀錄；你的 Discord 使用者 ID 存在這台電腦的設定裡。",
       "你可以隨時在「設定」的隱私權限關閉它，關閉後立刻停止連線。Bot 金鑰可以用「清除金鑰」從認證管理員移除。不同意的話，手機提醒不會啟用，其他功能照常使用。",
+    ],
+  },
+  pluginObserve: {
+    label: "外掛讀取計時狀態",
+    summary: "讓桌面小精靈等外掛跟著計時器播放動畫。關閉時外掛讀不到任何資料。",
+    heading: "外掛讀取計時狀態需要你的同意",
+    paragraphs: [
+      "啟用後，這台電腦上的外掛（例如另外下載的桌面小精靈）可以連到本程式，讀取計時器的狀態，用來播放對應的動畫。",
+      "外掛讀得到：目前是閒置、專注、短休息、長休息、暫停、等待開始還是離開一下；這一段還剩多少時間；離開一下的原因（上廁所、洗澡、吃飯或其他）與時間是否已到；是否因為太久沒有操作而暫停。",
+      "外掛讀不到：任務、行事曆、封鎖的程式與網站、設定，或任何你輸入的文字。外掛也不能操作本程式：不能開始或暫停專注、不能解鎖，也不能提前結束。",
+      "連線只限這台電腦上你自己的 Windows 帳號，不經過網路，本程式也不會開放任何連入的網路連線。最多同時 4 個外掛。",
+      "本程式無法確認連線的是哪一個外掛：你的帳號下執行的任何程式，都讀得到上面列出的狀態。請只執行你信任的外掛。",
+      "你可以隨時在「設定」的隱私權限關閉它，已連線的外掛會立刻被中斷。不同意的話，外掛讀不到任何資料，其他功能照常使用。",
     ],
   },
 };
@@ -79,7 +99,10 @@ export async function getConsent(capability: Capability): Promise<boolean> {
 }
 
 /** Records the choice. Every window is told through "consent:changed". */
-export async function setConsent(capability: Capability, agree: boolean): Promise<boolean> {
+export async function setConsent(
+  capability: Capability,
+  agree: boolean,
+): Promise<boolean> {
   try {
     await invoke("consent_set", { capability, agree });
     return true;
