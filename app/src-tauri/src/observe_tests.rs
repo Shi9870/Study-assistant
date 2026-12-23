@@ -144,6 +144,10 @@ fn the_other_messages_look_as_the_protocol_says() {
         json(&Message::Error {}),
         serde_json::json!({ "type": "error" })
     );
+    assert_eq!(
+        json(&Message::Quit {}),
+        serde_json::json!({ "type": "quit" })
+    );
 }
 
 // ---- the hello --------------------------------------------------------------------
@@ -318,6 +322,38 @@ fn closing_all_sends_disabled_last() {
     assert_eq!(obs.linked(), 0);
 }
 
+#[test]
+fn quitting_sends_quit_last_to_every_link_and_lets_them_link_again() {
+    let obs = Observers::default();
+    let mut t = timer();
+    let a = obs.link(seen(&t, T0)).unwrap();
+    let b = obs.link(seen(&t, T0)).unwrap();
+    a.next();
+    obs.quit_all();
+    // b's state not yet written is dropped: quit is all it hears.
+    for m in [&a, &b] {
+        assert_eq!(
+            text(&m.next().unwrap()),
+            serde_json::json!({ "type": "quit" })
+        );
+        assert_eq!(m.next(), None);
+    }
+    assert_eq!(obs.linked(), 0);
+    // Nothing more reaches them, and a plugin may link again (the switch back on).
+    t.start(T0).unwrap();
+    obs.publish(&t.snapshot(T0), || true);
+    assert_eq!(a.next(), None);
+    let again = obs.link(seen(&t, T0)).unwrap();
+    assert_eq!(text(&again.next().unwrap())["state"], "focus");
+}
+
+#[test]
+fn quitting_with_nobody_linked_does_nothing() {
+    let obs = Observers::default();
+    obs.quit_all();
+    assert_eq!(obs.linked(), 0);
+}
+
 // ---- the real pipe ----------------------------------------------------------------
 
 #[cfg(windows)]
@@ -390,6 +426,22 @@ mod pipe {
         // Then the app hangs up.
         assert_eq!(read_frame(&mut c).unwrap(), None);
         server.join().unwrap();
+    }
+
+    #[test]
+    fn quitting_reaches_the_plugin_before_the_app_hangs_up() {
+        let name = unique_name("quit");
+        let obs = Arc::new(Observers::default());
+        let server = serve_once(&name, true, obs.clone());
+        let mut c = connect(&name);
+        write_frame(&mut c, br#"{"type":"hello","protocol":1}"#).unwrap();
+        read(&mut c);
+        read(&mut c);
+        obs.quit_all();
+        assert_eq!(read(&mut c), serde_json::json!({ "type": "quit" }));
+        assert_eq!(read_frame(&mut c).unwrap(), None);
+        server.join().unwrap();
+        assert_eq!(obs.linked(), 0);
     }
 
     #[test]

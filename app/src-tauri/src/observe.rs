@@ -86,6 +86,10 @@ pub enum Message {
     Busy {},
     /// Not a hello.
     Error {},
+    /// The user turned the desktop plugin off: a plugin this app started
+    /// quits, any other stops following. The link closes; linking again later
+    /// is allowed.
+    Quit {},
 }
 
 impl Message {
@@ -291,10 +295,24 @@ impl Observers {
         Self::finish_all(&mut self.lock());
     }
 
+    /// The user turned the desktop plugin off: every link gets `quit` and
+    /// closes. A state not yet written is dropped for it.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "the 桌面小精靈 switch calls it in a later commit")
+    )]
+    pub fn quit_all(&self) {
+        Self::finish_with(&mut self.lock(), Message::Quit {});
+    }
+
     fn finish_all(l: &mut Links) {
-        let disabled = Message::Disabled {}.bytes();
+        Self::finish_with(l, Message::Disabled {});
+    }
+
+    fn finish_with(l: &mut Links, last: Message) {
+        let last = last.bytes();
         for b in l.boxes.drain(..) {
-            b.finish(disabled.clone());
+            b.finish(last.clone());
         }
     }
 
