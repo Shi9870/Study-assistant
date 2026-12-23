@@ -5,7 +5,7 @@
 已接受（accepted）
 
 - 日期：2026-12-22
-- 修訂：2026-12-23 新增 `quit` 訊息（決策 11）
+- 修訂：2026-12-23 新增 `quit` 訊息（決策 11）；本程式啟動桌面小精靈的方式見 [ADR 0020](0020-start-the-desktop-sprite.md)
 - 相關：SPEC「外掛讀取計時狀態（F19）」與「安全性與隱私設計」的威脅模型、隱私原則；補充 [ADR 0007](0007-state-machine-single-time-source.md)（狀態機是唯一的時間來源）、[ADR 0001](0001-local-first.md)（本機優先）
 
 ## 背景
