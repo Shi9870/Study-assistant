@@ -2,14 +2,28 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { type Status, type SwitchDeps, errorText, exeText, switchOff, switchOn } from "../src/sprite-ui.ts";
+import {
+  type Status,
+  type SwitchDeps,
+  errorText,
+  exeText,
+  switchOff,
+  switchOn,
+} from "../src/sprite-ui.ts";
 
 const EXE = String.raw`C:\Users\me\AppData\Local\Programs\PomoChibi\pomo-chibi.exe`;
 const found: Status = { enabled: false, exe: EXE, found: "installed" };
 const missing: Status = { enabled: false, exe: null, found: null };
 
 /** Deps whose calls are written down. */
-function fake(over: { status?: Status; consented?: boolean; agree?: boolean; set?: (on: boolean) => Status } = {}) {
+function fake(
+  over: {
+    status?: Status;
+    consented?: boolean;
+    agree?: boolean;
+    set?: (on: boolean) => Status;
+  } = {},
+) {
   const calls: string[] = [];
   const d: SwitchDeps = {
     status: async () => (calls.push("status"), over.status ?? found),

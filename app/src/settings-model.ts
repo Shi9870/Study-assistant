@@ -4,7 +4,8 @@ import { parseIdleMinutes } from "./away.ts";
 import { fmt, parseDuration } from "./local-prefs.ts";
 import type { TimerConfig } from "./profiles-ui.ts";
 
-export type CategoryId = "timer" | "alerts" | "idle" | "hotkeys" | "blocking" | "phone" | "sprite" | "privacy";
+export type CategoryId =
+  "timer" | "alerts" | "idle" | "hotkeys" | "blocking" | "phone" | "sprite" | "privacy";
 
 /** Left-hand list, in order. `instant`: its switches apply at once, no 套用. */
 export const CATEGORIES: { id: CategoryId; label: string; instant: boolean }[] = [

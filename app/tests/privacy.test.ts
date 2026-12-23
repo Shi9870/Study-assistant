@@ -21,8 +21,7 @@ function body(source: string, head: string): string {
 }
 
 const camel = (s: string) => s[0].toLowerCase() + s.slice(1);
-const snakeToCamel = (s: string) =>
-  s.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase());
+const snakeToCamel = (s: string) => s.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase());
 
 test("every capability the app knows has a switch and an explanation, and no other", () => {
   const variants = [
@@ -36,9 +35,7 @@ const text = plugin.paragraphs.join("\n");
 
 test("the plugin text names every state a plugin can see", () => {
   const states = [
-    ...body(rust("observe.rs"), "pub enum ObservedState").matchAll(
-      /^\s*(\w+),/gm,
-    ),
+    ...body(rust("observe.rs"), "pub enum ObservedState").matchAll(/^\s*(\w+),/gm),
   ].map((m) => m[1]);
   const words: Record<string, string> = {
     Idle: "閒置",
@@ -51,28 +48,19 @@ test("the plugin text names every state a plugin can see", () => {
   };
   assert.deepEqual(states, Object.keys(words));
   for (const w of Object.values(words)) assert.ok(text.includes(w), w);
-  for (const w of ["上廁所", "洗澡", "吃飯", "其他"])
-    assert.ok(text.includes(w), w);
+  for (const w of ["上廁所", "洗澡", "吃飯", "其他"]) assert.ok(text.includes(w), w);
 });
 
 test("a new field for plugins needs a new explanation", () => {
   // What a plugin can read. Adding to it changes what the user agreed to:
   // say so in the text and bump PluginObserve's version in consent.rs.
-  const fields = [
-    ...body(rust("observe.rs"), "pub struct Observed").matchAll(/pub (\w+):/g),
-  ].map((m) => snakeToCamel(m[1]));
-  assert.deepEqual(fields, [
-    "state",
-    "remainingMs",
-    "totalMs",
-    "away",
-    "idlePaused",
-  ]);
-  const away = [
-    ...body(rust("observe.rs"), "pub struct ObservedAway").matchAll(
-      /pub (\w+):/g,
-    ),
-  ].map((m) => snakeToCamel(m[1]));
+  const fields = [...body(rust("observe.rs"), "pub struct Observed").matchAll(/pub (\w+):/g)].map(
+    (m) => snakeToCamel(m[1]),
+  );
+  assert.deepEqual(fields, ["state", "remainingMs", "totalMs", "away", "idlePaused"]);
+  const away = [...body(rust("observe.rs"), "pub struct ObservedAway").matchAll(/pub (\w+):/g)].map(
+    (m) => snakeToCamel(m[1]),
+  );
   assert.deepEqual(away, ["reason", "timeUp"]);
 });
 

@@ -7,11 +7,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
 export type Capability =
-  | "processMonitor"
-  | "browserExtension"
-  | "phoneReminder"
-  | "idleDetection"
-  | "pluginObserve";
+  "processMonitor" | "browserExtension" | "phoneReminder" | "idleDetection" | "pluginObserve";
 
 type Info = {
   /** Switch label. */
@@ -51,8 +47,7 @@ export const CAPABILITIES: Record<Capability, Info> = {
   },
   idleDetection: {
     label: "閒置偵測",
-    summary:
-      "專注中太久沒有操作就自動暫停；離開一下時發現你回來了。關閉時不偵測。",
+    summary: "專注中太久沒有操作就自動暫停；離開一下時發現你回來了。關閉時不偵測。",
     heading: "閒置偵測需要你的同意",
     paragraphs: [
       "啟用後，本程式每秒讀取一次「最後一次鍵盤或滑鼠輸入的時間」。只讀這個時間，不讀你按了哪個鍵、打了什麼字，也不讀滑鼠的位置。",
@@ -64,8 +59,7 @@ export const CAPABILITIES: Record<Capability, Info> = {
   },
   phoneReminder: {
     label: "手機提醒（Discord）",
-    summary:
-      "離開一下的時間到了，用你自己的 Discord Bot 私訊你。關閉時不連網。",
+    summary: "離開一下的時間到了，用你自己的 Discord Bot 私訊你。關閉時不連網。",
     heading: "手機提醒需要你的同意",
     paragraphs: [
       "啟用後，離開一下的時間到了，本程式會用你自己建立的 Discord Bot 私訊你一則固定內容的提醒，並在訊息上加一個 ⏩。提醒不包含離開的原因，也不包含其他資料。",
@@ -99,10 +93,7 @@ export async function getConsent(capability: Capability): Promise<boolean> {
 }
 
 /** Records the choice. Every window is told through "consent:changed". */
-export async function setConsent(
-  capability: Capability,
-  agree: boolean,
-): Promise<boolean> {
+export async function setConsent(capability: Capability, agree: boolean): Promise<boolean> {
   try {
     await invoke("consent_set", { capability, agree });
     return true;
