@@ -24,11 +24,12 @@ const values = (over: Partial<Values> = {}): Values => ({
   ...over,
 });
 
-test("the categories are the seven agreed ones, in order", () => {
+test("the categories are the agreed ones, in order", () => {
   assert.deepEqual(
     CATEGORIES.map((c) => c.label),
-    ["計時", "提醒", "離開與閒置", "快捷鍵", "封鎖", "手機提醒", "隱私權限"],
+    ["計時", "提醒", "離開與閒置", "快捷鍵", "封鎖", "手機提醒", "桌面小精靈", "隱私權限"],
   );
+  assert.ok(CATEGORIES.find((c) => c.id === "sprite")?.instant, "its switch applies at once");
 });
 
 test("a profile's timer fills the 計時 page", () => {

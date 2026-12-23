@@ -80,6 +80,22 @@
         </details>
       </section>
 
+      <section id="page-sprite" class="page" hidden>
+        <h2>桌面小精靈</h2>
+        <p class="hint left">開關立即生效，不需要按「套用」。</p>
+        <div class="privacy-row">
+          <div>
+            <span class="privacy-label">桌面小精靈</span>
+            <span class="hint left">打開後，本程式會啟動另外安裝的 PomoChibi，讓它跟著計時器播放動畫；結束本程式時它也會一起關閉。關閉開關時，它會收到結束的通知。</span>
+          </div>
+          <input id="sprite-enabled" class="switch" type="checkbox" role="switch" aria-label="桌面小精靈" />
+        </div>
+        <p class="hint left">需要「隱私權限」裡的「外掛讀取計時狀態」。還沒同意的話，打開時會先說明外掛讀得到什麼。</p>
+        <p id="sprite-exe" class="hint left"></p>
+        <button id="sprite-pick" class="small" type="button" hidden>選擇執行檔…</button>
+        <span id="sprite-msg" class="hint left" role="status"></span>
+      </section>
+
       <section id="page-privacy" class="page" hidden>
         <h2>隱私權限</h2>
         <p class="hint left">開關立即生效，不需要按「套用」。打開前會先說明會讀取什麼。</p>
