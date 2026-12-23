@@ -49,7 +49,7 @@ pub fn unregister(data_dir: &Path) -> Result<(), String> {
 }
 
 #[cfg(windows)]
-mod registry {
+pub(crate) mod registry {
     use windows::Win32::Foundation::{ERROR_FILE_NOT_FOUND, ERROR_SUCCESS};
     use windows::Win32::System::Registry::{
         HKEY, HKEY_CURRENT_USER, KEY_SET_VALUE, REG_OPTION_NON_VOLATILE, REG_SZ, RegCloseKey,

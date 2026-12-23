@@ -297,10 +297,6 @@ impl Observers {
 
     /// The user turned the desktop plugin off: every link gets `quit` and
     /// closes. A state not yet written is dropped for it.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "the 桌面小精靈 switch calls it in a later commit")
-    )]
     pub fn quit_all(&self) {
         Self::finish_with(&mut self.lock(), Message::Quit {});
     }

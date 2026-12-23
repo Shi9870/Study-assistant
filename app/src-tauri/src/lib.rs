@@ -41,6 +41,7 @@ pub mod services;
 pub mod sessions;
 mod settings_window;
 mod site_rules;
+mod sprite;
 mod stats;
 pub mod storage;
 pub mod timer;
@@ -423,6 +424,7 @@ pub fn run() {
             consent::sync_browser_link(app.handle(), &app.state::<Db>());
             native::spawn_server(app.handle().clone());
             observe::spawn_server(app.handle().clone());
+            sprite::launch_at_start(app.handle());
             Ok(())
         })
         // Closing the window hides it to the tray; the timer keeps running.
@@ -522,6 +524,9 @@ pub fn run() {
             intercept::unlock_begin,
             intercept::unlock_finish,
             attention::set_alert_prefs,
+            sprite::sprite_status,
+            sprite::sprite_set,
+            sprite::sprite_pick,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

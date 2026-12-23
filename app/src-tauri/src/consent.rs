@@ -91,11 +91,18 @@ pub fn consent_set(
     }
     set(&db, capability, agree).map_err(|e| e.to_string())?;
     if capability == Capability::PluginObserve && !agree {
-        // Linked plugins stop at once, not at the next change.
-        app.state::<crate::observe::Observers>().close_all();
+        plugins_withdrawn(&db, || app.state::<crate::observe::Observers>().close_all());
     }
     let _ = app.emit("consent:changed", capability);
     Ok(())
+}
+
+/// Consent for plugins withdrawn: linked plugins stop at once, not at the
+/// next change (a sprite this app started quits on `disabled`), and the
+/// 桌面小精靈 switch goes off, since it cannot work without it.
+fn plugins_withdrawn(db: &Db, close_links: impl FnOnce()) {
+    let _ = crate::sprite::save_on(db, false);
+    close_links();
 }
 
 /// At start: refresh the Chrome registration if consent stands (the exe may
@@ -145,6 +152,16 @@ mod tests {
         assert!(granted(&db, Capability::PluginObserve).unwrap());
         // Agreeing to plugins says nothing about the other capabilities.
         assert!(!granted(&db, Capability::BrowserExtension).unwrap());
+    }
+
+    #[test]
+    fn withdrawing_plugin_consent_closes_links_and_turns_the_sprite_off() {
+        let db = Db::open_in_memory().unwrap();
+        crate::sprite::save_on(&db, true).unwrap();
+        let mut closed = false;
+        plugins_withdrawn(&db, || closed = true);
+        assert!(closed);
+        assert!(!crate::sprite::saved_on(&db));
     }
 
     #[test]
