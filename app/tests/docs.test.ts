@@ -40,3 +40,17 @@ test("the SPEC names the exe, argument and registry key the app uses for the spr
   assert.ok(section.includes(`HKCU\\${constant("UNINSTALL_KEY")}`));
   assert.ok(section.includes("adr/0020-start-the-desktop-sprite.md"));
 });
+
+test("the SPEC states the shortest block's default and range the app uses", () => {
+  const rust = read("app/src-tauri/src/plan_settings.rs");
+  const def = rust.match(/fn default_min_block_min\(\) -> u32 \{\s*(\d+)\s*\}/)?.[1];
+  const range = rust.match(/pub const MIN_BLOCK_MIN: \(u32, u32\) = \((\d+), (\d+)\);/);
+  assert.ok(def && range, "default or range not found in plan_settings.rs");
+  const spec = read("docs/SPEC.md");
+  assert.ok(
+    spec.includes(`每段至少，預設 ${def} 分鐘，可設 ${range[1]}–${range[2]}`),
+    "SPEC 排程偏好 does not match plan_settings.rs",
+  );
+  assert.ok(read("CHANGELOG.md").includes(`預設 ${def} 分鐘`));
+  assert.ok(spec.includes("ADR 0018"));
+});
