@@ -14,6 +14,7 @@ import {
   PREF_FIELDS,
   exceptionText,
   planErrorText,
+  prefsDiffer,
   prefsPayload,
 } from "./plan-model.ts";
 
@@ -67,7 +68,7 @@ function changed(): boolean {
     JSON.stringify(availability) !== JSON.stringify(saved.availability) ||
     JSON.stringify(exceptions) !== JSON.stringify(saved.exceptions) ||
     !("ok" in prefs) ||
-    JSON.stringify(prefs.ok) !== JSON.stringify(saved.prefs) ||
+    prefsDiffer(prefs.ok, saved.prefs) ||
     pending !== null
   );
 }

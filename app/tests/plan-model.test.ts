@@ -9,6 +9,8 @@ import {
   exceptionText,
   formForTask,
   planErrorText,
+  PREF_FIELDS,
+  prefsDiffer,
   prefsPayload,
   taskMeta,
   taskPayload,
@@ -143,9 +145,21 @@ test("a missed deadline is pointed out until the task is done", () => {
 });
 
 test("preferences must be whole numbers in range", () => {
-  const ok = { dailyMaxRounds: "8", gapMin: "0", blockMaxRounds: "4", minFreeMin: "0" };
+  const ok = {
+    dailyMaxRounds: "8",
+    gapMin: "0",
+    blockMaxRounds: "4",
+    minFreeMin: "0",
+    minBlockMin: "45",
+  };
   assert.deepEqual(prefsPayload(ok), {
-    ok: { dailyMaxRounds: 8, gapMin: 0, blockMaxRounds: 4, minFreeMin: 0 },
+    ok: { dailyMaxRounds: 8, gapMin: 0, blockMaxRounds: 4, minFreeMin: 0, minBlockMin: 45 },
+  });
+  assert.deepEqual(prefsPayload({ ...ok, minBlockMin: "0" }), {
+    ok: { dailyMaxRounds: 8, gapMin: 0, blockMaxRounds: 4, minFreeMin: 0, minBlockMin: 0 },
+  });
+  assert.deepEqual(prefsPayload({ ...ok, minBlockMin: "241" }), {
+    error: "「每段至少」請填 0 到 240 分鐘",
   });
   assert.deepEqual(prefsPayload({ ...ok, dailyMaxRounds: "25" }), {
     error: "「每天最多」請填 1 到 24 輪",
@@ -156,6 +170,44 @@ test("preferences must be whole numbers in range", () => {
   assert.deepEqual(prefsPayload({ ...ok, minFreeMin: "30.5" }), {
     error: "「每天至少保留自由時間」請填 0 到 720 分鐘",
   });
+});
+
+test("preferences differ by value, not by the order the fields came in", () => {
+  const a = { dailyMaxRounds: 8, gapMin: 10, blockMaxRounds: 4, minFreeMin: 60, minBlockMin: 45 };
+  const reordered = {
+    minBlockMin: 45,
+    minFreeMin: 60,
+    blockMaxRounds: 4,
+    gapMin: 10,
+    dailyMaxRounds: 8,
+  };
+  assert.equal(prefsDiffer(a, reordered), false);
+  for (const f of PREF_FIELDS) {
+    assert.equal(prefsDiffer(a, { ...a, [f.key]: a[f.key] + 1 }), true, f.key);
+  }
+});
+
+test("the form's preference ranges are the ones the app checks", () => {
+  const rust = readFileSync(new URL("../src-tauri/src/plan_settings.rs", import.meta.url), "utf8");
+  const consts = Object.fromEntries(
+    [...rust.matchAll(/pub const (\w+): \(u32, u32\) = \((\d+), (\d+)\);/g)].map((m) => [
+      m[1],
+      [Number(m[2]), Number(m[3])],
+    ]),
+  );
+  const checked = [...rust.matchAll(/\("(\w+)", p\.\w+, (\w+)\)/g)].map((m) => [m[1], m[2]]);
+  assert.deepEqual(
+    checked.map(([field]) => field),
+    PREF_FIELDS.map((f) => f.key),
+  );
+  for (const [field, name] of checked) {
+    const f = PREF_FIELDS.find((p) => p.key === field);
+    assert.deepEqual([f?.min, f?.max], consts[name], field);
+  }
+  assert.equal(
+    planErrorText({ type: "outOfRange", field: "minBlockMin", min: 0, max: 240 }),
+    "「每段至少」請填 0 到 240",
+  );
 });
 
 test("date exceptions read as a date and what differs", () => {

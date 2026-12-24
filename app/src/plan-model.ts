@@ -147,6 +147,8 @@ export type Prefs = {
   gapMin: number;
   blockMaxRounds: number;
   minFreeMin: number;
+  /** The shortest block in minutes, its breaks included; 0 is no minimum. */
+  minBlockMin: number;
 };
 export type Exception = { date: string; windows: TimeWindow[] };
 export type PlanSettings = { availability: Availability; prefs: Prefs; exceptions: Exception[] };
@@ -159,7 +161,13 @@ export const PREF_FIELDS: PrefField[] = [
   { key: "gapMin", label: "時段之間至少間隔", unit: "分鐘", min: 0, max: 120 },
   { key: "blockMaxRounds", label: "連續最多", unit: "輪", min: 1, max: 12 },
   { key: "minFreeMin", label: "每天至少保留自由時間", unit: "分鐘", min: 0, max: 720 },
+  { key: "minBlockMin", label: "每段至少", unit: "分鐘", min: 0, max: 240 },
 ];
+
+/** Whether two sets of preferences differ in any field. */
+export function prefsDiffer(a: Prefs, b: Prefs): boolean {
+  return PREF_FIELDS.some((f) => a[f.key] !== b[f.key]);
+}
 
 export function prefsPayload(
   values: Record<keyof Prefs, string>,
