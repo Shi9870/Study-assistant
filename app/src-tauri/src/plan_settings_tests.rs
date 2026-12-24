@@ -24,6 +24,7 @@ fn defaults_are_the_agreed_ones() {
             gap_min: 10,
             block_max_rounds: 4,
             min_free_min: 60,
+            min_block_min: 45,
         }
     );
     assert!(check_availability(&a).is_ok());
@@ -71,8 +72,14 @@ fn every_preference_has_a_range_and_zero_free_time_is_allowed() {
         gap_min: 0,
         block_max_rounds: 12,
         min_free_min: 0,
+        min_block_min: 0,
     };
     assert_eq!(check_prefs(&ok), Ok(ok));
+    let longest = Prefs {
+        min_block_min: 240,
+        ..Prefs::default()
+    };
+    assert_eq!(check_prefs(&longest), Ok(longest));
     let out = |p: Prefs, field: &str, min: u32, max: u32| {
         assert_eq!(
             check_prefs(&p),
@@ -112,6 +119,44 @@ fn every_preference_has_a_range_and_zero_free_time_is_allowed() {
         0,
         720,
     );
+    out(
+        Prefs {
+            min_block_min: 241,
+            ..d
+        },
+        "minBlockMin",
+        0,
+        240,
+    );
+}
+
+#[test]
+fn settings_saved_before_the_shortest_block_keep_their_values() {
+    let db = Db::open_in_memory().unwrap();
+    db.set_setting(
+        PREFS_KEY,
+        r#"{"dailyMaxRounds":6,"gapMin":15,"blockMaxRounds":3,"minFreeMin":30}"#,
+    )
+    .unwrap();
+    assert_eq!(
+        prefs(&db).unwrap(),
+        Prefs {
+            daily_max_rounds: 6,
+            gap_min: 15,
+            block_max_rounds: 3,
+            min_free_min: 30,
+            min_block_min: 45,
+        }
+    );
+    // Once saved, it is written out with the rest.
+    let saved = save_prefs(&db, &prefs(&db).unwrap()).unwrap();
+    assert!(
+        db.get_setting(PREFS_KEY)
+            .unwrap()
+            .unwrap()
+            .contains(r#""minBlockMin":45"#)
+    );
+    assert_eq!(prefs(&db).unwrap(), saved);
 }
 
 #[test]

@@ -40,6 +40,30 @@ impl EngineTask {
         let n = Millis::from(rounds);
         n * self.focus_ms + (n - 1).max(0) * self.short_break_ms
     }
+
+    /// The fewest rounds a block may have with `left` rounds to go: enough
+    /// to last `min_block`. If no block the limits allow lasts that long,
+    /// the longest they allow; so work left that is shorter than the
+    /// minimum is still planned, as one block.
+    fn least_rounds(&self, left: u32, block_max: u32, min_block: Millis) -> u32 {
+        let most = left.min(block_max);
+        (1..=most)
+            .find(|&k| self.block_ms(k) >= min_block)
+            .unwrap_or(most)
+    }
+
+    /// The rounds of the next block: what is left cut into as few blocks as
+    /// the limit allows, all about as long (5 rounds at most 4 a block: 3
+    /// then 2, not 4 then 1). If such a block would be shorter than
+    /// `min_block`, as long as the limit allows instead.
+    fn target_rounds(&self, left: u32, block_max: u32, min_block: Millis) -> u32 {
+        let even = left.div_ceil(left.div_ceil(block_max));
+        if self.block_ms(even) >= min_block {
+            even
+        } else {
+            left.min(block_max)
+        }
+    }
 }
 
 /// A block already in the plan: it takes room and counts against the limits.
@@ -273,22 +297,22 @@ fn preferred_span(day: &Day, p: Preferred) -> Span {
 
 // ---- placing ----------------------------------------------------------------
 
-/// The earliest start in `day` (inside `within`, if given) where at least
-/// one round fits, with as many rounds as fit there.
+/// The earliest start in `day` (inside `within`, if given) where a block
+/// of `least` to `most` rounds fits, with as many rounds as fit there.
 fn find(
     day: &Day,
     t: &EngineTask,
-    left: u32,
-    block_max: u32,
+    most: u32,
+    least: u32,
     within: Option<Span>,
 ) -> Option<(Millis, u32)> {
-    let most = left.min(block_max).min(day.rounds_left);
+    let most = most.min(day.rounds_left);
     day.free.iter().find_map(|&(a, b)| {
         let s = within.map_or(a, |(from, _)| a.max(from));
         if within.is_some_and(|(_, to)| s >= to) || s >= b {
             return None;
         }
-        (1..=most).rev().find_map(|k| {
+        (least..=most).rev().find_map(|k| {
             let end = s + t.block_ms(k);
             let fits =
                 end <= b && t.block_ms(k) <= day.ms_left && t.deadline.is_none_or(|dl| end <= dl);
@@ -307,6 +331,7 @@ fn run(input: &Input, base: &[Day], order: &[usize], moved: &BTreeMap<usize, Vec
     let mut days = base.to_vec();
     let gap = Millis::from(input.prefs.gap_min) * MINUTE;
     let block_max = input.prefs.block_max_rounds;
+    let min_block = Millis::from(input.prefs.min_block_min) * MINUTE;
     let mut blocks = Vec::new();
     let mut placed = vec![0; input.tasks.len()];
     for &i in order {
@@ -314,13 +339,20 @@ fn run(input: &Input, base: &[Day], order: &[usize], moved: &BTreeMap<usize, Vec
         let mut left = t.rounds_left;
         for day in days.iter_mut() {
             while left > 0 && day.rounds_left > 0 {
-                let in_pref = t
-                    .preferred
-                    .and_then(|p| find(day, t, left, block_max, Some(preferred_span(day, p))));
-                let Some((start, k)) = in_pref.or_else(|| find(day, t, left, block_max, None))
-                else {
+                let least = t.least_rounds(left, block_max, min_block);
+                let target = t.target_rounds(left, block_max, min_block);
+                // A whole block first, in the preferred time and then at any
+                // time; only then a shorter one, the same way round.
+                let pref = t.preferred.map(|p| preferred_span(day, p));
+                let found = pref
+                    .and_then(|span| find(day, t, target, target, Some(span)))
+                    .or_else(|| find(day, t, target, target, None))
+                    .or_else(|| pref.and_then(|span| find(day, t, target, least, Some(span))))
+                    .or_else(|| find(day, t, target, least, None));
+                let Some((start, k)) = found else {
                     break;
                 };
+                let in_pref = pref.is_some_and(|(from, to)| from <= start && start < to);
                 let end = start + t.block_ms(k);
                 day.free = subtract(&day.free, (start - gap, end + gap));
                 day.ms_left -= t.block_ms(k);
@@ -334,7 +366,7 @@ fn run(input: &Input, base: &[Day], order: &[usize], moved: &BTreeMap<usize, Vec
                     reasons.push(Reason::Deadline { deadline_ms });
                 }
                 if let Some(p) = t.preferred {
-                    reasons.push(if in_pref.is_some() {
+                    reasons.push(if in_pref {
                         Reason::Preferred { preferred: p }
                     } else {
                         Reason::PreferredFull { preferred: p }

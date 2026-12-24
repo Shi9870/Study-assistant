@@ -62,6 +62,14 @@ pub struct Prefs {
     /// Minutes of the available time kept unplanned each day. Busy events
     /// and planned focus do not count as free.
     pub min_free_min: u32,
+    /// The shortest block in minutes, its breaks included; 0 is no minimum.
+    /// Settings saved before it existed read the default.
+    #[serde(default = "default_min_block_min")]
+    pub min_block_min: u32,
+}
+
+fn default_min_block_min() -> u32 {
+    45
 }
 
 impl Default for Prefs {
@@ -71,6 +79,7 @@ impl Default for Prefs {
             gap_min: 10,
             block_max_rounds: 4,
             min_free_min: 60,
+            min_block_min: default_min_block_min(),
         }
     }
 }
@@ -80,6 +89,7 @@ pub const DAILY_MAX_ROUNDS: (u32, u32) = (1, 24);
 pub const GAP_MIN: (u32, u32) = (0, 120);
 pub const BLOCK_MAX_ROUNDS: (u32, u32) = (1, 12);
 pub const MIN_FREE_MIN: (u32, u32) = (0, 720);
+pub const MIN_BLOCK_MIN: (u32, u32) = (0, 240);
 
 #[derive(Debug, PartialEq, Eq, Serialize)]
 #[serde(
@@ -169,6 +179,7 @@ pub fn check_prefs(p: &Prefs) -> Result<Prefs, PlanSettingsError> {
         ("gapMin", p.gap_min, GAP_MIN),
         ("blockMaxRounds", p.block_max_rounds, BLOCK_MAX_ROUNDS),
         ("minFreeMin", p.min_free_min, MIN_FREE_MIN),
+        ("minBlockMin", p.min_block_min, MIN_BLOCK_MIN),
     ];
     for (field, value, (min, max)) in fields {
         if !(min..=max).contains(&value) {

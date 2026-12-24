@@ -123,13 +123,14 @@ fn a_block_fills_the_daily_cap_and_keeps_the_free_time() {
 
 #[test]
 fn rounds_continue_on_the_following_days() {
+    // 10 rounds need three blocks of at most 4: 4, then the 6 left as 3 + 3.
     let p = setup().plan(&[task(1, 10)]);
     assert_eq!(
         spans(&p),
         [
             (1, at(11, 19, 0), at(11, 20, 55), 4),
-            (1, at(12, 19, 0), at(12, 20, 55), 4),
-            (1, at(13, 19, 0), at(13, 19, 55), 2),
+            (1, at(12, 19, 0), at(12, 20, 25), 3),
+            (1, at(13, 19, 0), at(13, 20, 25), 3),
         ]
     );
 }
@@ -156,6 +157,7 @@ fn the_free_time_is_one_total_for_the_day_not_one_per_window() {
         gap_min: 0,
         block_max_rounds: 12,
         min_free_min: 60,
+        min_block_min: 0,
     };
     let hour = EngineTask {
         focus_ms: 60 * MINUTE,
@@ -378,8 +380,12 @@ fn confirmed_blocks_take_room_and_count_against_the_limits() {
     // 180 - 55 - 60 = 65 minutes left: 2 rounds, after the gap.
     let p = s.plan(&[task(1, 4)]);
     assert_eq!(on(&p, 11), [(1, at(11, 20, 5), at(11, 21, 0), 2)]);
-    // A daily maximum of 3 leaves one round.
+    // A daily maximum of 3 leaves one round: 25 minutes, shorter than the
+    // 45-minute block, so none today. With no minimum it is planned.
     s.prefs.daily_max_rounds = 3;
+    let p = s.plan(&[task(1, 4)]);
+    assert!(on(&p, 11).is_empty());
+    s.prefs.min_block_min = 0;
     let p = s.plan(&[task(1, 4)]);
     assert_eq!(on(&p, 11), [(1, at(11, 20, 5), at(11, 20, 30), 1)]);
 }
@@ -484,4 +490,190 @@ fn the_same_input_gives_the_same_proposal() {
     let mut reversed = tasks.to_vec();
     reversed.reverse();
     assert_eq!(s.plan(&tasks), s.plan(&reversed));
+}
+
+// ---- the shortest block, even splits, whole blocks first ---------------------
+
+#[test]
+fn a_gap_too_short_for_the_shortest_block_is_left_alone() {
+    let mut s = setup();
+    // 19:00-19:25 is free before the gap: room for one 25-minute round only.
+    s.busy = vec![(at(11, 19, 35), at(11, 20, 0))];
+    let p = s.plan(&[task(1, 4)]);
+    // The cap is 180 - 25 - 60 = 95 minutes: 3 rounds from 20:10. The last
+    // round is all that is left, so it goes on its own on Tuesday.
+    assert_eq!(
+        spans(&p),
+        [
+            (1, at(11, 20, 10), at(11, 21, 35), 3),
+            (1, at(12, 19, 0), at(12, 19, 25), 1),
+        ]
+    );
+    // With no minimum the short gap takes a round, as before.
+    s.prefs.min_block_min = 0;
+    assert_eq!(
+        on(&s.plan(&[task(1, 4)]), 11)[0],
+        (1, at(11, 19, 0), at(11, 19, 25), 1)
+    );
+}
+
+#[test]
+fn work_shorter_than_the_shortest_block_is_still_planned() {
+    let p = setup().plan(&[task(1, 1)]);
+    assert_eq!(spans(&p), [(1, at(11, 19, 0), at(11, 19, 25), 1)]);
+    assert!(p.shortfalls.is_empty());
+}
+
+#[test]
+fn limits_that_rule_out_the_minimum_lower_it() {
+    let mut s = setup();
+    s.prefs.min_free_min = 0;
+    // One round a block, 25 minutes: never 45, so 25 is the shortest.
+    s.prefs.block_max_rounds = 1;
+    let p = s.plan(&[task(1, 3)]);
+    assert_eq!(
+        on(&p, 11),
+        [
+            (1, at(11, 19, 0), at(11, 19, 25), 1),
+            (1, at(11, 19, 35), at(11, 20, 0), 1),
+            (1, at(11, 20, 10), at(11, 20, 35), 1),
+        ]
+    );
+}
+
+#[test]
+fn rounds_are_split_into_even_blocks() {
+    let mut s = setup();
+    s.prefs.min_free_min = 0;
+    // 5 rounds at most 4 a block: 3 + 2, not 4 + 1.
+    let p = s.plan(&[task(1, 5)]);
+    assert_eq!(
+        on(&p, 11),
+        [
+            (1, at(11, 19, 0), at(11, 20, 25), 3),
+            (1, at(11, 20, 35), at(11, 21, 30), 2),
+        ]
+    );
+    // 9 rounds on a day off with room for whole blocks: 3 + 3 + 3 (the
+    // daily maximum raised, or it would cut the third block).
+    s.prefs.daily_max_rounds = 12;
+    let rounds: Vec<u32> = s
+        .plan_with(at(16, 8, 0), day(16), &[task(1, 9)], &as_utc)
+        .blocks
+        .iter()
+        .map(|b| b.rounds)
+        .collect();
+    assert_eq!(rounds, [3, 3, 3]);
+}
+
+#[test]
+fn even_blocks_give_way_to_a_long_shortest_block() {
+    let mut s = setup();
+    s.prefs.min_free_min = 0;
+    // A 2-hour minimum: at most 4 rounds (115 minutes) is the shortest, so
+    // 5 rounds are 4 + 1, the 1 being all that is left.
+    s.prefs.min_block_min = 120;
+    let p = s.plan(&[task(1, 5)]);
+    assert_eq!(
+        on(&p, 11),
+        [
+            (1, at(11, 19, 0), at(11, 20, 55), 4),
+            (1, at(11, 21, 5), at(11, 21, 30), 1),
+        ]
+    );
+}
+
+#[test]
+fn a_whole_block_goes_before_an_earlier_shorter_one() {
+    let mut s = setup();
+    s.prefs.min_free_min = 0;
+    // 19:00-19:55 fits 2 rounds, 20:30-22:00 fits all 3.
+    s.busy = vec![(at(11, 20, 5), at(11, 20, 20))];
+    let p = s.plan(&[task(1, 3)]);
+    assert_eq!(spans(&p), [(1, at(11, 20, 30), at(11, 21, 55), 3)]);
+}
+
+#[test]
+fn a_whole_block_goes_before_the_preferred_time() {
+    let mut s = setup();
+    s.prefs.min_free_min = 0;
+    // Saturday morning has 09:00-09:50 free: one round, not the whole 4.
+    s.busy = vec![(at(16, 10, 0), at(16, 12, 0))];
+    let morning = EngineTask {
+        preferred: Some(Preferred::Morning),
+        ..task(1, 4)
+    };
+    let p = s.plan_with(at(16, 8, 0), day(16), &[morning], &as_utc);
+    assert_eq!(spans(&p), [(1, at(16, 14, 0), at(16, 15, 55), 4)]);
+    assert!(p.blocks[0].reasons.contains(&Reason::PreferredFull {
+        preferred: Preferred::Morning
+    }));
+}
+
+#[test]
+fn fifty_minute_rounds_meet_the_shortest_block_alone() {
+    let mut s = setup();
+    s.prefs.min_free_min = 0;
+    // 19:00-19:50 and 20:40-22:00 are free: neither fits 2 rounds (110).
+    s.busy = vec![(at(11, 20, 0), at(11, 20, 30))];
+    let fifty = EngineTask {
+        focus_ms: 50 * MINUTE,
+        short_break_ms: 10 * MINUTE,
+        ..task(1, 2)
+    };
+    let p = s.plan(&[fifty]);
+    assert_eq!(
+        spans(&p),
+        [
+            (1, at(11, 19, 0), at(11, 19, 50), 1),
+            (1, at(11, 20, 40), at(11, 21, 30), 1),
+        ]
+    );
+}
+
+#[test]
+fn a_long_minimum_waits_for_room_for_the_longest_block() {
+    let mut s = setup();
+    s.prefs.min_free_min = 0;
+    // A 2-hour minimum is more than 4 rounds (115 minutes): 4 rounds is the
+    // shortest. Monday's 19:00-20:25 fits only 3, so the 4 go to Tuesday.
+    s.busy = vec![(at(11, 20, 35), at(11, 22, 0))];
+    s.prefs.min_block_min = 120;
+    let p = s.plan(&[task(1, 4)]);
+    assert_eq!(spans(&p), [(1, at(12, 19, 0), at(12, 20, 55), 4)]);
+}
+
+#[test]
+fn an_even_block_that_lasts_the_minimum_is_kept() {
+    let mut s = setup();
+    s.prefs.min_free_min = 0;
+    // A 1-hour minimum: 3 + 2 (85 then 55 minutes) beats 4 + 1; the 2 are
+    // all that is left by then.
+    let even = [
+        (1, at(11, 19, 0), at(11, 20, 25), 3),
+        (1, at(11, 20, 35), at(11, 21, 30), 2),
+    ];
+    s.prefs.min_block_min = 60;
+    assert_eq!(on(&s.plan(&[task(1, 5)]), 11), even);
+    // Exactly as long as the minimum (3 rounds, 85 minutes) still counts.
+    s.prefs.min_block_min = 85;
+    assert_eq!(on(&s.plan(&[task(1, 5)]), 11), even);
+}
+
+#[test]
+fn a_block_exactly_as_long_as_the_minimum_is_allowed() {
+    let mut s = setup();
+    s.prefs.min_free_min = 0;
+    // 2 rounds are 55 minutes, the minimum. 19:00-19:55 fits 2, and
+    // 20:30-22:00 fits 3.
+    s.prefs.min_block_min = 55;
+    s.busy = vec![(at(11, 20, 5), at(11, 20, 20))];
+    let p = s.plan(&[task(1, 6)]);
+    assert_eq!(
+        on(&p, 11),
+        [
+            (1, at(11, 19, 0), at(11, 19, 55), 2),
+            (1, at(11, 20, 30), at(11, 21, 55), 3),
+        ]
+    );
 }
