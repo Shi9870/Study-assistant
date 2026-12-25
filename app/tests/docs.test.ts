@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
+import { LUNCH_EXAMPLE, keptText, protectedText } from "../src/plan-model.ts";
 
 const root = new URL("../../", import.meta.url);
 const read = (path: string) => readFileSync(new URL(path, root), "utf8");
@@ -78,4 +79,22 @@ test("the SPEC states the event buffer's and the gap's defaults and ranges the a
   assert.ok(
     changelog.includes(`預設 ${def("event_buffer_min")} 分鐘，可設 ${buffer?.[1]}–${buffer?.[2]}`),
   );
+});
+
+test("the SPEC states the protected time limits and the lunch example the app uses", () => {
+  const rust = read("app/src-tauri/src/plan_settings.rs");
+  const value = (name: string) => {
+    const m = new RegExp(`pub const ${name}: \\w+ = (\\d+);`).exec(rust);
+    assert.ok(m, name);
+    return m[1];
+  };
+  const spec = read("docs/SPEC.md");
+  assert.ok(spec.includes(`保留時間（選填，預設沒有，最多 ${value("MAX_PROTECTED")} 條）`));
+  assert.ok(spec.includes(`名稱（可不填，最多 ${value("MAX_PROTECTED_NAME")} 字）`));
+  assert.ok(spec.includes(`${value("MIN_KEEP_MIN")} 分鐘到範圍的長度`));
+  assert.ok(spec.includes(`「${protectedText(LUNCH_EXAMPLE)}」`), "the lunch example");
+  assert.ok(spec.includes("adr/0021-protected-time.md"));
+  const changelog = read("CHANGELOG.md");
+  assert.ok(changelog.includes(`最多 ${value("MAX_PROTECTED")} 條`));
+  assert.ok(changelog.includes(`「每天 ${keptText(LUNCH_EXAMPLE)}」`), "the lunch example");
 });
