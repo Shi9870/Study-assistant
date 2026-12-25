@@ -160,7 +160,7 @@ export type PrefField = { key: keyof Prefs; label: string; unit: string; min: nu
 /** The same ranges the app checks. */
 export const PREF_FIELDS: PrefField[] = [
   { key: "dailyMaxRounds", label: "每天最多", unit: "輪", min: 1, max: 24 },
-  { key: "gapMin", label: "時段之間至少間隔", unit: "分鐘", min: 0, max: 120 },
+  { key: "gapMin", label: "讀書時段之間至少間隔", unit: "分鐘", min: 0, max: 120 },
   { key: "eventBufferMin", label: "行程前後緩衝", unit: "分鐘", min: 0, max: 120 },
   { key: "blockMaxRounds", label: "連續最多", unit: "輪", min: 1, max: 12 },
   { key: "minFreeMin", label: "每天至少保留自由時間", unit: "分鐘", min: 0, max: 720 },

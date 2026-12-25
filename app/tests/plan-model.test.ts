@@ -183,7 +183,7 @@ test("preferences must be whole numbers in range", () => {
     error: "「每天最多」請填 1 到 24 輪",
   });
   assert.deepEqual(prefsPayload({ ...ok, gapMin: "" }), {
-    error: "「時段之間至少間隔」請填 0 到 120 分鐘",
+    error: "「讀書時段之間至少間隔」請填 0 到 120 分鐘",
   });
   assert.deepEqual(prefsPayload({ ...ok, minFreeMin: "30.5" }), {
     error: "「每天至少保留自由時間」請填 0 到 720 分鐘",
@@ -254,7 +254,7 @@ test("planning errors have their own words, others fall back to the calendar's",
   assert.equal(planErrorText({ type: "invalidRounds", max: 100 }), "預估輪數請填 1 到 100");
   assert.equal(
     planErrorText({ type: "outOfRange", field: "gapMin", min: 0, max: 120 }),
-    "「時段之間至少間隔」請填 0 到 120",
+    "「讀書時段之間至少間隔」請填 0 到 120",
   );
   assert.equal(planErrorText({ type: "invalidDate", maxDays: 366 }), "日期要在今天到 366 天後之間");
   assert.equal(planErrorText({ type: "invalidDate" }), "日期格式不對");
@@ -281,4 +281,13 @@ test("the title boxes never stop a title the app would take", () => {
   assert.equal(maxlength("task-title"), 2 * MAX_TITLE);
   assert.equal(maxlength("own-title"), 2 * MAX_EVENT_TITLE);
   assert.equal(maxlength("own-location"), 2 * MAX_EVENT_LOCATION);
+});
+
+test("the planning settings' hints name the fields by their labels", () => {
+  const html = readFileSync(new URL("../calendar.html", import.meta.url), "utf8");
+  const prefs = /<h3>排程偏好<\/h3>([\s\S]*?)<h3>/.exec(html)?.[1] ?? "";
+  const named = [...prefs.matchAll(/「([^」]+)」/g)].map((m) => m[1]);
+  const labels = PREF_FIELDS.map((f) => f.label);
+  assert.ok(named.includes("行程前後緩衝"), prefs);
+  for (const name of named) assert.ok(labels.includes(name), name);
 });
