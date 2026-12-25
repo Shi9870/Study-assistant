@@ -213,7 +213,12 @@ async function save() {
   }
   if (!saved) return;
   try {
-    await invoke<PlanSettings>("plan_settings_set", { availability, prefs: prefs.ok });
+    await invoke<PlanSettings>("plan_settings_set", {
+      availability,
+      prefs: prefs.ok,
+      // Kept as stored until 排程設定 can edit them.
+      protected: saved.protected,
+    });
     const kept = new Set(exceptions.map((e) => e.date));
     for (const old of saved.exceptions) {
       if (!kept.has(old.date)) await invoke("plan_exception_delete", { date: old.date });

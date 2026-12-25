@@ -9,7 +9,7 @@ use chrono::{Duration, NaiveDate, NaiveDateTime};
 use serde::{Deserialize, Serialize};
 
 use crate::open_hours::is_weekend;
-use crate::plan_settings::{Availability, Prefs};
+use crate::plan_settings::{Availability, Prefs, Protected, ProtectedDays};
 use crate::plan_tasks::{Preferred, Priority};
 use crate::services::Window;
 use crate::timer::Millis;
@@ -86,6 +86,8 @@ pub struct Input<'a> {
     pub busy: &'a [(Millis, Millis)],
     pub planned: &'a [Planned],
     pub prefs: Prefs,
+    /// Time kept for other things, such as lunch.
+    pub protected: &'a [Protected],
     pub tasks: &'a [EngineTask],
 }
 
@@ -115,6 +117,14 @@ pub enum Reason {
     /// Moved ahead of these tasks (later or no deadline) to meet its own.
     AheadForDeadline {
         passed: Vec<i64>,
+    },
+    /// Later than it could have been, to keep this protected time: the
+    /// rule as it was when planned.
+    Protected {
+        name: String,
+        start_min: u16,
+        end_min: u16,
+        keep_min: u16,
     },
 }
 
@@ -206,7 +216,41 @@ fn wall(d: NaiveDate, minutes: u16) -> NaiveDateTime {
     d.and_hms_opt(0, 0, 0).unwrap_or_default() + Duration::minutes(minutes.into())
 }
 
+fn longest(spans: &[Span]) -> Millis {
+    spans.iter().map(|(a, b)| b - a).max().unwrap_or(0)
+}
+
 // ---- days -----------------------------------------------------------------
+
+/// One protected time on one day.
+#[derive(Clone, Debug)]
+struct Guard {
+    /// Its rule in `Input::protected`.
+    rule: usize,
+    /// The range, from the day's start point on.
+    span: Span,
+    keep: Millis,
+    /// What is not kept: events with their buffers and planned blocks
+    /// (their gaps are kept time).
+    taken: Vec<Span>,
+}
+
+impl Guard {
+    /// Whether a new block at `(s, e)` still leaves the kept minutes in one
+    /// piece. A block outside the range always does; one inside a range
+    /// that is already too short never does, as it only takes more.
+    fn allows(&self, (s, e): Span) -> bool {
+        if e <= self.span.0 || self.span.1 <= s {
+            return true;
+        }
+        let free = self
+            .taken
+            .iter()
+            .chain([&(s, e)])
+            .fold(vec![self.span], |free, &t| subtract(&free, t));
+        longest(&free) >= self.keep
+    }
+}
 
 #[derive(Clone, Debug)]
 struct Day {
@@ -217,12 +261,23 @@ struct Day {
     rounds_left: u32,
     /// Morning, afternoon and evening of this day.
     preferred: [Span; 3],
+    guards: Vec<Guard>,
+}
+
+impl Day {
+    fn allows(&self, block: Span) -> bool {
+        self.guards.iter().all(|g| g.allows(block))
+    }
+}
+
+fn is_day_off(input: &Input, d: NaiveDate) -> bool {
+    is_weekend(d) || input.holidays.contains(&d)
 }
 
 fn windows_of<'a>(input: &'a Input, d: NaiveDate) -> &'a [Window] {
     if let Some(ws) = input.exceptions.get(&d) {
         ws
-    } else if is_weekend(d) || input.holidays.contains(&d) {
+    } else if is_day_off(input, d) {
         &input.availability.day_off
     } else {
         &input.availability.weekday
@@ -248,6 +303,16 @@ fn days(input: &Input, local: &impl Fn(NaiveDateTime) -> Option<Millis>) -> Vec<
             .iter()
             .map(|&(a, b)| (a - buffer, b + buffer))
             .chain(input.planned.iter().map(|p| (p.start - gap, p.end + gap)))
+            .collect(),
+    );
+    // Not kept for a protected time: an event's buffer is for getting
+    // there, but the gap after a study block can be lunch.
+    let not_kept = merge(
+        input
+            .busy
+            .iter()
+            .map(|&(a, b)| (a - buffer, b + buffer))
+            .chain(input.planned.iter().map(|p| (p.start, p.end)))
             .collect(),
     );
     (0..HORIZON_DAYS)
@@ -286,11 +351,38 @@ fn days(input: &Input, local: &impl Fn(NaiveDateTime) -> Option<Millis>) -> Vec<
                 .iter()
                 .fold(windows.clone(), |free, &span| subtract(&free, span));
             let at = |h: u16| instant(local, wall(d, h * 60)).unwrap_or_default();
+            let day_off = is_day_off(input, d);
+            let guards = input
+                .protected
+                .iter()
+                .enumerate()
+                .filter(|(_, p)| match p.days {
+                    ProtectedDays::Every => true,
+                    ProtectedDays::Weekday => !day_off,
+                    ProtectedDays::DayOff => day_off,
+                })
+                .filter_map(|(rule, p)| {
+                    let a = instant(local, wall(d, p.start_min))?.max(start);
+                    let b = instant(local, wall(d, p.end_min))?;
+                    (b > a).then_some((rule, p, (a, b)))
+                })
+                .map(|(rule, p, span)| Guard {
+                    rule,
+                    span,
+                    keep: Millis::from(p.keep_min) * MINUTE,
+                    taken: not_kept
+                        .iter()
+                        .copied()
+                        .filter(|&(x, y)| x < span.1 && span.0 < y)
+                        .collect(),
+                })
+                .collect();
             Day {
                 free,
                 ms_left: (available - taken - min_free).max(0),
                 rounds_left: input.prefs.daily_max_rounds.saturating_sub(planned_rounds),
                 preferred: [(at(0), at(12)), (at(12), at(18)), (at(18), at(24))],
+                guards,
             }
         })
         .collect()
@@ -307,27 +399,57 @@ fn preferred_span(day: &Day, p: Preferred) -> Span {
 // ---- placing ----------------------------------------------------------------
 
 /// The earliest start in `day` (inside `within`, if given) where a block
-/// of `least` to `most` rounds fits, with as many rounds as fit there.
+/// of `least` to `most` rounds fits, with as many rounds as fit there. With
+/// `guarded`, the block must also leave every protected time its minutes:
+/// starts after the first free moment are tried on whole five minutes.
 fn find(
     day: &Day,
     t: &EngineTask,
     most: u32,
     least: u32,
     within: Option<Span>,
+    guarded: bool,
 ) -> Option<(Millis, u32)> {
     let most = most.min(day.rounds_left);
+    if least > most {
+        return None;
+    }
+    let fits = |s: Millis, k: u32, b: Millis| {
+        let end = s + t.block_ms(k);
+        end <= b && t.block_ms(k) <= day.ms_left && t.deadline.is_none_or(|dl| end <= dl)
+    };
     day.free.iter().find_map(|&(a, b)| {
-        let s = within.map_or(a, |(from, _)| a.max(from));
-        if within.is_some_and(|(_, to)| s >= to) || s >= b {
-            return None;
-        }
-        (least..=most).rev().find_map(|k| {
-            let end = s + t.block_ms(k);
-            let fits =
-                end <= b && t.block_ms(k) <= day.ms_left && t.deadline.is_none_or(|dl| end <= dl);
-            fits.then_some((s, k))
-        })
+        let first = within.map_or(a, |(from, _)| a.max(from));
+        let to = within.map_or(b, |(_, to)| to);
+        let next = (first.div_euclid(STEP) + 1) * STEP;
+        std::iter::once(first)
+            .chain((next..).step_by(STEP as usize))
+            // A later start only ends later: once the shortest block no
+            // longer fits, nothing after it does.
+            .take_while(|&s| s < b && s < to && fits(s, least, b))
+            .find_map(|s| {
+                (least..=most)
+                    .rev()
+                    .find(|&k| fits(s, k, b) && (!guarded || day.allows((s, s + t.block_ms(k)))))
+                    .map(|k| (s, k))
+            })
     })
+}
+
+/// Where the next block goes: a whole block first, in the preferred time
+/// and then at any time; only then a shorter one, the same way round.
+fn place(
+    day: &Day,
+    t: &EngineTask,
+    target: u32,
+    least: u32,
+    pref: Option<Span>,
+    guarded: bool,
+) -> Option<(Millis, u32)> {
+    pref.and_then(|span| find(day, t, target, target, Some(span), guarded))
+        .or_else(|| find(day, t, target, target, None, guarded))
+        .or_else(|| pref.and_then(|span| find(day, t, target, least, Some(span), guarded)))
+        .or_else(|| find(day, t, target, least, None, guarded))
 }
 
 struct Run {
@@ -346,24 +468,41 @@ fn run(input: &Input, base: &[Day], order: &[usize], moved: &BTreeMap<usize, Vec
     for &i in order {
         let t = &input.tasks[i];
         let mut left = t.rounds_left;
+        // Protected times that moved this task's next block.
+        let mut pushed: BTreeSet<usize> = BTreeSet::new();
         for day in days.iter_mut() {
             while left > 0 && day.rounds_left > 0 {
                 let least = t.least_rounds(left, block_max, min_block);
                 let target = t.target_rounds(left, block_max, min_block);
-                // A whole block first, in the preferred time and then at any
-                // time; only then a shorter one, the same way round.
                 let pref = t.preferred.map(|p| preferred_span(day, p));
-                let found = pref
-                    .and_then(|span| find(day, t, target, target, Some(span)))
-                    .or_else(|| find(day, t, target, target, None))
-                    .or_else(|| pref.and_then(|span| find(day, t, target, least, Some(span))))
-                    .or_else(|| find(day, t, target, least, None));
+                let found = place(day, t, target, least, pref, true);
+                // Where it would go without the protected times: if that
+                // differs, those it would break moved it.
+                let unguarded = if day.guards.is_empty() {
+                    found
+                } else {
+                    place(day, t, target, least, pref, false)
+                };
+                if found != unguarded
+                    && let Some((s, k)) = unguarded
+                {
+                    let block = (s, s + t.block_ms(k));
+                    pushed.extend(
+                        day.guards
+                            .iter()
+                            .filter(|g| !g.allows(block))
+                            .map(|g| g.rule),
+                    );
+                }
                 let Some((start, k)) = found else {
                     break;
                 };
                 let in_pref = pref.is_some_and(|(from, to)| from <= start && start < to);
                 let end = start + t.block_ms(k);
                 day.free = subtract(&day.free, (start - gap, end + gap));
+                for g in &mut day.guards {
+                    g.taken.push((start, end));
+                }
                 day.ms_left -= t.block_ms(k);
                 day.rounds_left -= k;
                 left -= k;
@@ -379,6 +518,15 @@ fn run(input: &Input, base: &[Day], order: &[usize], moved: &BTreeMap<usize, Vec
                         Reason::Preferred { preferred: p }
                     } else {
                         Reason::PreferredFull { preferred: p }
+                    });
+                }
+                for rule in std::mem::take(&mut pushed) {
+                    let p = &input.protected[rule];
+                    reasons.push(Reason::Protected {
+                        name: p.name.clone(),
+                        start_min: p.start_min,
+                        end_min: p.end_min,
+                        keep_min: p.keep_min,
                     });
                 }
                 if let Some(passed) = moved.get(&i) {

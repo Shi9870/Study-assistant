@@ -47,6 +47,7 @@ struct Setup {
     busy: Vec<(Millis, Millis)>,
     planned: Vec<Planned>,
     prefs: Prefs,
+    protected: Vec<Protected>,
 }
 
 /// Weekdays 19:00-22:00; days off 09:00-12:00 and 14:00-18:00; the default
@@ -64,6 +65,7 @@ fn setup() -> Setup {
             event_buffer_min: 10,
             ..Prefs::default()
         },
+        protected: vec![],
     }
 }
 
@@ -85,6 +87,7 @@ impl Setup {
                 busy: &self.busy,
                 planned: &self.planned,
                 prefs: self.prefs,
+                protected: &self.protected,
                 tasks,
             },
             local,
@@ -758,4 +761,219 @@ fn confirmed_blocks_keep_the_gap_not_the_buffer() {
     }];
     let p = s.plan(&[task(1, 2)]);
     assert_eq!(on(&p, 11), [(1, at(11, 20, 5), at(11, 21, 0), 2)]);
+}
+
+// ---- protected time ------------------------------------------------------------
+
+/// 11:30-13:30, at least 40 minutes in one piece.
+fn lunch(days: ProtectedDays) -> Protected {
+    Protected {
+        name: "午餐".into(),
+        days,
+        start_min: 11 * 60 + 30,
+        end_min: 13 * 60 + 30,
+        keep_min: 40,
+    }
+}
+
+fn kept(p: &Protected) -> Reason {
+    Reason::Protected {
+        name: p.name.clone(),
+        start_min: p.start_min,
+        end_min: p.end_min,
+        keep_min: p.keep_min,
+    }
+}
+
+fn protected_reasons(b: &Block) -> Vec<&Reason> {
+    b.reasons
+        .iter()
+        .filter(|r| matches!(r, Reason::Protected { .. }))
+        .collect()
+}
+
+#[test]
+fn a_block_moves_later_to_keep_lunch() {
+    let mut s = setup();
+    s.availability.weekday = vec![w(10, 0, 18, 0)];
+    let dinner = Protected {
+        name: "晚餐".into(),
+        start_min: 17 * 60 + 30,
+        end_min: 19 * 60 + 30,
+        ..lunch(ProtectedDays::Every)
+    };
+    s.protected = vec![lunch(ProtectedDays::Every), dinner];
+    let p = s.plan(&[task(1, 4), task(2, 4)]);
+    // The first leaves 11:55-13:30. The second could start at 12:05 after
+    // the gap, but then only 10 minutes are left; from 12:35 lunch keeps
+    // 11:55-12:35, the gap after the first block included.
+    assert_eq!(
+        spans(&p),
+        [
+            (1, at(11, 10, 0), at(11, 11, 55), 4),
+            (2, at(11, 12, 35), at(11, 14, 30), 4),
+        ]
+    );
+    assert!(protected_reasons(&p.blocks[0]).is_empty());
+    // Only the time that moved it is named.
+    assert_eq!(
+        protected_reasons(&p.blocks[1]),
+        [&kept(&lunch(ProtectedDays::Every))]
+    );
+}
+
+#[test]
+fn a_range_as_long_as_its_minutes_is_kept_whole() {
+    let mut s = setup();
+    s.availability.weekday = vec![w(11, 0, 18, 0)];
+    s.protected = vec![Protected {
+        name: String::new(),
+        days: ProtectedDays::Every,
+        start_min: 12 * 60,
+        end_min: 13 * 60,
+        keep_min: 60,
+    }];
+    let p = s.plan(&[task(1, 4), task(2, 2)]);
+    // 11:00-12:55 would run into it: the first starts at 13:00. The second
+    // ends by 12:00, so it fits before.
+    assert_eq!(
+        spans(&p),
+        [
+            (2, at(11, 11, 0), at(11, 11, 55), 2),
+            (1, at(11, 13, 0), at(11, 14, 55), 4),
+        ]
+    );
+    assert!(protected_reasons(&p.blocks[0]).is_empty());
+    assert_eq!(protected_reasons(&p.blocks[1]).len(), 1);
+}
+
+#[test]
+fn a_protected_time_is_kept_on_its_days() {
+    // A block from 11:00 would leave 35 minutes; from 12:10 it leaves 40.
+    let monday = |days: ProtectedDays, change: &dyn Fn(&mut Setup)| {
+        let mut s = setup();
+        s.availability.weekday = vec![w(11, 0, 18, 0)];
+        s.availability.day_off = vec![w(11, 0, 18, 0)];
+        s.protected = vec![lunch(days)];
+        change(&mut s);
+        spans(&s.plan(&[task(1, 4)]))[0].1
+    };
+    let none = |_: &mut Setup| {};
+    assert_eq!(monday(ProtectedDays::Every, &none), at(11, 12, 10));
+    assert_eq!(monday(ProtectedDays::Weekday, &none), at(11, 12, 10));
+    assert_eq!(monday(ProtectedDays::DayOff, &none), at(11, 11, 0));
+    // A calendar holiday is a day off.
+    let holiday = |s: &mut Setup| {
+        s.holidays.insert(day(11));
+    };
+    assert_eq!(monday(ProtectedDays::DayOff, &holiday), at(11, 12, 10));
+    assert_eq!(monday(ProtectedDays::Weekday, &holiday), at(11, 11, 0));
+    // A date with other times is still a weekday.
+    let other_times = |s: &mut Setup| {
+        s.availability.weekday = vec![w(19, 0, 22, 0)];
+        s.exceptions.insert(day(11), vec![w(11, 0, 18, 0)]);
+    };
+    assert_eq!(monday(ProtectedDays::Weekday, &other_times), at(11, 12, 10));
+
+    // Saturday the 16th.
+    let saturday = |days: ProtectedDays| {
+        let mut s = setup();
+        s.availability.day_off = vec![w(11, 0, 18, 0)];
+        s.protected = vec![lunch(days)];
+        spans(&s.plan_with(at(16, 8, 0), day(16), &[task(1, 4)], &as_utc))[0].1
+    };
+    assert_eq!(saturday(ProtectedDays::DayOff), at(16, 12, 10));
+    assert_eq!(saturday(ProtectedDays::Weekday), at(16, 11, 0));
+}
+
+#[test]
+fn a_protected_time_already_too_short_takes_no_new_block() {
+    let mut s = setup();
+    s.availability.weekday = vec![w(9, 0, 18, 0)];
+    // With its buffer the class takes 10:50-13:20: lunch has 10 minutes.
+    s.busy = vec![(at(11, 11, 0), at(11, 13, 10))];
+    s.protected = vec![lunch(ProtectedDays::Every)];
+    let p = s.plan(&[task(1, 4), task(2, 3)]);
+    // Nothing goes into 13:20-13:30; outside the range is planned as usual.
+    assert_eq!(
+        spans(&p),
+        [
+            (2, at(11, 9, 0), at(11, 10, 25), 3),
+            (1, at(11, 13, 30), at(11, 15, 25), 4),
+        ]
+    );
+    assert_eq!(protected_reasons(&p.blocks[1]).len(), 1);
+}
+
+#[test]
+fn today_only_the_rest_of_the_range_counts() {
+    let mut s = setup();
+    s.availability.weekday = vec![w(9, 0, 18, 0)];
+    s.protected = vec![lunch(ProtectedDays::Every)];
+    // At 13:00 only 30 minutes are left of it: nothing more goes in.
+    let p = s.plan_with(at(11, 13, 0), day(11), &[task(1, 1)], &as_utc);
+    assert_eq!(spans(&p), [(1, at(11, 13, 30), at(11, 13, 55), 1)]);
+    // At 11:50, 12:15-13:30 is still left after a block.
+    let p = s.plan_with(at(11, 11, 50), day(11), &[task(1, 1)], &as_utc);
+    assert_eq!(spans(&p), [(1, at(11, 11, 50), at(11, 12, 15), 1)]);
+}
+
+#[test]
+fn an_events_buffer_is_not_kept_time_but_a_confirmed_blocks_gap_is() {
+    let mut s = setup();
+    s.availability.weekday = vec![w(9, 0, 18, 0)];
+    s.prefs.event_buffer_min = 15;
+    s.busy = vec![(at(11, 10, 0), at(11, 11, 30))];
+    s.protected = vec![lunch(ProtectedDays::Every)];
+    // Free from 11:45; lunch needs 40 minutes after the buffer.
+    let p = s.plan(&[task(1, 4)]);
+    assert_eq!(spans(&p), [(1, at(11, 12, 25), at(11, 14, 20), 4)]);
+
+    let mut s = setup();
+    s.availability.weekday = vec![w(10, 0, 18, 0)];
+    s.planned = vec![Planned {
+        start: at(11, 10, 0),
+        end: at(11, 11, 55),
+        rounds: 4,
+    }];
+    s.protected = vec![lunch(ProtectedDays::Every)];
+    // Free from 12:05; lunch counts from 11:55, the gap included.
+    let p = s.plan(&[task(1, 4)]);
+    assert_eq!(spans(&p), [(1, at(11, 12, 35), at(11, 14, 30), 4)]);
+}
+
+#[test]
+fn time_outside_the_available_hours_counts_as_kept() {
+    let mut s = setup();
+    s.availability.weekday = vec![w(12, 0, 18, 0)];
+    s.protected = vec![lunch(ProtectedDays::Every)];
+    // 11:30-12:10 is lunch, though nothing could be planned before 12:00.
+    let p = s.plan(&[task(1, 4)]);
+    assert_eq!(spans(&p), [(1, at(11, 12, 10), at(11, 14, 5), 4)]);
+}
+
+#[test]
+fn a_protected_time_that_kept_a_block_off_a_day_is_named_on_the_next() {
+    let mut s = setup();
+    s.exceptions.insert(day(11), vec![w(11, 0, 13, 0)]);
+    let meeting = Protected {
+        name: "社團".into(),
+        days: ProtectedDays::Every,
+        start_min: 11 * 60,
+        end_min: 13 * 60,
+        keep_min: 120,
+    };
+    s.protected = vec![meeting.clone()];
+    // Monday has room for 2 rounds, but they would leave too little.
+    let p = s.plan(&[task(1, 8)]);
+    assert_eq!(
+        spans(&p),
+        [
+            (1, at(12, 19, 0), at(12, 20, 55), 4),
+            (1, at(13, 19, 0), at(13, 20, 55), 4),
+        ]
+    );
+    assert_eq!(protected_reasons(&p.blocks[0]), [&kept(&meeting)]);
+    // Named once: the block after it was not moved.
+    assert!(protected_reasons(&p.blocks[1]).is_empty());
 }

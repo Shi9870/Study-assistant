@@ -153,7 +153,22 @@ export type Prefs = {
   minBlockMin: number;
 };
 export type Exception = { date: string; windows: TimeWindow[] };
-export type PlanSettings = { availability: Availability; prefs: Prefs; exceptions: Exception[] };
+export type ProtectedDays = "every" | "weekday" | "dayOff";
+/** Time kept for something else, such as lunch: at least `keepMin` minutes
+ * in one piece within the range are left unplanned. */
+export type Protected = {
+  name: string;
+  days: ProtectedDays;
+  startMin: number;
+  endMin: number;
+  keepMin: number;
+};
+export type PlanSettings = {
+  availability: Availability;
+  prefs: Prefs;
+  protected: Protected[];
+  exceptions: Exception[];
+};
 
 export type PrefField = { key: keyof Prefs; label: string; unit: string; min: number; max: number };
 
