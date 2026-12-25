@@ -87,6 +87,19 @@ test("reasons are put into words", () => {
   ]);
 });
 
+test("a protected time that moved a block is named with its range", () => {
+  const moved = block(at(11, 12, 10), at(11, 14, 5), {
+    reasons: [
+      { type: "protected", name: "<b>午餐</b>", startMin: 690, endMin: 810, keepMin: 40 },
+      { type: "protected", name: "", startMin: 720, endMin: 780, keepMin: 60 },
+    ],
+  });
+  assert.deepEqual(reasonTexts(moved, title), [
+    "為了保留「<b>午餐</b>」（11:30–13:30 至少留 40 分鐘），改從 12:10 開始",
+    "為了保留時間（12:00–13:00 整段不排），改從 12:10 開始",
+  ]);
+});
+
 test("shortfalls say what is missing and why", () => {
   assert.equal(
     shortfallText({ taskId: 1, placed: 3, missing: 2, byDeadline: true }, title),

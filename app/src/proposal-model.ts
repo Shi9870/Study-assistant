@@ -7,9 +7,11 @@ import { addDays, clockTime, isoDate } from "./calendar-model.ts";
 import {
   type Preferred,
   type Priority,
+  type Protected,
   type Task,
   PREFERRED_LABEL,
   PRIORITY_LABEL,
+  keptText,
   planErrorText,
   shortDate,
 } from "./plan-model.ts";
@@ -20,7 +22,8 @@ export type Reason =
   | { type: "deadline"; deadlineMs: number }
   | { type: "preferred"; preferred: Preferred }
   | { type: "preferredFull"; preferred: Preferred }
-  | { type: "aheadForDeadline"; passed: number[] };
+  | { type: "aheadForDeadline"; passed: number[] }
+  | ({ type: "protected" } & Omit<Protected, "days">);
 
 export type ProposedBlock = {
   taskId: number;
@@ -93,6 +96,10 @@ export function reasonTexts(b: ProposedBlock, title: TitleOf): string[] {
         return `偏好的${preferredName(r.preferred)}排不下，改排這個時段`;
       case "aheadForDeadline":
         return `為了趕上截止，排在${r.passed.map((id) => `「${title(id)}」`).join("、")}前面`;
+      case "protected": {
+        const what = r.name ? `保留「${r.name}」` : "保留時間";
+        return `為了${what}（${keptText(r)}），改從 ${clockTime(b.startMs)} 開始`;
+      }
     }
   });
 }

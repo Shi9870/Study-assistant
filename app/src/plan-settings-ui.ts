@@ -1,21 +1,31 @@
-// 排程設定 in the calendar window: when the user can study, the planner's
-// limits and dates that differ. Everything is a draft until 儲存; 取消 (or
-// Esc) asks before dropping changes.
+// 排程設定 in the calendar window: when the user can study, time kept for
+// other things (such as lunch), the planner's limits and dates that
+// differ. Everything is a draft until 儲存; 取消 (or Esc) asks before
+// dropping changes.
 
 import { invoke } from "@tauri-apps/api/core";
 import { type DayRule, type DayWords, renderDay } from "./hours-editor.ts";
 import { isoDate, addDays } from "./calendar-model.ts";
+import { setBlocked } from "./blocked.ts";
 import {
   type Availability,
   type Exception,
   type PlanSettings,
   type Prefs,
+  type Protected,
+  type ProtectedDays,
   type TimeWindow,
+  LUNCH_EXAMPLE,
+  MAX_PROTECTED,
   PREF_FIELDS,
+  PROTECTED_DAYS_LABEL,
   exceptionText,
   planErrorText,
   prefsDiffer,
   prefsPayload,
+  protectedForm,
+  protectedPayload,
+  protectedText,
 } from "./plan-model.ts";
 
 export type PlanDeps = {
@@ -50,6 +60,9 @@ let availability: Availability = { weekday: [], dayOff: [] };
 let exceptions: Exception[] = [];
 /** The exception being edited, before 加入. */
 let pending: Exception | null = null;
+let keptTimes: Protected[] = [];
+/** The protected time being edited: its place in `keptTimes`, or null for a new one. */
+let editing: { at: number | null } | null = null;
 
 const copy = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 const asRule = (ws: TimeWindow[]): DayRule => ({ kind: "windows", windows: ws });
@@ -67,10 +80,81 @@ function changed(): boolean {
   return (
     JSON.stringify(availability) !== JSON.stringify(saved.availability) ||
     JSON.stringify(exceptions) !== JSON.stringify(saved.exceptions) ||
+    JSON.stringify(keptTimes) !== JSON.stringify(saved.protected) ||
     !("ok" in prefs) ||
     prefsDiffer(prefs.ok, saved.prefs) ||
-    pending !== null
+    pending !== null ||
+    editing !== null
   );
+}
+
+// ---- protected time ----
+
+function renderProtected() {
+  $("plan-protected-empty").hidden = keptTimes.length > 0;
+  $("plan-protected").replaceChildren(
+    ...keptTimes.map((p, i) => {
+      const li = el("li", "plan-exception");
+      const text = el("span", "", protectedText(p));
+      const edit = el("button", "small ghost", "修改");
+      edit.type = "button";
+      edit.addEventListener("click", () => openProtected(i));
+      const remove = el("button", "small ghost danger", "移除");
+      remove.type = "button";
+      remove.addEventListener("click", () => {
+        keptTimes = keptTimes.filter((_, j) => j !== i);
+        if (editing?.at === i) editing = null;
+        else if (editing?.at != null && editing.at > i) editing.at -= 1;
+        renderProtected();
+      });
+      li.append(text, edit, remove);
+      return li;
+    }),
+  );
+  const editor = $("plan-protected-editor");
+  editor.hidden = editing === null;
+  $("plan-protected-buttons").hidden = editing !== null;
+  const full = keptTimes.length >= MAX_PROTECTED ? `保留時間最多 ${MAX_PROTECTED} 條` : null;
+  for (const id of ["plan-protected-new", "plan-protected-lunch"]) {
+    setBlocked($(id), full, (why) => {
+      $("plan-msg").textContent = why;
+    });
+  }
+}
+
+function openProtected(at: number | null) {
+  editing = { at };
+  const f =
+    at === null
+      ? { name: "", days: "every", start: "", end: "", keep: "" }
+      : protectedForm(keptTimes[at]);
+  $<HTMLInputElement>("plan-protected-name").value = f.name;
+  $<HTMLSelectElement>("plan-protected-days").value = f.days;
+  $<HTMLInputElement>("plan-protected-start").value = f.start;
+  $<HTMLInputElement>("plan-protected-end").value = f.end;
+  $<HTMLInputElement>("plan-protected-keep").value = f.keep;
+  $("plan-protected-msg").textContent = "";
+  renderProtected();
+  $("plan-protected-name").focus();
+}
+
+function addProtected() {
+  if (!editing) return;
+  const r = protectedPayload({
+    name: $<HTMLInputElement>("plan-protected-name").value,
+    days: $<HTMLSelectElement>("plan-protected-days").value,
+    start: $<HTMLInputElement>("plan-protected-start").value,
+    end: $<HTMLInputElement>("plan-protected-end").value,
+    keep: $<HTMLInputElement>("plan-protected-keep").value,
+  });
+  if ("error" in r) {
+    $("plan-protected-msg").textContent = r.error;
+    return;
+  }
+  const at = editing.at;
+  keptTimes = at === null ? [...keptTimes, r.ok] : keptTimes.map((p, i) => (i === at ? r.ok : p));
+  editing = null;
+  renderProtected();
 }
 
 function renderUsual() {
@@ -192,8 +276,11 @@ async function open() {
   availability = copy(saved.availability);
   exceptions = copy(saved.exceptions);
   pending = null;
+  keptTimes = copy(saved.protected);
+  editing = null;
   renderUsual();
   renderPrefs(saved.prefs);
+  renderProtected();
   renderExceptions();
   renderPending();
   $("plan-msg").textContent = "";
@@ -206,6 +293,10 @@ async function save() {
     msg.textContent = "還有一個日期例外沒有加入：按「加入」或「取消」";
     return;
   }
+  if (editing) {
+    msg.textContent = "還有一條保留時間沒有加入：按「加入」或「取消」";
+    return;
+  }
   const prefs = prefsPayload(prefValues());
   if ("error" in prefs) {
     msg.textContent = prefs.error;
@@ -216,8 +307,7 @@ async function save() {
     await invoke<PlanSettings>("plan_settings_set", {
       availability,
       prefs: prefs.ok,
-      // Kept as stored until 排程設定 can edit them.
-      protected: saved.protected,
+      protected: keptTimes,
     });
     const kept = new Set(exceptions.map((e) => e.date));
     for (const old of saved.exceptions) {
@@ -255,6 +345,23 @@ export function mountPlanSettings(d: PlanDeps) {
   $("plan-exception-cancel").addEventListener("click", () => {
     pending = null;
     renderPending();
+  });
+  $<HTMLSelectElement>("plan-protected-days").replaceChildren(
+    ...(Object.keys(PROTECTED_DAYS_LABEL) as ProtectedDays[]).map((d) => {
+      const o = el("option", "", PROTECTED_DAYS_LABEL[d]);
+      o.value = d;
+      return o;
+    }),
+  );
+  $("plan-protected-new").addEventListener("click", () => openProtected(null));
+  $("plan-protected-lunch").addEventListener("click", () => {
+    keptTimes = [...keptTimes, { ...LUNCH_EXAMPLE }];
+    renderProtected();
+  });
+  $("plan-protected-add").addEventListener("click", addProtected);
+  $("plan-protected-cancel").addEventListener("click", () => {
+    editing = null;
+    renderProtected();
   });
   $("plan-save").addEventListener("click", () => void save());
   $("plan-cancel").addEventListener("click", () => void close());

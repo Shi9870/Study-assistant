@@ -3,15 +3,23 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { MAX_EVENT_LOCATION, MAX_EVENT_TITLE } from "../src/calendar-model.ts";
 import {
+  type ProtectedForm,
   type Task,
   type TaskForm,
+  LUNCH_EXAMPLE,
+  MAX_PROTECTED,
+  MAX_PROTECTED_NAME,
   MAX_TITLE,
+  MIN_KEEP_MIN,
   exceptionText,
   formForTask,
   planErrorText,
   PREF_FIELDS,
   prefsDiffer,
   prefsPayload,
+  protectedForm,
+  protectedPayload,
+  protectedText,
   taskMeta,
   taskPayload,
 } from "../src/plan-model.ts";
@@ -290,4 +298,81 @@ test("the planning settings' hints name the fields by their labels", () => {
   const labels = PREF_FIELDS.map((f) => f.label);
   assert.ok(named.includes("行程前後緩衝"), prefs);
   for (const name of named) assert.ok(labels.includes(name), name);
+});
+
+test("protected times read as their days, range and minutes", () => {
+  assert.equal(protectedText(LUNCH_EXAMPLE), "午餐：每天 11:30–13:30 至少留 40 分鐘");
+  assert.equal(
+    protectedText({ name: "", days: "weekday", startMin: 720, endMin: 780, keepMin: 60 }),
+    "平日 12:00–13:00 整段不排",
+  );
+  assert.equal(
+    protectedText({ name: "晚餐", days: "dayOff", startMin: 1380, endMin: 1440, keepMin: 30 }),
+    "晚餐：假日 23:00–24:00 至少留 30 分鐘",
+  );
+});
+
+test("a protected time from the form is checked as the app checks it", () => {
+  const ok: ProtectedForm = {
+    name: " 午餐 ",
+    days: "every",
+    start: "11:30",
+    end: "13:30",
+    keep: "40",
+  };
+  assert.deepEqual(protectedPayload(ok), { ok: LUNCH_EXAMPLE });
+  // An end of 00:00 is midnight at the day's end; the range may be kept whole.
+  assert.deepEqual(protectedPayload({ ...ok, start: "23:00", end: "00:00", keep: "60" }), {
+    ok: { name: "午餐", days: "every", startMin: 1380, endMin: 1440, keepMin: 60 },
+  });
+  assert.ok("ok" in protectedPayload({ ...ok, keep: "5" }));
+  const error = (over: Partial<ProtectedForm>) => {
+    const r = protectedPayload({ ...ok, ...over });
+    return "error" in r ? r.error : null;
+  };
+  assert.equal(error({ name: "午".repeat(21) }), "名稱最多 20 字");
+  assert.equal(error({ name: "午".repeat(20) }), null);
+  assert.equal(error({ days: "holiday" }), "請選擇適用的日子");
+  assert.equal(error({ days: "toString" }), "請選擇適用的日子");
+  assert.equal(error({ start: "" }), "請填開始和結束時間");
+  assert.equal(error({ end: "24:30" }), "請填開始和結束時間");
+  assert.equal(error({ start: "13:30", end: "11:30" }), "結束要晚於開始，不能跨過午夜");
+  assert.equal(error({ end: "11:30" }), "結束要晚於開始，不能跨過午夜");
+  assert.equal(error({ keep: "4" }), "至少留的時間請填 5 到 120 分鐘");
+  assert.equal(error({ keep: "121" }), "至少留的時間請填 5 到 120 分鐘");
+  assert.equal(error({ keep: "40.5" }), "至少留的時間請填 5 到 120 分鐘");
+  assert.equal(error({ keep: "" }), "至少留的時間請填 5 到 120 分鐘");
+  assert.equal(error({ keep: "120" }), null);
+});
+
+test("a protected time goes into the form and back unchanged", () => {
+  for (const p of [
+    LUNCH_EXAMPLE,
+    { name: "", days: "dayOff" as const, startMin: 1380, endMin: 1440, keepMin: 60 },
+  ]) {
+    assert.deepEqual(protectedPayload(protectedForm(p)), { ok: p });
+  }
+});
+
+test("protected time limits and errors are the app's", () => {
+  const rust = readFileSync(new URL("../src-tauri/src/plan_settings.rs", import.meta.url), "utf8");
+  const value = (name: string) =>
+    Number(new RegExp(`pub const ${name}: \\w+ = (\\d+);`).exec(rust)?.[1]);
+  assert.equal(MAX_PROTECTED, value("MAX_PROTECTED"));
+  assert.equal(MAX_PROTECTED_NAME, value("MAX_PROTECTED_NAME"));
+  assert.equal(MIN_KEEP_MIN, value("MIN_KEEP_MIN"));
+  assert.equal(planErrorText({ type: "tooManyProtected", max: 6 }), "保留時間最多 6 條");
+  assert.equal(
+    planErrorText({ type: "invalidProtected", minKeep: 5 }),
+    "保留時間不對：結束要晚於開始，不能跨過午夜，至少留 5 分鐘，也不能比範圍長",
+  );
+  assert.equal(
+    planErrorText({ type: "protectedNameTooLong", max: 20 }),
+    "保留時間的名稱最多 20 字",
+  );
+  // The name box never stops a name the app would take.
+  const html = readFileSync(new URL("../calendar.html", import.meta.url), "utf8");
+  const maxlength = /id="plan-protected-name"[^>]*maxlength="(\d+)"/.exec(html)?.[1];
+  assert.equal(Number(maxlength), 2 * MAX_PROTECTED_NAME);
+  assert.ok(html.includes(`加入午餐範例（11:30–13:30 保留 ${LUNCH_EXAMPLE.keepMin} 分鐘）`));
 });

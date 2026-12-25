@@ -3,7 +3,7 @@
 // node --test. The app checks everything again.
 
 import { DAY_NAMES, errorText, parseIsoDate } from "./calendar-model.ts";
-import { requiredText } from "./text-model.ts";
+import { cleanText, requiredText } from "./text-model.ts";
 import { progressText } from "./progress-model.ts";
 
 export type Priority = "low" | "medium" | "high";
@@ -205,6 +205,89 @@ export function prefsPayload(
 const pad = (n: number) => String(n).padStart(2, "0");
 const clock = (m: number) => `${pad(Math.floor(m / 60))}:${pad(m % 60)}`;
 
+// ---- protected time ----
+
+/** The same limits the app checks. */
+export const MAX_PROTECTED = 6;
+export const MAX_PROTECTED_NAME = 20;
+export const MIN_KEEP_MIN = 5;
+
+export const PROTECTED_DAYS_LABEL: Record<ProtectedDays, string> = {
+  every: "每天",
+  weekday: "平日",
+  dayOff: "假日",
+};
+
+/** The example the 加入午餐範例 button adds. */
+export const LUNCH_EXAMPLE: Protected = {
+  name: "午餐",
+  days: "every",
+  startMin: 11 * 60 + 30,
+  endMin: 13 * 60 + 30,
+  keepMin: 40,
+};
+
+/** "11:30–13:30 至少留 40 分鐘", or "12:00–13:00 整段不排". */
+export function keptText(p: Pick<Protected, "startMin" | "endMin" | "keepMin">): string {
+  const range = `${clock(p.startMin)}–${clock(p.endMin)}`;
+  return p.keepMin === p.endMin - p.startMin
+    ? `${range} 整段不排`
+    : `${range} 至少留 ${p.keepMin} 分鐘`;
+}
+
+/** "午餐：每天 11:30–13:30 至少留 40 分鐘"; no name, no prefix. */
+export function protectedText(p: Protected): string {
+  const rule = `${PROTECTED_DAYS_LABEL[p.days]} ${keptText(p)}`;
+  return p.name ? `${p.name}：${rule}` : rule;
+}
+
+export type ProtectedForm = {
+  name: string;
+  days: string;
+  /** HH:MM from a time box; an end of 00:00 is midnight at the day's end. */
+  start: string;
+  end: string;
+  keep: string;
+};
+
+const minutesOf = (hhmm: string): number | null => {
+  const m = /^(\d{2}):(\d{2})$/.exec(hhmm.trim());
+  if (!m) return null;
+  const h = Number(m[1]);
+  const min = Number(m[2]);
+  return h < 24 && min < 60 ? h * 60 + min : null;
+};
+
+/** One protected time from the form, checked as the app checks it. */
+export function protectedPayload(f: ProtectedForm): { ok: Protected } | { error: string } {
+  const name = cleanText(f.name, MAX_PROTECTED_NAME);
+  if (name === null) return { error: `名稱最多 ${MAX_PROTECTED_NAME} 字` };
+  if (!Object.keys(PROTECTED_DAYS_LABEL).includes(f.days)) return { error: "請選擇適用的日子" };
+  const startMin = minutesOf(f.start);
+  const end = minutesOf(f.end);
+  if (startMin === null || end === null) return { error: "請填開始和結束時間" };
+  const endMin = end === 0 ? 24 * 60 : end;
+  if (endMin <= startMin) return { error: "結束要晚於開始，不能跨過午夜" };
+  const length = endMin - startMin;
+  const keep = f.keep.trim();
+  const keepMin = Number(keep);
+  if (keep === "" || !Number.isInteger(keepMin) || keepMin < MIN_KEEP_MIN || keepMin > length) {
+    return { error: `至少留的時間請填 ${MIN_KEEP_MIN} 到 ${length} 分鐘` };
+  }
+  return { ok: { name, days: f.days as ProtectedDays, startMin, endMin, keepMin } };
+}
+
+/** The form's values for a protected time. */
+export function protectedForm(p: Protected): ProtectedForm {
+  return {
+    name: p.name,
+    days: p.days,
+    start: clock(p.startMin),
+    end: clock(p.endMin % (24 * 60)),
+    keep: String(p.keepMin),
+  };
+}
+
 /** "1/20（三）這天不排" or "1/21（四）10:00–12:00、22:00–01:00（到隔天）" */
 export function exceptionText(e: Exception): string {
   if (!e.windows.length) return `${shortDate(e.date)}這天不排`;
@@ -235,6 +318,12 @@ export function planErrorText(err: unknown): string {
       return `一天最多 ${e.max} 個時段`;
     case "outOfRange":
       return `「${PREF_LABEL[String(e.field)] ?? String(e.field)}」請填 ${e.min} 到 ${e.max}`;
+    case "tooManyProtected":
+      return `保留時間最多 ${e.max} 條`;
+    case "invalidProtected":
+      return `保留時間不對：結束要晚於開始，不能跨過午夜，至少留 ${e.minKeep} 分鐘，也不能比範圍長`;
+    case "protectedNameTooLong":
+      return `保留時間的名稱最多 ${e.max} 字`;
     case "invalidDate":
       return typeof e.maxDays === "number"
         ? `日期要在今天到 ${e.maxDays} 天後之間`

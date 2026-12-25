@@ -131,6 +131,36 @@
           <div id="plan-weekday" class="plan-day"></div>
           <div id="plan-dayoff" class="plan-day"></div>
           <p class="hint left">跨過午夜的時段算在開始的那一天，例如 22:00 到 01:00。行事曆裡的假日在這裡立即算假日。</p>
+          <h3>保留時間</h3>
+          <p class="hint left">在一段時間內至少留下一整段不排讀書，例如午餐。保留的分鐘數和範圍一樣長時，整段都不排。行程和它前後的緩衝不算留下的時間；讀書時段之間的間隔算。已經排好的時段不會移動。</p>
+          <ul id="plan-protected" class="plan-exceptions"></ul>
+          <p id="plan-protected-empty" class="hint left">沒有保留時間。</p>
+          <div id="plan-protected-buttons" class="dialog-actions wrap">
+            <button id="plan-protected-new" class="small" type="button">＋ 新增保留時間</button>
+            <button id="plan-protected-lunch" class="small ghost" type="button">加入午餐範例（11:30–13:30 保留 40 分鐘）</button>
+          </div>
+          <div id="plan-protected-editor" class="plan-day" hidden>
+            <!-- maxlength: twice the 20 code point limit (it counts UTF-16 units); the limit itself is checked in code points -->
+            <label>名稱（可不填） <input id="plan-protected-name" type="text" maxlength="40" autocomplete="off" /></label>
+            <label
+              >適用
+              <select id="plan-protected-days"></select>
+            </label>
+            <div class="row-2">
+              <label>開始 <input id="plan-protected-start" type="time" /></label>
+              <label>結束 <input id="plan-protected-end" type="time" /></label>
+            </div>
+            <label class="pref-row"
+              ><span>至少留</span
+              ><span class="pref-input"><input id="plan-protected-keep" type="number" min="5" max="1440" step="1" /><span class="pref-unit">分鐘</span></span></label
+            >
+            <p class="hint left">結束填 00:00 表示到午夜。</p>
+            <p id="plan-protected-msg" class="hint warn left" role="alert"></p>
+            <div class="dialog-actions">
+              <button id="plan-protected-cancel" class="ghost small" type="button">取消</button>
+              <button id="plan-protected-add" class="small" type="button">加入</button>
+            </div>
+          </div>
         </section>
         <section>
           <h3>排程偏好</h3>
