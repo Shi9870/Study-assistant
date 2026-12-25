@@ -145,6 +145,8 @@ export type Availability = { weekday: TimeWindow[]; dayOff: TimeWindow[] };
 export type Prefs = {
   dailyMaxRounds: number;
   gapMin: number;
+  /** Minutes kept free before and after a calendar event that takes time. */
+  eventBufferMin: number;
   blockMaxRounds: number;
   minFreeMin: number;
   /** The shortest block in minutes, its breaks included; 0 is no minimum. */
@@ -159,6 +161,7 @@ export type PrefField = { key: keyof Prefs; label: string; unit: string; min: nu
 export const PREF_FIELDS: PrefField[] = [
   { key: "dailyMaxRounds", label: "每天最多", unit: "輪", min: 1, max: 24 },
   { key: "gapMin", label: "時段之間至少間隔", unit: "分鐘", min: 0, max: 120 },
+  { key: "eventBufferMin", label: "行程前後緩衝", unit: "分鐘", min: 0, max: 120 },
   { key: "blockMaxRounds", label: "連續最多", unit: "輪", min: 1, max: 12 },
   { key: "minFreeMin", label: "每天至少保留自由時間", unit: "分鐘", min: 0, max: 720 },
   { key: "minBlockMin", label: "每段至少", unit: "分鐘", min: 0, max: 240 },

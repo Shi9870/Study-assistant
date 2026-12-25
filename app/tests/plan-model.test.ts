@@ -148,15 +148,33 @@ test("preferences must be whole numbers in range", () => {
   const ok = {
     dailyMaxRounds: "8",
     gapMin: "0",
+    eventBufferMin: "15",
     blockMaxRounds: "4",
     minFreeMin: "0",
     minBlockMin: "45",
   };
   assert.deepEqual(prefsPayload(ok), {
-    ok: { dailyMaxRounds: 8, gapMin: 0, blockMaxRounds: 4, minFreeMin: 0, minBlockMin: 45 },
+    ok: {
+      dailyMaxRounds: 8,
+      gapMin: 0,
+      eventBufferMin: 15,
+      blockMaxRounds: 4,
+      minFreeMin: 0,
+      minBlockMin: 45,
+    },
   });
   assert.deepEqual(prefsPayload({ ...ok, minBlockMin: "0" }), {
-    ok: { dailyMaxRounds: 8, gapMin: 0, blockMaxRounds: 4, minFreeMin: 0, minBlockMin: 0 },
+    ok: {
+      dailyMaxRounds: 8,
+      gapMin: 0,
+      eventBufferMin: 15,
+      blockMaxRounds: 4,
+      minFreeMin: 0,
+      minBlockMin: 0,
+    },
+  });
+  assert.deepEqual(prefsPayload({ ...ok, eventBufferMin: "121" }), {
+    error: "「行程前後緩衝」請填 0 到 120 分鐘",
   });
   assert.deepEqual(prefsPayload({ ...ok, minBlockMin: "241" }), {
     error: "「每段至少」請填 0 到 240 分鐘",
@@ -173,11 +191,19 @@ test("preferences must be whole numbers in range", () => {
 });
 
 test("preferences differ by value, not by the order the fields came in", () => {
-  const a = { dailyMaxRounds: 8, gapMin: 10, blockMaxRounds: 4, minFreeMin: 60, minBlockMin: 45 };
+  const a = {
+    dailyMaxRounds: 8,
+    gapMin: 10,
+    eventBufferMin: 15,
+    blockMaxRounds: 4,
+    minFreeMin: 60,
+    minBlockMin: 45,
+  };
   const reordered = {
     minBlockMin: 45,
     minFreeMin: 60,
     blockMaxRounds: 4,
+    eventBufferMin: 15,
     gapMin: 10,
     dailyMaxRounds: 8,
   };

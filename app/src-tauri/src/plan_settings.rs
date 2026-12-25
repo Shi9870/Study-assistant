@@ -50,22 +50,51 @@ impl Default for Availability {
     }
 }
 
-/// The planner's limits, all the user's to change.
+/// The planner's limits, all the user's to change. Read through
+/// [`StoredPrefs`], which fills in fields added since a value was saved.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase", from = "StoredPrefs")]
 pub struct Prefs {
     pub daily_max_rounds: u32,
-    /// Minutes between planned blocks (and around busy events).
+    /// Minutes between planned blocks: new ones, and new and confirmed ones.
     pub gap_min: u32,
+    /// Minutes kept free before and after a calendar event that takes time.
+    pub event_buffer_min: u32,
     /// Rounds in one block at most.
     pub block_max_rounds: u32,
     /// Minutes of the available time kept unplanned each day. Busy events
     /// and planned focus do not count as free.
     pub min_free_min: u32,
     /// The shortest block in minutes, its breaks included; 0 is no minimum.
-    /// Settings saved before it existed read the default.
-    #[serde(default = "default_min_block_min")]
     pub min_block_min: u32,
+}
+
+/// Preferences as saved or sent, where fields added later may be missing.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct StoredPrefs {
+    daily_max_rounds: u32,
+    gap_min: u32,
+    /// Missing before it existed: then the gap, which also kept events apart.
+    event_buffer_min: Option<u32>,
+    block_max_rounds: u32,
+    min_free_min: u32,
+    /// Missing before it existed: then the default.
+    #[serde(default = "default_min_block_min")]
+    min_block_min: u32,
+}
+
+impl From<StoredPrefs> for Prefs {
+    fn from(p: StoredPrefs) -> Self {
+        Self {
+            daily_max_rounds: p.daily_max_rounds,
+            gap_min: p.gap_min,
+            event_buffer_min: p.event_buffer_min.unwrap_or(p.gap_min),
+            block_max_rounds: p.block_max_rounds,
+            min_free_min: p.min_free_min,
+            min_block_min: p.min_block_min,
+        }
+    }
 }
 
 fn default_min_block_min() -> u32 {
@@ -77,6 +106,7 @@ impl Default for Prefs {
         Self {
             daily_max_rounds: 8,
             gap_min: 10,
+            event_buffer_min: 15,
             block_max_rounds: 4,
             min_free_min: 60,
             min_block_min: default_min_block_min(),
@@ -87,6 +117,7 @@ impl Default for Prefs {
 /// Allowed range of each preference.
 pub const DAILY_MAX_ROUNDS: (u32, u32) = (1, 24);
 pub const GAP_MIN: (u32, u32) = (0, 120);
+pub const EVENT_BUFFER_MIN: (u32, u32) = (0, 120);
 pub const BLOCK_MAX_ROUNDS: (u32, u32) = (1, 12);
 pub const MIN_FREE_MIN: (u32, u32) = (0, 720);
 pub const MIN_BLOCK_MIN: (u32, u32) = (0, 240);
@@ -177,6 +208,7 @@ pub fn check_prefs(p: &Prefs) -> Result<Prefs, PlanSettingsError> {
     let fields = [
         ("dailyMaxRounds", p.daily_max_rounds, DAILY_MAX_ROUNDS),
         ("gapMin", p.gap_min, GAP_MIN),
+        ("eventBufferMin", p.event_buffer_min, EVENT_BUFFER_MIN),
         ("blockMaxRounds", p.block_max_rounds, BLOCK_MAX_ROUNDS),
         ("minFreeMin", p.min_free_min, MIN_FREE_MIN),
         ("minBlockMin", p.min_block_min, MIN_BLOCK_MIN),

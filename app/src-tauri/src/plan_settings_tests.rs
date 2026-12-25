@@ -22,6 +22,7 @@ fn defaults_are_the_agreed_ones() {
         Prefs {
             daily_max_rounds: 8,
             gap_min: 10,
+            event_buffer_min: 15,
             block_max_rounds: 4,
             min_free_min: 60,
             min_block_min: 45,
@@ -70,6 +71,7 @@ fn every_preference_has_a_range_and_zero_free_time_is_allowed() {
     let ok = Prefs {
         daily_max_rounds: 24,
         gap_min: 0,
+        event_buffer_min: 0,
         block_max_rounds: 12,
         min_free_min: 0,
         min_block_min: 0,
@@ -103,6 +105,15 @@ fn every_preference_has_a_range_and_zero_free_time_is_allowed() {
     out(Prefs { gap_min: 121, ..d }, "gapMin", 0, 120);
     out(
         Prefs {
+            event_buffer_min: 121,
+            ..d
+        },
+        "eventBufferMin",
+        0,
+        120,
+    );
+    out(
+        Prefs {
             block_max_rounds: 13,
             ..d
         },
@@ -131,32 +142,53 @@ fn every_preference_has_a_range_and_zero_free_time_is_allowed() {
 }
 
 #[test]
-fn settings_saved_before_the_shortest_block_keep_their_values() {
+fn settings_saved_before_the_newer_fields_keep_their_values() {
     let db = Db::open_in_memory().unwrap();
     db.set_setting(
         PREFS_KEY,
-        r#"{"dailyMaxRounds":6,"gapMin":15,"blockMaxRounds":3,"minFreeMin":30}"#,
+        r#"{"dailyMaxRounds":6,"gapMin":25,"blockMaxRounds":3,"minFreeMin":30}"#,
     )
     .unwrap();
     assert_eq!(
         prefs(&db).unwrap(),
         Prefs {
             daily_max_rounds: 6,
-            gap_min: 15,
+            gap_min: 25,
+            // The gap, which kept events apart too, not the default 15.
+            event_buffer_min: 25,
             block_max_rounds: 3,
             min_free_min: 30,
             min_block_min: 45,
         }
     );
-    // Once saved, it is written out with the rest.
+    // Once saved, they are written out with the rest.
     let saved = save_prefs(&db, &prefs(&db).unwrap()).unwrap();
-    assert!(
-        db.get_setting(PREFS_KEY)
-            .unwrap()
-            .unwrap()
-            .contains(r#""minBlockMin":45"#)
-    );
+    let stored = db.get_setting(PREFS_KEY).unwrap().unwrap();
+    assert!(stored.contains(r#""minBlockMin":45"#), "{stored}");
+    assert!(stored.contains(r#""eventBufferMin":25"#), "{stored}");
     assert_eq!(prefs(&db).unwrap(), saved);
+}
+
+#[test]
+fn the_event_buffer_is_its_own_setting_once_saved() {
+    let db = Db::open_in_memory().unwrap();
+    let p = Prefs {
+        gap_min: 25,
+        event_buffer_min: 5,
+        ..Prefs::default()
+    };
+    save_prefs(&db, &p).unwrap();
+    assert_eq!(prefs(&db).unwrap(), p);
+    // Changing the gap later leaves the buffer as it is.
+    let p = Prefs { gap_min: 0, ..p };
+    save_prefs(&db, &p).unwrap();
+    assert_eq!(prefs(&db).unwrap().event_buffer_min, 5);
+    // Sent with the field, it is taken as sent, 0 included.
+    let sent: Prefs = serde_json::from_str(
+        r#"{"dailyMaxRounds":8,"gapMin":10,"eventBufferMin":0,"blockMaxRounds":4,"minFreeMin":60,"minBlockMin":45}"#,
+    )
+    .unwrap();
+    assert_eq!(sent.event_buffer_min, 0);
 }
 
 #[test]

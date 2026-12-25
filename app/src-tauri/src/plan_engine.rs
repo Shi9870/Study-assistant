@@ -210,7 +210,7 @@ fn wall(d: NaiveDate, minutes: u16) -> NaiveDateTime {
 
 #[derive(Clone, Debug)]
 struct Day {
-    /// Room left for new blocks, gaps kept.
+    /// Room left for new blocks, gaps and event buffers kept.
     free: Vec<Span>,
     /// New minutes allowed (in ms) and new rounds allowed.
     ms_left: Millis,
@@ -231,6 +231,7 @@ fn windows_of<'a>(input: &'a Input, d: NaiveDate) -> &'a [Window] {
 
 fn days(input: &Input, local: &impl Fn(NaiveDateTime) -> Option<Millis>) -> Vec<Day> {
     let gap = Millis::from(input.prefs.gap_min) * MINUTE;
+    let buffer = Millis::from(input.prefs.event_buffer_min) * MINUTE;
     let start = (input.now + STEP - 1).div_euclid(STEP) * STEP;
     let occupied = merge(
         input
@@ -240,7 +241,15 @@ fn days(input: &Input, local: &impl Fn(NaiveDateTime) -> Option<Millis>) -> Vec<
             .chain(input.planned.iter().map(|p| (p.start, p.end)))
             .collect(),
     );
-    let blocked = merge(occupied.iter().map(|&(a, b)| (a - gap, b + gap)).collect());
+    // Events keep the buffer around them; planned blocks keep the gap.
+    let blocked = merge(
+        input
+            .busy
+            .iter()
+            .map(|&(a, b)| (a - buffer, b + buffer))
+            .chain(input.planned.iter().map(|p| (p.start - gap, p.end + gap)))
+            .collect(),
+    );
     (0..HORIZON_DAYS)
         .map(|i| {
             let d = input.today + Duration::days(i);

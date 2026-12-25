@@ -50,7 +50,9 @@ struct Setup {
 }
 
 /// Weekdays 19:00-22:00; days off 09:00-12:00 and 14:00-18:00; the default
-/// limits (8 a day, 10-minute gaps, 4 in a block, 60 free minutes).
+/// limits (8 a day, 10-minute gaps, 4 in a block, 60 free minutes, 45-minute
+/// blocks), but events kept 10 minutes apart like the gap, as before the
+/// buffer had its own setting. The buffer's own tests set it.
 fn setup() -> Setup {
     Setup {
         availability: Availability::default(),
@@ -58,7 +60,10 @@ fn setup() -> Setup {
         holidays: BTreeSet::new(),
         busy: vec![],
         planned: vec![],
-        prefs: Prefs::default(),
+        prefs: Prefs {
+            event_buffer_min: 10,
+            ..Prefs::default()
+        },
     }
 }
 
@@ -155,6 +160,7 @@ fn the_free_time_is_one_total_for_the_day_not_one_per_window() {
     s.prefs = Prefs {
         daily_max_rounds: 24,
         gap_min: 0,
+        event_buffer_min: 0,
         block_max_rounds: 12,
         min_free_min: 60,
         min_block_min: 0,
@@ -676,4 +682,80 @@ fn a_block_exactly_as_long_as_the_minimum_is_allowed() {
             (1, at(11, 20, 30), at(11, 21, 55), 3),
         ]
     );
+}
+
+// ---- the buffer around events ------------------------------------------------
+
+#[test]
+fn events_keep_the_buffer_and_blocks_keep_the_gap() {
+    let mut s = setup();
+    s.prefs.min_free_min = 0;
+    s.prefs.event_buffer_min = 30;
+    // A class 19:00-19:30: nothing until 20:00, 30 minutes after it. The two
+    // tasks' blocks are then only the 10-minute gap apart.
+    s.busy = vec![(at(11, 19, 0), at(11, 19, 30))];
+    let p = s.plan(&[task(1, 2), task(2, 2)]);
+    assert_eq!(
+        on(&p, 11),
+        [
+            (1, at(11, 20, 0), at(11, 20, 55), 2),
+            (2, at(11, 21, 5), at(11, 22, 0), 2),
+        ]
+    );
+}
+
+#[test]
+fn the_buffer_is_kept_on_both_sides_of_an_event() {
+    let mut s = setup();
+    s.prefs.min_free_min = 0;
+    s.prefs.event_buffer_min = 20;
+    // A class 20:00-20:30: free 19:00-19:40 and 20:50-22:00. 19:00-19:40 is
+    // too short for 2 rounds (55 minutes), so the block goes after the class.
+    s.busy = vec![(at(11, 20, 0), at(11, 20, 30))];
+    let p = s.plan(&[task(1, 2)]);
+    assert_eq!(on(&p, 11), [(1, at(11, 20, 50), at(11, 21, 45), 2)]);
+    // With 5 minutes, 19:00-19:55 fits it, ending 5 minutes before the class.
+    s.prefs.event_buffer_min = 5;
+    let p = s.plan(&[task(1, 2)]);
+    assert_eq!(on(&p, 11), [(1, at(11, 19, 0), at(11, 19, 55), 2)]);
+}
+
+#[test]
+fn a_short_break_between_classes_is_used_up_by_both_buffers() {
+    let mut s = setup();
+    s.prefs.min_free_min = 0;
+    s.prefs.event_buffer_min = 15;
+    s.prefs.min_block_min = 0;
+    // Classes 19:00-19:40 and 20:20-21:00: of the 40 minutes between them,
+    // 15 on each side leave 10, too short for a 25-minute round.
+    s.busy = vec![
+        (at(11, 19, 0), at(11, 19, 40)),
+        (at(11, 20, 20), at(11, 21, 0)),
+    ];
+    let p = s.plan(&[task(1, 1)]);
+    assert_eq!(on(&p, 11), [(1, at(11, 21, 15), at(11, 21, 40), 1)]);
+}
+
+#[test]
+fn no_buffer_lets_a_block_touch_an_event() {
+    let mut s = setup();
+    s.prefs.min_free_min = 0;
+    s.prefs.event_buffer_min = 0;
+    s.busy = vec![(at(11, 19, 0), at(11, 19, 30))];
+    let p = s.plan(&[task(1, 2)]);
+    assert_eq!(on(&p, 11), [(1, at(11, 19, 30), at(11, 20, 25), 2)]);
+}
+
+#[test]
+fn confirmed_blocks_keep_the_gap_not_the_buffer() {
+    let mut s = setup();
+    s.prefs.min_free_min = 0;
+    s.prefs.event_buffer_min = 60;
+    s.planned = vec![Planned {
+        start: at(11, 19, 0),
+        end: at(11, 19, 55),
+        rounds: 2,
+    }];
+    let p = s.plan(&[task(1, 2)]);
+    assert_eq!(on(&p, 11), [(1, at(11, 20, 5), at(11, 21, 0), 2)]);
 }
