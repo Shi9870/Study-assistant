@@ -58,7 +58,7 @@ export function totals(days: DayStats[]) {
 export function dayLine(day: DayStats, index: number): string {
   const parts = [`週${WEEKDAYS[index]} ${shortDate(day.date)}`, formatDuration(day.focusMs)];
   parts.push(`完成 ${day.completed} 輪`);
-  if (day.endedEarly > 0) parts.push(`提早結束 ${day.endedEarly} 輪`);
+  if (day.endedEarly > 0) parts.push(`提前結束 ${day.endedEarly} 輪`);
   return parts.join(" · ");
 }
 
@@ -116,7 +116,7 @@ function renderTotals(week: Week) {
   const rows: [string, string][] = [
     ["專注時間", formatDuration(t.focusMs)],
     ["完成", `${t.completed} 輪`],
-    ["提早結束", `${t.endedEarly} 輪`],
+    ["提前結束", `${t.endedEarly} 輪`],
     ["攔下程式", `${t.interceptions} 次`],
     ["解鎖", `${t.unlocks} 次`],
   ];
@@ -141,7 +141,7 @@ async function load() {
   msg.textContent = "";
   setBlocked(
     el("stats-next"),
-    weeksAgo === 0 ? "不能到未來><" : null,
+    weeksAgo === 0 ? "已經是本週了" : null,
     (r) => (msg.textContent = r),
   );
   try {
@@ -150,7 +150,7 @@ async function load() {
     renderChart(week);
     renderTotals(week);
   } catch {
-    msg.textContent = "讀不到統計資料";
+    msg.textContent = "無法讀取統計資料，請再試一次。";
   }
 }
 

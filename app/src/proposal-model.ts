@@ -108,7 +108,7 @@ export function reasonTexts(b: ProposedBlock, title: TitleOf): string[] {
 export function shortfallText(s: Shortfall, title: TitleOf): string {
   const where = s.byDeadline ? "截止前" : "未來 14 天內";
   const placed = s.placed ? `（已排 ${s.placed} 輪）` : "";
-  return `「${title(s.taskId)}」${where}還差 ${s.missing} 輪排不下${placed}`;
+  return `「${title(s.taskId)}」${where}有 ${s.missing} 輪排不下${placed}`;
 }
 
 export function titleLookup(view: ProposalView): TitleOf {
@@ -120,9 +120,9 @@ export function proposalErrorText(err: unknown): string {
   const type = (err as { type?: string } | null)?.type;
   switch (type) {
     case "stale":
-      return "提案之後，任務、行事曆或排程設定有變動，或有時段已經開始。請重新排一次。";
+      return "排程資料或日期已變更，或有時段已開始。請按「重新排」。";
     case "noProposal":
-      return "這份提案已經失效，請重新排一次。";
+      return "提案已失效，請按「重新排」。";
     case "invalidSelection":
       return "請至少勾選一個時段。";
     case "unknownBlock":
@@ -143,7 +143,7 @@ export function deleteRefusal(b: Pick<PlannedView, "endMs">, nowMs: number): str
 
 export const DELETE_BLOCK = {
   title: "刪除這個計畫時段？",
-  text: "任務和進度不受影響，這段的輪數會回到待排的輪數，下次「幫我排」時重新安排。",
+  text: "任務和進度不變。下次按「幫我排」時，會重新安排這段的輪數。",
   yes: "刪除",
 };
 
@@ -220,14 +220,14 @@ export function timeBreakdown(
 ): string {
   const total = b.endMs - b.startMs;
   const plain = `共 ${lengthText(total)}・${b.rounds} 輪`;
-  if (!found) return `${plain}（找不到這個任務的專注設定，無法拆解）`;
+  if (!found) return `${plain}（找不到專注設定，無法分列專注和休息時間）`;
   const { focusMs, shortBreakMs } = found.profile.timer;
   const breaks = b.rounds - 1;
   const expected = b.rounds * focusMs + breaks * shortBreakMs;
   if (expected !== total) {
     return (
       `${plain}（依「${found.profile.name}」現在的設定，${b.rounds} 輪應為 ${lengthText(expected)}，` +
-      "和這個時段不符，可能是設定檔在確認後改過，所以無法拆解）"
+      "與排定時長不同。設定檔可能已變更，無法分列專注和休息時間）"
     );
   }
   const focus = `${b.rounds} 輪專注 × ${lengthText(focusMs)}`;
@@ -269,7 +269,7 @@ export function planDetail(
     rounds: `${b.rounds} 輪`,
     breakdown: timeBreakdown(b, found),
     profile: found
-      ? `「${found.profile.name}」（${found.own ? "任務指定" : "任務沒有指定，用目前使用的設定檔"}）`
+      ? `「${found.profile.name}」（${found.own ? "任務指定" : "任務未指定，沿用目前設定檔"}）`
       : "找不到",
     reasons: reasonTexts(b, title),
     progress: `${progressText(p.completed, task.rounds)}（${breakdownText(p)}）`,

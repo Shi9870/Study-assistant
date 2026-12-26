@@ -171,9 +171,9 @@ async function pickExe() {
     if (!addApp(picked.matcher)) return;
     const unsigned = picked.matcher.publisher
       ? ""
-      : "它沒有數位簽章，只能用完整路徑辨識，程式更新後若換了位置需要重新加入。";
+      : "此程式沒有數位簽章，只能靠檔案位置辨識。位置變更後請重新加入。";
     const admin = picked.requiresAdmin
-      ? `「${exe}」需要系統管理員權限，本程式無法直接關閉它，只能用全螢幕提示攔截；建議同時加入它的啟動器。`
+      ? `「${exe}」需要系統管理員權限，只能顯示全螢幕提示，無法自動關閉。建議也加入它的啟動器。`
       : "";
     msg.textContent = `${admin}${unsigned}` || `已加入「${exe}」，記得按儲存。`;
   } catch {
@@ -253,8 +253,8 @@ function renderPending() {
   $("svc-pending").hidden = !p;
   if (p) {
     $("svc-pending-text").textContent = p.service
-      ? `下面顯示的是放寬後的版本，${p.from} 起生效；在那之前照原本的設定。`
-      : `這個服務將在 ${p.from} 起刪除；在那之前照原本的設定。`;
+      ? `以下是放寬後的設定，${p.from} 生效。在此之前沿用原設定。`
+      : `這個服務將於 ${p.from} 刪除。在此之前沿用原設定。`;
   }
 }
 
@@ -359,7 +359,7 @@ async function reload(selectId: number | null) {
 
 function report(out: Outcome, what: string) {
   $("svc-msg").textContent =
-    out.type === "scheduled" ? `這是放寬的修改，${out.from} 起生效。` : `已${what}。`;
+    out.type === "scheduled" ? `已排定於 ${out.from} 放寬限制。` : `已${what}。`;
 }
 
 // ---- consent to read the running-program list (default: not given) ----

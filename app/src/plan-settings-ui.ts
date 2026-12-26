@@ -290,11 +290,11 @@ async function open() {
 async function save() {
   const msg = $("plan-msg");
   if (pending) {
-    msg.textContent = "還有一個日期例外沒有加入：按「加入」或「取消」";
+    msg.textContent = "日期例外尚未加入。請先按「加入」或「取消」。";
     return;
   }
   if (editing) {
-    msg.textContent = "還有一條保留時間沒有加入：按「加入」或「取消」";
+    msg.textContent = "保留時間尚未加入。請先按「加入」或「取消」。";
     return;
   }
   const prefs = prefsPayload(prefValues());

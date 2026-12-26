@@ -183,8 +183,7 @@ async function call(cmd: string, args?: Record<string, unknown>): Promise<string
 
 // Stepping away: pick a reason (which sets the minutes) or type minutes.
 function awayIntro(s: Snapshot | null): string {
-  if (inFocus(s))
-    return "這一輪專注會先保留，按「我回來了」就接著剩下的時間繼續。離開期間封鎖照常。";
+  if (inFocus(s)) return "離開期間暫停倒數，封鎖照常。按「我回來了」繼續專注。";
   if (s?.state === "awaitingStart") return "回來後從下一輪專注開始。";
   return "時間到了會提醒你回來。";
 }
@@ -214,7 +213,7 @@ function mountAway() {
   );
   $("away-custom").addEventListener("click", () => {
     const minutes = parseMinutes($<HTMLInputElement>("away-minutes").value);
-    if (minutes === null) $("away-msg").textContent = "請輸入 1 到 180 的整數分鐘";
+    if (minutes === null) $("away-msg").textContent = "請輸入 1 到 180 分鐘，限整數。";
     else void leave("other", minutes);
   });
   $("away-cancel").addEventListener("click", () => $<HTMLDialogElement>("away-dialog").close());
@@ -249,7 +248,7 @@ window.addEventListener("DOMContentLoaded", async () => {
     if (snap) render(snap);
   });
   const storageError = await invoke<string | null>("storage_status");
-  if (storageError) $("error").textContent = "無法開啟本機資料庫，這次的變更不會被保存";
+  if (storageError) $("error").textContent = "無法開啟本機資料庫。這次的變更不會儲存。";
 
   $("btn-start").addEventListener("click", () => call("timer_start"));
   $("overlay-start").addEventListener("click", () => call("timer_start"));
@@ -263,7 +262,7 @@ window.addEventListener("DOMContentLoaded", async () => {
   await listenWindowKeys((next, pressed) => {
     if (next) return render(next as Snapshot);
     const resting = snap?.state === "running" && snap.phase !== "focus";
-    toast(resting ? `休息中，${pressed} 不動作` : "目前狀態不能這樣操作");
+    toast(resting ? `休息期間無法使用 ${pressed}` : "目前狀態不能這樣操作");
   });
   // Esc closes the dialog: treat it like 取消.
   $("early-end").addEventListener("cancel", () => {

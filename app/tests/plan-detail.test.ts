@@ -94,7 +94,7 @@ test("a block that does not add up to the millisecond is not split", () => {
   const off = timeBreakdown(block({ endMs: block().endMs + 1 }), { profile: POMODORO });
   assert.ok(off.startsWith("共 1 小時 55 分・4 輪（"), off);
   assert.match(off, /依「番茄鐘」現在的設定，4 輪應為 1 小時 55 分/);
-  assert.match(off, /無法拆解/);
+  assert.match(off, /無法分列專注和休息時間/);
   assert.doesNotMatch(off, /短休息 ×/);
   // The profile changed after the block was confirmed.
   const changed = timeBreakdown(block(), { profile: DEEP });
@@ -102,7 +102,7 @@ test("a block that does not add up to the millisecond is not split", () => {
   // No profile at all.
   assert.equal(
     timeBreakdown(block(), null),
-    "共 1 小時 55 分・4 輪（找不到這個任務的專注設定，無法拆解）",
+    "共 1 小時 55 分・4 輪（找不到專注設定，無法分列專注和休息時間）",
   );
 });
 
@@ -129,7 +129,7 @@ test("the details: what, when, how long, which profile, why and how far", () => 
     when: "1/12（二） 10:55–12:50",
     rounds: "4 輪",
     breakdown: "4 輪專注 × 25 分 + 3 次短休息 × 5 分 = 共 1 小時 55 分",
-    profile: "「番茄鐘」（任務沒有指定，用目前使用的設定檔）",
+    profile: "「番茄鐘」（任務未指定，沿用目前設定檔）",
     // One line each, never run together.
     reasons: [
       "高優先",

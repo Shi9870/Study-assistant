@@ -71,7 +71,7 @@ test("a problem names the page it is on", () => {
   assert.deepEqual(check(values({ short: "0:01" })), {
     ok: false,
     page: "timer",
-    message: "時間格式是 分:秒，範圍 0:05 到 240:00",
+    message: "請用「分:秒」輸入時間，範圍為 0:05 到 240:00。",
   });
   assert.equal((check(values({ every: "0" })) as { page: string }).page, "timer");
   assert.equal((check(values({ every: "13" })) as { page: string }).page, "timer");

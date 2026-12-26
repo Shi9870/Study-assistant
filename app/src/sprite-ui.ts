@@ -16,7 +16,7 @@ export type Status = {
 
 /** The line under the switch: which exe would be started. */
 export function exeText(s: Status): string {
-  if (s.exe === null) return "找不到 PomoChibi。請先安裝它，或按「選擇執行檔」指定它的位置。";
+  if (s.exe === null) return "找不到 PomoChibi。請先安裝，或按「選擇執行檔」指定位置。";
   const where = s.found === "installed" ? "已安裝的 PomoChibi" : "你選的 PomoChibi";
   return `會啟動${where}：${s.exe}`;
 }
@@ -46,7 +46,7 @@ export async function switchOn(d: SwitchDeps): Promise<Outcome> {
     const before = await d.status();
     if (before.exe === null) return { on: false, message: exeText(before), status: before };
     if (!(await d.consented()) && !(await d.ask())) {
-      return { on: false, message: "沒有同意，桌面小精靈維持關閉。" };
+      return { on: false, message: "尚未同意讀取計時狀態，桌面小精靈維持關閉。" };
     }
     const after = await d.set(true);
     return { on: after.enabled, message: "已啟動桌面小精靈。", status: after };
@@ -59,7 +59,7 @@ export async function switchOn(d: SwitchDeps): Promise<Outcome> {
 export async function switchOff(d: SwitchDeps): Promise<Outcome> {
   try {
     const after = await d.set(false);
-    return { on: after.enabled, message: "已關閉桌面小精靈。", status: after };
+    return { on: after.enabled, message: "已停止跟隨番茄鐘。", status: after };
   } catch (e) {
     return { on: true, message: errorText(e) };
   }
@@ -111,7 +111,7 @@ export function mountSprite() {
       const s = await invoke<Status | null>("sprite_pick");
       if (s) {
         render(s);
-        msg.textContent = "已記下這個執行檔。";
+        msg.textContent = "已儲存執行檔位置。";
       }
     } catch (e) {
       msg.textContent = errorText(e);

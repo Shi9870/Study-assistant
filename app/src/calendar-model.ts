@@ -427,7 +427,7 @@ export function formFor(e: ShownEvent | null, day: Date, hour = 19): OwnForm {
 
 export function skippedText(s: SkippedCounts): string {
   const parts = [
-    [s.recurring, "每週重複等重複規則"],
+    [s.recurring, "重複行程"],
     [s.timeZone, "指定時區"],
     [s.cancelled, "已取消"],
     [s.invalid, "格式不對"],
@@ -453,17 +453,17 @@ export function errorText(err: unknown): string {
     case "unknownCalendar":
       return "找不到這個行事曆，可能已經刪除";
     case "invalidDate":
-      return "日期格式不對";
+      return "請輸入有效日期";
     case "invalidTitle":
       return `請輸入標題（最多 ${e.max} 字）`;
     case "locationTooLong":
       return `地點最多 ${e.max} 字`;
     case "invalidTime":
-      return `時間不對：結束要晚於開始，最長 ${e.maxDays} 天`;
+      return `結束時間須晚於開始時間，行程最長 ${e.maxDays} 天`;
     case "invalidCategory":
       return "自己的行程不能設成「隱藏」";
     case "notEditable":
-      return "匯入的行程不能在這裡修改，請在原本的行事曆改好後重新匯入";
+      return "請先修改原本的行事曆，再按「更新」匯入新檔";
     case "tooMany":
       return `規則最多 ${e.max} 條`;
     case "emptyKeyword":
@@ -477,7 +477,7 @@ export function errorText(err: unknown): string {
   }
 }
 
-/** "依第 2 條規則" or "沒有命中規則（預設）". */
+/** "依第 2 條規則" or "未符合規則，使用預設分類". */
 export function ruleText(g: TitleGroup): string {
-  return g.rule === null ? "沒有命中規則（預設）" : `依第 ${g.rule + 1} 條規則`;
+  return g.rule === null ? "未符合規則，使用預設分類" : `依第 ${g.rule + 1} 條規則`;
 }

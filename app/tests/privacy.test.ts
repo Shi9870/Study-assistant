@@ -30,6 +30,39 @@ test("every capability the app knows has a switch and an explanation, and no oth
   assert.deepEqual([...variants].sort(), Object.keys(CAPABILITIES).sort());
 });
 
+test("both blocking permissions explain where a strict unlock reason goes", () => {
+  for (const info of [CAPABILITIES.processMonitor, CAPABILITIES.browserExtension]) {
+    const body = info.paragraphs.join("\n");
+    assert.match(body, /嚴格模式的解鎖理由只存在本機/);
+    assert.match(body, /設定 → 隱私權限/);
+  }
+  assert.match(CAPABILITIES.browserExtension.paragraphs.join("\n"), /傳給桌面程式/);
+});
+
+test("blocking directions name the actual permission switches", () => {
+  const page = (file: string) => readFileSync(new URL(file, import.meta.url), "utf8");
+  const profile = page("../index.html");
+  assert.ok(profile.includes(`「${CAPABILITIES.processMonitor.label}」`));
+  for (const html of [
+    profile,
+    page("../blocking.html"),
+    page("../../extension/public/blocked.html"),
+  ]) {
+    assert.ok(html.includes(`「${CAPABILITIES.browserExtension.label}」`));
+    assert.ok(html.includes("設定 → 隱私權限"));
+  }
+});
+
+test("idle choices match the consent explanation and the timer", () => {
+  const page = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  assert.match(page, /id="idle-resume"[^>]*>從暫停處繼續</);
+  assert.match(page, /id="idle-here"[^>]*>剛才也算專注</);
+  assert.match(
+    CAPABILITIES.idleDetection.paragraphs.join("\n"),
+    /「剛才也算專注」可恢復原本的倒數/,
+  );
+});
+
 const plugin = CAPABILITIES.pluginObserve;
 const text = plugin.paragraphs.join("\n");
 
@@ -66,7 +99,10 @@ test("a new field for plugins needs a new explanation", () => {
 
 test("the plugin text says what it cannot do and where it reaches", () => {
   for (const phrase of [
-    "讀不到：任務、行事曆",
+    "總時長",
+    "剩餘時間",
+    "你帳號下的任何程式",
+    "讀不到任務、行事曆",
     "不能操作本程式",
     "不能解鎖",
     "不經過網路",

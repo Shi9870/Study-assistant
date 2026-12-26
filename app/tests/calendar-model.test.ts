@@ -236,7 +236,7 @@ test("skipped events are explained, nothing when none", () => {
   assert.equal(skippedText({ recurring: 0, timeZone: 0, cancelled: 0, invalid: 0 }), "");
   assert.equal(
     skippedText({ recurring: 2, timeZone: 0, cancelled: 1, invalid: 0 }),
-    "略過 3 筆（每週重複等重複規則 2 筆、已取消 1 筆）",
+    "略過 3 筆（重複行程 2 筆、已取消 1 筆）",
   );
 });
 
@@ -245,13 +245,13 @@ test("errors from the app read as sentences", () => {
   assert.equal(errorText({ type: "emptyKeyword", index: 0 }), "第 1 條規則還沒有關鍵字");
   assert.equal(
     errorText({ type: "invalidTime", maxDays: 14 }),
-    "時間不對：結束要晚於開始，最長 14 天",
+    "結束時間須晚於開始時間，行程最長 14 天",
   );
   assert.equal(errorText("boom"), "boom");
   assert.equal(errorText(null), "發生錯誤，請再試一次");
   assert.equal(
     ruleText({ title: "", allDay: false, count: 1, category: "busy", rule: null }),
-    "沒有命中規則（預設）",
+    "未符合規則，使用預設分類",
   );
   assert.equal(
     ruleText({ title: "", allDay: false, count: 1, category: "exam", rule: 1 }),

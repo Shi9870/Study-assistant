@@ -62,7 +62,7 @@
         <h2>離開一下</h2>
         <p id="away-intro" class="hint left"></p>
         <div id="away-presets" class="away-presets"></div>
-        <label>其他（分鐘）<span class="row"><input id="away-minutes" class="minutes" type="text" inputmode="numeric" placeholder="1–180" /><button id="away-custom" class="small" type="button">出發</button></span></label>
+        <label>自訂（分鐘）<span class="row"><input id="away-minutes" class="minutes" type="text" inputmode="numeric" placeholder="1–180" /><button id="away-custom" class="small" type="button">離開</button></span></label>
         <span id="away-msg" class="hint warn"></span>
         <div class="dialog-actions">
           <button id="away-cancel" class="ghost" type="button">取消</button>
@@ -72,10 +72,10 @@
 
     <dialog id="reassign-dialog" class="settings">
       <form id="reassign-form">
-        <h2>修改上一輪記在哪個任務</h2>
+        <h2>修改上一輪的任務</h2>
         <p id="reassign-what" class="hint left"></p>
         <label>任務 <select id="reassign-select"></select></label>
-        <p class="hint left">只能修改最新的一輪。正在進行的這一輪結束後，就不能再改上一輪。</p>
+        <p class="hint left">只能修改最近一輪。下一輪結束後，就無法再改這筆紀錄。</p>
         <p id="reassign-msg" class="hint warn" role="alert"></p>
         <div class="dialog-actions">
           <button id="reassign-cancel" class="ghost" type="button">取消</button>
@@ -123,7 +123,7 @@
           <div id="profile-services" class="check-grid"></div>
           <button id="profile-manage-services" class="small manage" type="button">管理服務與開放時段…</button>
         </fieldset>
-        <label class="stack">其他網域（一行一個，只作用在瀏覽器）
+        <label class="stack">其他封鎖網域（每行一個，僅限瀏覽器）
           <textarea name="otherDomains" rows="2" spellcheck="false" placeholder="twitch.tv"></textarea>
         </label>
         <p id="profile-ai-warn" class="hint warn" hidden></p>
@@ -134,7 +134,7 @@
             <option value="countdown">倒數畫面</option>
           </select>
         </label>
-        <p class="hint left">程式封鎖和網站封鎖都要先在設定的「隱私權限」同意才會生效；網站封鎖需要安裝本程式的瀏覽器擴充功能。</p>
+        <p class="hint left">在「設定 → 隱私權限」開啟需要的項目。封鎖程式請開啟「讀取執行中的程式清單」。封鎖網站請安裝 Study Assistant 的 Chrome 擴充功能，並開啟「Chrome 擴充功能連線」。</p>
         <span id="profile-msg" class="hint warn"></span>
         <div class="dialog-actions wrap">
           <button id="profile-delete" class="ghost danger" type="button">刪除</button>
@@ -148,10 +148,10 @@
 
     <div id="idle-overlay" class="overlay idle" hidden>
       <div class="overlay-card">
-        <h2>你好像離開了</h2>
+        <h2>已暫停專注</h2>
         <p id="idle-text"></p>
-        <button id="idle-resume" class="primary" type="button">繼續專注</button>
-        <button id="idle-here" type="button">我剛剛其實在</button>
+        <button id="idle-resume" class="primary" type="button">從暫停處繼續</button>
+        <button id="idle-here" type="button">剛才也算專注</button>
         <button id="idle-away" class="ghost" type="button">離開一下</button>
       </div>
     </div>

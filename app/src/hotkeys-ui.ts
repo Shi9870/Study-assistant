@@ -71,7 +71,7 @@ export function readCombo(
 
 /** The text after the combination; a key another program holds says so. */
 export function keyNote(k: KeyStatus, enabled: boolean): string {
-  return k.taken && enabled ? "已被其他程式使用，無法啟用。請按「更換」換一組。" : ACTION[k.key];
+  return k.taken && enabled ? "已被其他程式使用，請按「更換」。" : ACTION[k.key];
 }
 
 export function windowHint(s: Status): string {
@@ -111,7 +111,7 @@ function show(s: Status) {
       change.className = "small";
       change.textContent = capturing === k.key ? "取消" : "更換";
       const busy = capturing !== null && capturing !== k.key;
-      setBlocked(change, busy ? "先完成或取消正在更換的那一個快捷鍵。" : null, (r) => say(r, true));
+      setBlocked(change, busy ? "請先完成或取消目前的快捷鍵設定。" : null, (r) => say(r, true));
       change.addEventListener("click", () =>
         capturing === k.key ? void cancelCapture() : void startCapture(k.key),
       );

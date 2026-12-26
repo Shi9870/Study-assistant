@@ -278,7 +278,7 @@ pub struct Timer {
     /// When focus last started running (began, resumed or came back). Time
     /// given back for being idle never reaches before it.
     running_since: Millis,
-    /// Set by an idle pause: the deadline before it, so "我剛剛其實在" can
+    /// Set by an idle pause: the deadline before it, so "剛才也算專注" can
     /// undo it. Cleared by any other change to a paused round.
     idle_undo: Option<Millis>,
 }
@@ -455,7 +455,7 @@ impl Timer {
         Ok(ev)
     }
 
-    /// "我剛剛其實在": undo the idle pause as if it never happened.
+    /// "剛才也算專注": undo the idle pause as if it never happened.
     pub fn still_here(&mut self, now: Millis) -> Res {
         let mut ev = self.tick(now);
         match (self.state, self.idle_undo) {
