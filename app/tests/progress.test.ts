@@ -46,7 +46,7 @@ test("a stored total below zero is explained, otherwise nothing is said", () => 
   assert.equal(deficit(p(0, -1)), 1);
   assert.equal(
     deficitNote(p(0, -1)),
-    "手動調整合計 −1，但目前記在這個任務的專注輪只有 0 輪（有輪改記到別的任務），所以已完成顯示為 0。之後增加的輪數會先抵銷這 1 輪的差額。",
+    "有些輪數已改記到其他任務。目前專注 0 輪，手動調整合計 −1 輪。進度暫時顯示 0 輪。新增的輪數會先抵銷 1 輪的差額。",
   );
   assert.equal(deficit(p(1, -3)), 2);
 });
@@ -112,7 +112,7 @@ test("the preview shows what the change will show", () => {
 test("the confirmation names the task and the change", () => {
   assert.deepEqual(confirmText("讀論文", p(4, 0), 2), {
     title: "將「讀論文」的已完成輪數增加 2 輪（4 → 6）？",
-    text: "調整紀錄送出後不能修改或刪除；要改回來，請再加一筆相反的調整。",
+    text: "送出後無法修改或刪除這筆紀錄。要恢復原本的進度，請再做一次反向調整。",
   });
   assert.equal(
     confirmText("讀論文", p(4, 0), -1).title,

@@ -80,15 +80,15 @@ test("the task form is checked before it is sent", () => {
     assert.deepEqual(taskPayload(form({ title: "x", rounds })), { error: "預估輪數請填 1 到 100" });
   }
   assert.deepEqual(taskPayload(form({ title: "x", deadlineDate: "2027-02-30" })), {
-    error: "截止日的日期不對",
+    error: "請輸入有效的截止日期",
   });
   assert.deepEqual(taskPayload(form({ title: "x", deadlineTime: "09:00" })), {
-    error: "截止時間要搭配日期",
+    error: "有填截止時間時，請一併填寫日期",
   });
   assert.deepEqual(
     taskPayload(form({ title: "x", deadlineDate: "2027-01-20", deadlineTime: "24:00" })),
     {
-      error: "截止時間不對",
+      error: "請輸入有效的截止時間（如 18:30）",
     },
   );
 });
@@ -265,7 +265,7 @@ test("planning errors have their own words, others fall back to the calendar's",
     "「讀書時段之間至少間隔」請填 0 到 120",
   );
   assert.equal(planErrorText({ type: "invalidDate", maxDays: 366 }), "日期要在今天到 366 天後之間");
-  assert.equal(planErrorText({ type: "invalidDate" }), "日期格式不對");
+  assert.equal(planErrorText({ type: "invalidDate" }), "請輸入有效日期");
   assert.equal(planErrorText({ type: "invalidTitle", max: 100 }), "請輸入標題（最多 100 字）");
   assert.equal(planErrorText({ type: "storage", message: "x" }), "存檔失敗，請再試一次");
 });
@@ -364,7 +364,7 @@ test("protected time limits and errors are the app's", () => {
   assert.equal(planErrorText({ type: "tooManyProtected", max: 6 }), "保留時間最多 6 條");
   assert.equal(
     planErrorText({ type: "invalidProtected", minKeep: 5 }),
-    "保留時間不對：結束要晚於開始，不能跨過午夜，至少留 5 分鐘，也不能比範圍長",
+    "保留時間不能跨午夜。結束須晚於開始，請在這段時間內至少留 5 分鐘",
   );
   assert.equal(
     planErrorText({ type: "protectedNameTooLong", max: 20 }),
@@ -375,4 +375,12 @@ test("protected time limits and errors are the app's", () => {
   const maxlength = /id="plan-protected-name"[^>]*maxlength="(\d+)"/.exec(html)?.[1];
   assert.equal(Number(maxlength), 2 * MAX_PROTECTED_NAME);
   assert.ok(html.includes(`加入午餐範例（11:30–13:30 保留 ${LUNCH_EXAMPLE.keepMin} 分鐘）`));
+});
+test("calendar warns about replacement and names the actual proposal actions", () => {
+  const html = readFileSync(new URL("../calendar.html", import.meta.url), "utf8");
+  assert.match(html, /「更新」.*取代該行事曆的所有行程/);
+  const label = html.match(/id="propose-accept"[^>]*>([^<]+)</)?.[1];
+  assert.equal(label, "排入計畫");
+  assert.ok(html.includes(`再按「${label}」`));
+  assert.match(html, /id="propose-reject"[^>]*>捨棄提案</);
 });

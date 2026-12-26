@@ -55,8 +55,8 @@ export function deficitNote(p: Progress): string | null {
   const d = deficit(p);
   if (d === 0) return null;
   return (
-    `手動調整合計 ${signed(p.manualRounds)}，但目前記在這個任務的專注輪只有 ${p.focusRounds} 輪` +
-    `（有輪改記到別的任務），所以已完成顯示為 0。之後增加的輪數會先抵銷這 ${d} 輪的差額。`
+    `有些輪數已改記到其他任務。目前專注 ${p.focusRounds} 輪，手動調整合計 ${signed(p.manualRounds)} 輪。` +
+    `進度暫時顯示 0 輪。新增的輪數會先抵銷 ${d} 輪的差額。`
   );
 }
 
@@ -115,7 +115,7 @@ export function confirmText(title: string, p: Progress, delta: number) {
   const verb = delta > 0 ? "增加" : "減少";
   return {
     title: `將「${title}」的已完成輪數${verb} ${Math.abs(delta)} 輪（${p.completed} → ${completedAfter(p, delta)}）？`,
-    text: "調整紀錄送出後不能修改或刪除；要改回來，請再加一筆相反的調整。",
+    text: "送出後無法修改或刪除這筆紀錄。要恢復原本的進度，請再做一次反向調整。",
   };
 }
 

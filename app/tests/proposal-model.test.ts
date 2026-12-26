@@ -106,11 +106,11 @@ test("a protected time that moved a block is named with its range", () => {
 test("shortfalls say what is missing and why", () => {
   assert.equal(
     shortfallText({ taskId: 1, placed: 3, missing: 2, byDeadline: true }, title),
-    "「讀論文」截止前還差 2 輪排不下（已排 3 輪）",
+    "「讀論文」截止前有 2 輪排不下（已排 3 輪）",
   );
   assert.equal(
     shortfallText({ taskId: 2, placed: 0, missing: 5, byDeadline: false }, title),
-    "「寫報告」未來 14 天內還差 5 輪排不下",
+    "「寫報告」未來 14 天內有 5 輪排不下",
   );
 });
 
@@ -170,6 +170,6 @@ test("a confirmed block can be deleted until it ends", () => {
   assert.equal(proposalErrorText({ type: "unknownBlock" }), "找不到這個時段，可能已經刪除。");
   // The question says what stays and what happens to the rounds.
   assert.equal(DELETE_BLOCK.title, "刪除這個計畫時段？");
-  assert.match(DELETE_BLOCK.text, /任務和進度不受影響/);
-  assert.match(DELETE_BLOCK.text, /回到待排的輪數/);
+  assert.match(DELETE_BLOCK.text, /任務和進度不變/);
+  assert.match(DELETE_BLOCK.text, /幫我排.*重新安排這段的輪數/);
 });
