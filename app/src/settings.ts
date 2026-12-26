@@ -67,7 +67,7 @@ function say(text: string, problem = true) {
 
 const dirty = () => changedFields(saved, read()).length > 0;
 function updateButtons() {
-  setBlocked($("btn-apply"), dirty() ? null : "沒有要套用的變更", (r) => say(r, false));
+  setBlocked($("btn-apply"), dirty() ? null : "沒有待套用的變更", (r) => say(r, false));
 }
 
 async function activeProfile(): Promise<Profile | null> {
@@ -77,7 +77,7 @@ async function activeProfile(): Promise<Profile | null> {
 
 function showProfile(p: Profile) {
   profileId = p.id;
-  $("timer-profile").textContent = `這些時間屬於目前的設定檔「${p.name}」。`;
+  $("timer-profile").textContent = `這些時間只適用於「${p.name}」。`;
 }
 
 async function load() {
@@ -116,7 +116,7 @@ async function apply(): Promise<boolean> {
       const p = list.profiles.find((x) => x.id === profileId);
       if (!p) {
         show("timer");
-        say("這個設定檔已經不在了，請重新打開設定");
+        say("找不到這個設定檔，請重新開啟設定。");
         return false;
       }
       await invoke<Profile>("profile_save", { profile: { ...p, timer: ok.timer } });

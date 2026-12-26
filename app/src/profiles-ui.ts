@@ -41,11 +41,11 @@ export function errorText(err: unknown): string {
     case "invalidName":
       return "名稱需要 1 到 30 個字";
     case "invalidTimer":
-      return "時間格式是 分:秒，範圍 0:05 到 240:00";
+      return "請用「分:秒」輸入時間，範圍為 0:05 到 240:00。";
     case "invalidDomain":
       return `「${e.value}」不是有效的網域`;
     case "unknownService":
-      return "勾選的服務已被刪除，請關閉後重新開啟編輯視窗";
+      return "所選服務已刪除，請重新開啟編輯視窗";
     case "nameTaken":
       return "已經有同名的設定檔";
     case "builtinUndeletable":
@@ -160,7 +160,7 @@ async function updateAiWarning() {
       otherDomains: lines(form().otherDomains.value),
     });
     warn.hidden = sites.length === 0;
-    warn.textContent = `注意：這會擋到等 AI 時要用的網站（${sites.join("、")}）。`;
+    warn.textContent = `這會封鎖等 AI 時需要的網站（${sites.join("、")}）。"、")}）。`;
   } catch {
     warn.hidden = true;
   }

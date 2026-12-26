@@ -16,7 +16,7 @@ export const REASON_LABEL: Record<AwayReason, string> = {
   bathroom: "上廁所",
   shower: "洗澡",
   meal: "吃飯",
-  other: "離開",
+  other: "自訂時間",
 };
 
 /** The preset buttons: reason and minutes. */
@@ -37,7 +37,7 @@ export function awayLabel(a: AwaySnapshot): string {
 export function returnNote(back: AwayReturn, fmt: (ms: number) => string): string {
   switch (back.kind) {
     case "focus":
-      return `回來後接著剩下的 ${fmt(back.remaining)} 繼續專注`;
+      return `回來後繼續專注，剩下 ${fmt(back.remaining)}`;
     case "awaitingStart":
       return "回來後從下一輪專注開始";
     default:
@@ -65,7 +65,7 @@ export const WELCOME_NOTE = "歡迎回來！按「我回來了」繼續。";
 
 /** The "還在嗎？" card after an idle pause. */
 export function idleText(minutes: number): string {
-  return `${minutes} 分鐘沒有操作，這一輪先暫停了，沒在的時間已經補回來。`;
+  return `${minutes} 分鐘未操作，這段時間已補回倒數。若當時仍在專注，請選「剛才也算專注」恢復原本的倒數。`;
 }
 
 /** Minutes without input before an idle pause: whole numbers from 1 to 60. */

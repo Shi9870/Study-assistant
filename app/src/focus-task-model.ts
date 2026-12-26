@@ -29,7 +29,7 @@ export type LatestFocus = {
   taskTitle: string | null;
 };
 
-export const LOCKED_REASON = "這一輪專注進行中，任務已固定；這輪結束後就能換";
+export const LOCKED_REASON = "這輪已開始，結束後才能換任務";
 
 /**
  * A focus round is on: running, paused, or held while away. The same three
@@ -61,7 +61,7 @@ export function profileHint(
   const name = (id: number | null) => profiles.find((p) => p.id === id)?.name;
   const wanted = name(task.profileId);
   if (!wanted) return null;
-  return `這個任務設定的是「${wanted}」，目前使用「${name(activeId) ?? "其他設定檔"}」`;
+  return `任務指定「${wanted}」，目前使用「${name(activeId) ?? "其他設定檔"}」`;
 }
 
 const KIND_LABEL: Record<LatestFocus["kind"], string> = {
@@ -94,7 +94,7 @@ export function lastRoundText(
   const title = l.taskId === null ? NO_TASK : (l.taskTitle ?? NO_TASK);
   return {
     text: `上一輪（${roundTime(l.atMs, nowMs)} ${KIND_LABEL[l.kind]}）記在：${title}`,
-    note: l.kind === "focusCompleted" ? null : "提前結束和中斷的輪不算進任務進度",
+    note: l.kind === "focusCompleted" ? null : "提前結束或中斷，不計入任務進度",
   };
 }
 
@@ -107,9 +107,9 @@ export function focusTaskErrorText(err: unknown): string {
     case "unknownTask":
       return "找不到這個任務，可能已經刪除";
     case "taskDone":
-      return "這個任務已經完成，不能再記到它";
+      return "這個任務已完成，請改選其他任務";
     case "notLatest":
-      return "已經有更新的一輪，只能修改最新的那一輪";
+      return "已有新紀錄，只能修改最近一輪";
     default:
       return errorText(err);
   }

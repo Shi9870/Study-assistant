@@ -15,8 +15,7 @@ use crate::timer::{AwaySnapshot, Millis};
 
 const USER_KEY: &str = "discord.user_id";
 
-pub const TEST_TEXT: &str =
-    "這是 Study Assistant 的測試訊息：手機提醒設定好了。離開一下的時間到了，會在這裡提醒你。";
+pub const TEST_TEXT: &str = "Study Assistant 測試成功。離開時間到時，你會在這裡收到提醒。";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(
@@ -98,13 +97,11 @@ const STALE_MS: Millis = 2 * 60_000;
 
 /// Generic on purpose: it does not say why the user stepped away.
 pub fn time_up_text(extensions_left: u8) -> String {
-    let head = "離開一下的時間到了，該回來了。";
+    let head = "離開時間到了，該回來了。";
     if extensions_left > 0 {
-        format!(
-            "{head}\n還需要一點時間的話，在這則訊息按 ⏩ 再延長 5 分鐘（還能 {extensions_left} 次）。"
-        )
+        format!("{head}\n按這則訊息的 ⏩ 可延長 5 分鐘（還能 {extensions_left} 次）。")
     } else {
-        format!("{head}\n已經延長 2 次，不能再延長了。")
+        format!("{head}\n已延長 2 次，不能再延長。")
     }
 }
 

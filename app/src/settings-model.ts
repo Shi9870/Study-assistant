@@ -67,13 +67,13 @@ export function check(v: Values): Checked {
       autoStartFocus: v.auto,
     };
   } catch {
-    return { ok: false, page: "timer", message: "時間格式是 分:秒，範圍 0:05 到 240:00" };
+    return { ok: false, page: "timer", message: "請用「分:秒」輸入時間，範圍為 0:05 到 240:00。" };
   }
   if (!/^\d{1,2}$/.test(v.every.trim()) || timer.longBreakEvery < 1 || timer.longBreakEvery > 12) {
-    return { ok: false, page: "timer", message: "每幾輪長休息是 1 到 12" };
+    return { ok: false, page: "timer", message: "長休息間隔請填 1 到 12 輪。" };
   }
   const idle = parseIdleMinutes(v.idle);
-  if (idle === null) return { ok: false, page: "idle", message: "沒有操作的分鐘數是 1 到 60" };
+  if (idle === null) return { ok: false, page: "idle", message: "閒置時間請填 1 到 60 分鐘。" };
   const volume = Math.min(1, Math.max(0, Number(v.volume) || 0));
   return { ok: true, timer, idle, volume };
 }

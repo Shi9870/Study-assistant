@@ -26,13 +26,13 @@ const away = (timeUp: boolean): AwaySnapshot => ({
 test("the label says why, and when the time is up", () => {
   assert.equal(awayLabel(away(false)), "離開中 · 上廁所");
   assert.equal(awayLabel(away(true)), "時間到了 · 上廁所");
-  assert.equal(awayLabel({ ...away(false), reason: "other" }), "離開中 · 離開");
+  assert.equal(awayLabel({ ...away(false), reason: "other" }), "離開中 · 自訂時間");
 });
 
 test("the note says where coming back leads", () => {
   assert.equal(
     returnNote({ kind: "focus", remaining: 23 * 60_000 }, fmt),
-    "回來後接著剩下的 23:00 繼續專注",
+    "回來後繼續專注，剩下 23:00",
   );
   assert.match(returnNote({ kind: "awaitingStart" }, fmt), /下一輪/);
   assert.equal(returnNote({ kind: "idle" }, fmt), "");
@@ -52,7 +52,10 @@ test("custom minutes are whole numbers from 1 to 180", () => {
 });
 
 test("the idle card says how long there was no input", () => {
-  assert.equal(idleText(5), "5 分鐘沒有操作，這一輪先暫停了，沒在的時間已經補回來。");
+  assert.equal(
+    idleText(5),
+    "5 分鐘未操作，這段時間已補回倒數。若當時仍在專注，請選「剛才也算專注」恢復原本的倒數。",
+  );
 });
 
 test("idle minutes are whole numbers from 1 to 60", () => {

@@ -261,7 +261,7 @@ pub(crate) fn pause_idle(app: &AppHandle, idle_since: Millis) -> Result<Snapshot
     act(app, |t, now| t.pause_idle(now, idle_since))
 }
 
-/// "我剛剛其實在": undo the idle pause; idle time counts from now again.
+/// "剛才也算專注": undo the idle pause; idle time counts from now again.
 #[tauri::command]
 fn idle_still_here(app: AppHandle) -> Result<Snapshot, TimerError> {
     let snap = act(&app, Timer::still_here)?;
