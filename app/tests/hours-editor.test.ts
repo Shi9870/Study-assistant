@@ -1,9 +1,11 @@
 // Runs with Node's built-in test runner (`npm test`); no extra packages.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import {
   describeDay,
   fromWheels,
+  MINUTE_STEP,
   moveEnd,
   segments,
   wheelPos,
@@ -92,4 +94,15 @@ test("describes a day for the intercept window", () => {
     }),
     "18:00–02:00（到隔天）、12:00–13:00",
   );
+});
+
+test("the open-hours hint describes the wheels, with their step", () => {
+  const html = readFileSync(new URL("../blocking.html", import.meta.url), "utf8");
+  const hint = /<p id="hours-hint"[^>]*>([^<]*)<\/p>/.exec(html)?.[1];
+  assert.ok(hint, "the hint is in blocking.html");
+  assert.match(hint, /滾輪/);
+  const steps = [...hint.matchAll(/每格 (\d+) 分鐘/g)].map((m) => Number(m[1]));
+  assert.deepEqual(steps, [MINUTE_STEP]);
+  // Words left over from the dial the wheels replaced.
+  for (const old of ["圓圈", "色帶", "Shift"]) assert.ok(!hint.includes(old), old);
 });
