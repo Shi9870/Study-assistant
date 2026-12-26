@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
 import { LUNCH_EXAMPLE, keptText, protectedText } from "../src/plan-model.ts";
+import { DELETE_BLOCK } from "../src/proposal-model.ts";
 
 const root = new URL("../../", import.meta.url);
 const read = (path: string) => readFileSync(new URL(path, root), "utf8");
@@ -97,4 +98,10 @@ test("the SPEC states the protected time limits and the lunch example the app us
   const changelog = read("CHANGELOG.md");
   assert.ok(changelog.includes(`最多 ${value("MAX_PROTECTED")} 條`));
   assert.ok(changelog.includes(`「每天 ${keptText(LUNCH_EXAMPLE)}」`), "the lunch example");
+});
+
+test("the SPEC quotes the question asked before a block is deleted", () => {
+  const spec = read("docs/SPEC.md");
+  assert.ok(spec.includes(`「${DELETE_BLOCK.title}${DELETE_BLOCK.text}」`));
+  assert.ok(spec.includes("已經結束的時段只是紀錄，不能刪除"));
 });
