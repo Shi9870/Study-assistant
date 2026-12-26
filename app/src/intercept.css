@@ -65,7 +65,7 @@ body.intercept {
   padding: 6px 8px;
   border-radius: 6px;
   resize: vertical;
-  border: 1px solid var(--track);
+  border: 1px solid var(--border);
   background: var(--card);
   color: var(--fg);
 }

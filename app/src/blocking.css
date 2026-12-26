@@ -62,7 +62,7 @@ body.blocking {
   font: inherit;
   padding: 3px 6px;
   border-radius: 6px;
-  border: 1px solid var(--track);
+  border: 1px solid var(--border);
   background: var(--card);
   color: var(--fg);
 }
@@ -118,7 +118,7 @@ body.blocking {
   font: inherit;
   padding: 4px 8px;
   border-radius: 6px;
-  border: 1px solid var(--track);
+  border: 1px solid var(--border);
   background: var(--card);
   color: var(--fg);
 }
@@ -238,7 +238,7 @@ body.blocking {
   font: inherit;
   padding: 5px 8px;
   border-radius: 6px;
-  border: 1px solid var(--track);
+  border: 1px solid var(--border);
   background: var(--bg);
   color: var(--fg);
 }

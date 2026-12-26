@@ -7,7 +7,14 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 const css = (name: string) => readFileSync(new URL(`../src/${name}`, import.meta.url), "utf8");
-const sheets = ["styles.css", "calendar.css", "blocking.css", "intercept.css", "settings.css"];
+const sheets = [
+  "styles.css",
+  "calendar.css",
+  "blocking.css",
+  "intercept.css",
+  "settings.css",
+  "hours-editor.css",
+];
 const all = sheets.map((name) => [name, css(name)] as const);
 
 type Theme = "light" | "dark";
@@ -123,4 +130,34 @@ test("each place that sets the state colour sets its fill and text too", () => {
       assert.match(body, /--phase-text:/, where);
     }
   }
+});
+
+for (const theme of ["light", "dark"] as Theme[]) {
+  test(`field edges and an off switch are at least 3:1 in the ${theme} theme`, () => {
+    const vars = rootVars(theme);
+    const border = resolve("var(--border)", vars);
+    for (const bg of ["--bg", "--card"]) {
+      const ratio = contrast(border, resolve(`var(${bg})`, vars));
+      assert.ok(ratio >= 3, `--border on ${bg}: ${ratio.toFixed(2)}`);
+    }
+    // The switch's white knob on its off track.
+    assert.ok(contrast("#ffffff", border) >= 3, "knob on --border");
+  });
+}
+
+test("every field you type in or choose from has the --border edge", () => {
+  // Buttons and dividers keep --track; their text or layout already shows them.
+  const field = /\b(input|select|textarea)\b|\.wheel\b|\.early-input\b/;
+  const fields: string[] = [];
+  for (const [name, text] of all) {
+    for (const m of text.matchAll(/([^{}]+)\{([^}]*)\}/g)) {
+      const where = `${name} ${m[1].trim()}`;
+      const edge = /(?<![\w-])border: 1px solid var\(--([\w-]+)\);/.exec(m[2]);
+      if (!edge || !field.test(m[1])) continue;
+      fields.push(where);
+      assert.equal(edge[1], "border", where);
+    }
+  }
+  assert.ok(fields.length >= 10, `found ${fields.length} field rules`);
+  assert.match(css("styles.css"), /input\.switch \{[^}]*background: var\(--border\);/);
 });

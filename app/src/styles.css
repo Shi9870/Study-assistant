@@ -17,6 +17,10 @@
   --accent-fill: #c2523b;
   --rest-fill: #388170;
   --muted-fill: #6b7078;
+  /* The edge of a field you type in or choose from, and an off switch: at
+     least 3:1 on the page and on a card (WCAG non-text contrast). Dividers
+     and buttons keep the lighter --track. */
+  --border: #8f8d8a;
   /* The state colour for marks (--phase), button fills and text. */
   --phase: var(--accent);
   --phase-fill: var(--accent-fill);
@@ -35,6 +39,7 @@
     --accent-text: #d27562;
     --rest-text: #569b8b;
     --muted-fill: #72757a;
+    --border: #6e7074;
   }
 }
 * {
@@ -228,7 +233,7 @@ button:hover {
   font: inherit;
   padding: 4px 8px;
   border-radius: 6px;
-  border: 1px solid var(--track);
+  border: 1px solid var(--border);
   background: var(--card);
   color: var(--fg);
 }
@@ -303,7 +308,7 @@ button.small {
   font: inherit;
   padding: 4px 8px;
   border-radius: 6px;
-  border: 1px solid var(--track);
+  border: 1px solid var(--border);
   background: var(--card);
   color: var(--fg);
 }
@@ -389,7 +394,7 @@ button.danger {
   max-width: 190px;
   padding: 3px 6px;
   border-radius: 6px;
-  border: 1px solid var(--track);
+  border: 1px solid var(--border);
   background: var(--card);
   color: var(--fg);
 }
@@ -466,7 +471,7 @@ button.link {
   letter-spacing: 0.1em;
   padding: 6px 8px;
   border-radius: 6px;
-  border: 1px solid var(--track);
+  border: 1px solid var(--border);
   background: var(--card);
   color: var(--fg);
 }
@@ -548,7 +553,7 @@ input.switch {
   height: 22px;
   margin: 0;
   border-radius: 999px;
-  background: var(--track);
+  background: var(--border);
   position: relative;
   cursor: pointer;
   transition: background 0.15s;

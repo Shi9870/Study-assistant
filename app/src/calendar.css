@@ -336,7 +336,7 @@ button.ev:focus-visible {
   font: inherit;
   padding: 4px 8px;
   border-radius: 6px;
-  border: 1px solid var(--track);
+  border: 1px solid var(--border);
   background: var(--card);
   color: var(--fg);
   color-scheme: light dark;
