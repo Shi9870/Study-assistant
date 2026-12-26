@@ -50,9 +50,9 @@ function when(ms: number): string {
 }
 
 function reasonText(v: InterceptView): string {
-  if (v.focus && v.hours) return "專注中，而且現在不在它的開放時段。";
-  if (v.focus) return "專注中，這個程式已封鎖。這一輪結束後就能開啟。";
-  return "現在不在它的開放時段。";
+  if (v.focus && v.hours) return "目前正在專注，也不在開放時段。兩項限制都解除後才能開啟。";
+  if (v.focus) return "這個程式在專注時會封鎖。請在這一輪結束後再試。";
+  return "目前不在開放時段。";
 }
 
 let view: InterceptView | null = null;
@@ -79,7 +79,7 @@ function beginEarlyEnd() {
       box.hidden = true;
       const done = $("done");
       done.textContent = view?.hours
-        ? `${message}不過現在仍不在它的開放時段。`
+        ? `${message}目前仍不在開放時段。`
         : `${message}可以重新開啟程式了。`;
       done.hidden = false;
     },
@@ -147,8 +147,7 @@ function tick() {
       : "可以繼續了。";
   const needsReason = view?.unlockLevel === "strict";
   const reasonOk = !needsReason || $<HTMLTextAreaElement>("unlock-reason").value.trim() !== "";
-  const why =
-    left > 0 ? "請等倒數結束後再繼續。" : !reasonOk ? "請先寫下為什麼現在需要開啟。" : null;
+  const why = left > 0 ? "請等倒數結束後再繼續。" : !reasonOk ? "請先填寫解鎖理由。" : null;
   setBlocked($("unlock-go"), why, (r) => ($("unlock-error").textContent = r));
   if (!why) $("unlock-error").textContent = "";
   if (left <= 0) stopCountdown();
@@ -190,12 +189,12 @@ async function finishUnlock() {
     const f = e as UnlockFailure;
     const err = $("unlock-error");
     if (f.type === "tooSoon") {
-      err.textContent = "還沒等完。";
+      err.textContent = "請等倒數結束後再解鎖。";
       startCountdown(f.remainingMs);
     } else if (f.type === "reasonRequired") {
-      err.textContent = "請寫下理由。";
+      err.textContent = "請填寫解鎖理由。";
     } else if (f.type === "notStarted") {
-      err.textContent = "等待已失效，請重新按「仍要開啟」。";
+      err.textContent = "這次解鎖已失效，請再按一次「仍要開啟」。";
       $("unlock").hidden = true;
       $("unlock-start").hidden = false;
     } else {

@@ -151,6 +151,10 @@ function checkedServices(): number[] {
   );
 }
 
+export function aiWarningText(sites: readonly string[]): string {
+  return sites.length ? `這份設定檔會封鎖等待 AI 回覆時要用的網站（${sites.join("、")}）。` : "";
+}
+
 /** Warns (without blocking the save) when the AI-wait sites would be blocked. */
 async function updateAiWarning() {
   const warn = $("profile-ai-warn");
@@ -160,7 +164,7 @@ async function updateAiWarning() {
       otherDomains: lines(form().otherDomains.value),
     });
     warn.hidden = sites.length === 0;
-    warn.textContent = `這會封鎖等 AI 時需要的網站（${sites.join("、")}）。"、")}）。`;
+    warn.textContent = aiWarningText(sites);
   } catch {
     warn.hidden = true;
   }

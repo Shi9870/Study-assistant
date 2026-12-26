@@ -39,6 +39,20 @@ test("both blocking permissions explain where a strict unlock reason goes", () =
   assert.match(CAPABILITIES.browserExtension.paragraphs.join("\n"), /傳給桌面程式/);
 });
 
+test("blocking directions name the actual permission switches", () => {
+  const page = (file: string) => readFileSync(new URL(file, import.meta.url), "utf8");
+  const profile = page("../index.html");
+  assert.ok(profile.includes(`「${CAPABILITIES.processMonitor.label}」`));
+  for (const html of [
+    profile,
+    page("../blocking.html"),
+    page("../../extension/public/blocked.html"),
+  ]) {
+    assert.ok(html.includes(`「${CAPABILITIES.browserExtension.label}」`));
+    assert.ok(html.includes("設定 → 隱私權限"));
+  }
+});
+
 test("idle choices match the consent explanation and the timer", () => {
   const page = readFileSync(new URL("../index.html", import.meta.url), "utf8");
   assert.match(page, /id="idle-resume"[^>]*>從暫停處繼續</);

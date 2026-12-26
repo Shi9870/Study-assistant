@@ -167,7 +167,7 @@
           <div id="plan-prefs" class="plan-prefs"></div>
           <p class="hint left"><strong>「每天至少保留自由時間」</strong>指可安排時段中留給自己的時間，不含忙碌或考試行程。排不下的輪數會列在提案中。</p>
           <p class="hint left"><strong>「行程前後緩衝」</strong>只適用於忙碌和考試行程。兩段讀書之間則保留你設定的間隔，已排好的時段也適用。</p>
-          <p class="hint left"><strong>「每段至少」</strong>包含短休息，填 0 就不限長度。空檔太短時會跳過。若完成剩餘輪數或排到連續輪數上限仍不足一段，仍可排入較短的時段。</p>
+          <p class="hint left"><strong>「每段至少」</strong>包含短休息，填 0 就不設下限。太短的空檔會跳過，除非能排完剩下的輪數，或排到「連續最多」的輪數。</p>
           <h3>日期例外</h3>
           <p class="hint left">只調整某一天的可安排時段，或指定那天不排讀書。</p>
           <ul id="plan-exceptions" class="plan-exceptions"></ul>
@@ -303,7 +303,7 @@
     <dialog id="rules-dialog" class="settings rules-dialog">
       <h2>分類規則</h2>
       <p class="hint left">
-        只分類匯入的行程。依序比對標題中的關鍵字，不分大小寫，採用第一條符合的規則。<br>都不符合時，有起訖時間的行程歸為「忙碌」，全天行程歸為「其他」。<br>全天「假日」會改用假日的開放時段。當天才設定的假日，不會改變當天的開放時段。
+        只分類匯入的行程。依序比對標題中的關鍵字，不分大小寫，採用第一條符合的規則。<br>都不符合時，有起訖時間的行程歸為「忙碌」，全天行程歸為「其他」。<br>全天「假日」會套用假日的開放時段。今天才新增的假日，最快從明天生效。
       </p>
       <div class="rules-body">
         <section>
