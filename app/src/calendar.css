@@ -3,10 +3,13 @@
 :root {
   --cat-busy: #4f74b3;
   --cat-exam: #b5446e;
-  --cat-deadline: #b97c10;
-  --cat-holiday: #3d8c7a;
-  --cat-other: #80858d;
+  --cat-deadline: #9e6a0e;
+  --cat-holiday: #388170;
+  --cat-other: #71757c;
   --line: #e9e7e2;
+  /* Text on a category colour: white here, dark in the dark theme, where the
+     colours are lighter (at least 4.5:1, tests/contrast.test.ts). */
+  --on-cat: #ffffff;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -16,6 +19,7 @@
     --cat-holiday: #57a893;
     --cat-other: #9a9ea5;
     --line: #2a2d32;
+    --on-cat: #1a1c1f;
   }
 }
 .cat-busy {
@@ -37,6 +41,8 @@
 
 body.calendar {
   --phase: var(--accent);
+  --phase-fill: var(--accent-fill);
+  --phase-text: var(--accent-text);
   display: grid;
   grid-template-columns: 230px 1fr;
   height: 100vh;
@@ -156,7 +162,7 @@ body.calendar {
   color: var(--muted);
 }
 .day-head.is-today {
-  color: var(--accent);
+  color: var(--accent-text);
   font-weight: 700;
 }
 .week-allday {
@@ -245,7 +251,7 @@ button.ev {
 button.ev:not(.free) {
   background: var(--cat);
   box-shadow: none;
-  color: #fff;
+  color: var(--on-cat);
 }
 button.ev:focus-visible {
   outline: 2px solid var(--fg);
@@ -486,7 +492,7 @@ button.task-open {
   color: var(--muted);
 }
 .task-meta.late {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .task-item.done .task-title {
   text-decoration: line-through;
@@ -800,7 +806,7 @@ button.ev.fit-bar > span {
   text-align: right;
 }
 .progress-count.over {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .progress-history {
   list-style: none;

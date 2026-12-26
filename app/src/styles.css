@@ -6,6 +6,21 @@
   --accent: #c8553d; /* focus */
   --rest: #3d8c7a; /* breaks */
   --card: #ffffff;
+  /*
+   * Shades for reading: text in the accent or rest colour, and the fill
+   * behind a primary button's white text, each at least 4.5:1 (WCAG AA,
+   * checked by tests/contrast.test.ts). The ring, bars and dots keep
+   * --accent and --rest.
+   */
+  --accent-text: #b84e38;
+  --rest-text: #357a6a;
+  --accent-fill: #c2523b;
+  --rest-fill: #388170;
+  --muted-fill: #6b7078;
+  /* The state colour for marks (--phase), button fills and text. */
+  --phase: var(--accent);
+  --phase-fill: var(--accent-fill);
+  --phase-text: var(--accent-text);
   font-family: "Segoe UI", "Microsoft JhengHei", system-ui, sans-serif;
   color: var(--fg);
   background: var(--bg);
@@ -17,6 +32,9 @@
     --muted: #9a9ea5;
     --track: #2d3035;
     --card: #24272b;
+    --accent-text: #d27562;
+    --rest-text: #569b8b;
+    --muted-fill: #72757a;
   }
 }
 * {
@@ -41,24 +59,31 @@ body {
   padding: 16px;
   gap: clamp(8px, 2.5vh, 16px);
 }
+/* Set --phase, --phase-fill and --phase-text together (see :root). */
 .timer {
   --phase: var(--accent);
+  --phase-fill: var(--accent-fill);
+  --phase-text: var(--accent-text);
 }
 .timer[data-phase="shortBreak"],
 .timer[data-phase="longBreak"],
 .timer[data-phase="awaitingStart"] {
   --phase: var(--rest);
+  --phase-fill: var(--rest-fill);
+  --phase-text: var(--rest-text);
 }
 .timer[data-phase="idle"],
 .timer[data-phase="paused"] {
   --phase: var(--muted);
+  --phase-fill: var(--muted-fill);
+  --phase-text: var(--muted);
 }
 
 .phase-label {
   margin: 0;
   font-size: 15px;
   letter-spacing: 0.1em;
-  color: var(--phase);
+  color: var(--phase-text);
   font-weight: 600;
 }
 
@@ -128,8 +153,8 @@ button {
   color: var(--fg);
 }
 button.primary {
-  background: var(--phase);
-  border-color: var(--phase);
+  background: var(--phase-fill);
+  border-color: var(--phase-fill);
   color: #fff;
 }
 button.ghost {
@@ -143,7 +168,7 @@ button:hover {
 .error {
   min-height: 1.2em;
   margin: 0;
-  color: var(--accent);
+  color: var(--accent-text);
   font-size: 13px;
 }
 
@@ -171,6 +196,8 @@ button:hover {
 }
 .settings {
   --phase: var(--accent);
+  --phase-fill: var(--accent-fill);
+  --phase-text: var(--accent-text);
 }
 .settings::backdrop {
   background: #0005;
@@ -237,8 +264,8 @@ button:hover {
   color: var(--muted);
 }
 .overlay-card .primary {
-  background: var(--rest);
-  border-color: var(--rest);
+  background: var(--rest-fill);
+  border-color: var(--rest-fill);
 }
 .settings .row {
   display: flex;
@@ -300,7 +327,7 @@ button.small {
   margin: 0;
 }
 .hint.warn {
-  color: var(--accent);
+  color: var(--accent-text);
   text-align: left;
   min-height: 1em;
 }
@@ -339,7 +366,7 @@ button.small {
   width: 100%;
 }
 button.danger {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .focus-task {
   display: flex;
@@ -377,7 +404,7 @@ button.danger {
   text-align: center;
 }
 .focus-task-note.warn {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .last-round {
   display: flex;
@@ -395,7 +422,7 @@ button.link {
   border: 0;
   border-radius: 0;
   background: none;
-  color: var(--phase);
+  color: var(--phase-text);
   font-size: 12px;
   text-decoration: underline;
 }
@@ -444,7 +471,7 @@ button.link {
   color: var(--fg);
 }
 .early-error {
-  color: var(--accent);
+  color: var(--accent-text);
   font-size: 13px;
 }
 .early-error:empty {
@@ -467,6 +494,8 @@ button.link {
   color: var(--fg);
   box-shadow: 0 8px 32px #0004;
   --phase: var(--accent);
+  --phase-fill: var(--accent-fill);
+  --phase-text: var(--accent-text);
 }
 .consent-dialog[open] {
   display: grid;
@@ -558,6 +587,8 @@ input.switch:focus-visible {
 /* Stepping away (away.ts) */
 .timer[data-phase="away"] {
   --phase: var(--rest);
+  --phase-fill: var(--rest-fill);
+  --phase-text: var(--rest-text);
 }
 .away-note {
   margin: -4px 0 0;
@@ -623,8 +654,8 @@ button:disabled {
   background: color-mix(in srgb, var(--muted) 72%, transparent);
 }
 .overlay.idle .primary {
-  background: var(--accent);
-  border-color: var(--accent);
+  background: var(--accent-fill);
+  border-color: var(--accent-fill);
 }
 
 /* Hotkeys (hotkeys-ui.ts) */
@@ -636,7 +667,7 @@ button:disabled {
   font-size: 13px;
 }
 .hotkey-list li.warn {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 /* Toast: a refusal shows for a moment, no button (toast.ts) */
@@ -808,6 +839,8 @@ button:disabled {
   color: var(--fg);
   box-shadow: 4px 0 24px #0004;
   --phase: var(--accent);
+  --phase-fill: var(--accent-fill);
+  --phase-text: var(--accent-text);
 }
 .drawer[open] {
   display: flex;
@@ -869,7 +902,7 @@ button:disabled {
 }
 .profile-pick[aria-current="true"]::before {
   content: "● ";
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .profile-pick[aria-disabled="true"] {
   color: var(--muted);

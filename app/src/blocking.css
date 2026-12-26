@@ -5,6 +5,8 @@ body.blocking {
   height: 100vh;
   font-size: 14px;
   --phase: var(--accent);
+  --phase-fill: var(--accent-fill);
+  --phase-text: var(--accent-text);
 }
 .svc-side {
   display: flex;
@@ -78,7 +80,7 @@ body.blocking {
 }
 .svc-badge {
   font-size: 11px;
-  color: var(--accent);
+  color: var(--accent-text);
   white-space: nowrap;
 }
 
