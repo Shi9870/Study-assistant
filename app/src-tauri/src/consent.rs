@@ -39,11 +39,9 @@ impl Capability {
     /// Bump when the explanation shown to the user changes in substance.
     pub fn current_version(self) -> u32 {
         match self {
-            Self::ProcessMonitor => 1,
-            Self::BrowserExtension => 1,
-            Self::PhoneReminder => 1,
-            Self::IdleDetection => 1,
-            Self::PluginObserve => 1,
+            // v2 explains local unlock records and the timer details visible to plugins.
+            Self::ProcessMonitor | Self::BrowserExtension | Self::PluginObserve => 2,
+            Self::PhoneReminder | Self::IdleDetection => 1,
         }
     }
 }
@@ -123,6 +121,35 @@ mod tests {
     use super::*;
 
     const CAP: Capability = Capability::ProcessMonitor;
+
+    #[test]
+    fn only_revised_disclosures_require_fresh_consent() {
+        use Capability::*;
+        let db = Db::open_in_memory().unwrap();
+        let revised = [ProcessMonitor, BrowserExtension, PluginObserve];
+        for cap in [
+            ProcessMonitor,
+            BrowserExtension,
+            PluginObserve,
+            IdleDetection,
+            PhoneReminder,
+        ] {
+            db.set_setting(cap.key(), "1").unwrap();
+            assert_eq!(
+                granted(&db, cap).unwrap(),
+                !revised.contains(&cap),
+                "{cap:?}"
+            );
+        }
+        for cap in revised {
+            set(&db, cap, true).unwrap();
+            for other in revised {
+                assert_eq!(granted(&db, other).unwrap(), cap == other);
+            }
+            set(&db, cap, false).unwrap();
+            assert!(!granted(&db, cap).unwrap());
+        }
+    }
 
     #[test]
     fn nothing_is_granted_by_default() {

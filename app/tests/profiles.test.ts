@@ -1,7 +1,15 @@
 // Runs with Node's built-in test runner (`npm test`); no extra packages.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { LOCK_REASON, type Profile, pickState } from "../src/profiles-ui.ts";
+import { aiWarningText, LOCK_REASON, type Profile, pickState } from "../src/profiles-ui.ts";
+
+test("the blocking warning lists just the affected sites, with one separator between names", () => {
+  assert.equal(aiWarningText([]), "");
+  assert.equal(
+    aiWarningText(["a.example", "b.example"]),
+    "這份設定檔會封鎖等待 AI 回覆時要用的網站（a.example、b.example）。",
+  );
+});
 
 const profile = (id: number, name: string): Profile => ({
   id,

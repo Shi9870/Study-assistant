@@ -15,7 +15,7 @@
       <ul id="cal-list" class="cal-list"></ul>
       <button id="cal-import" class="small" type="button">匯入行事曆（.ics）</button>
       <button id="cal-rules" class="small ghost" type="button">分類規則</button>
-      <p class="hint left">匯入只讀取你選的檔案，不會連網。重新匯入同一個行事曆時，按它旁邊的「更新」。</p>
+      <p class="hint left">只讀取你選的 .ics 檔，不會連網。按「更新」選擇新檔，會取代該行事曆的所有行程。</p>
 
       <h2 class="side-h">任務</h2>
       <ul id="task-list" class="task-list"></ul>
@@ -37,12 +37,12 @@
           <h2 id="week-label"></h2>
         </div>
         <div class="cal-head-actions">
-          <button id="plan-propose" class="small" type="button" title="依任務和可安排時段提出排程，接受前不會排入">幫我排</button>
+          <button id="plan-propose" class="small" type="button" title="先預覽排程，確認後才排入計畫">幫我排</button>
           <button id="own-new" class="small primary" type="button">＋ 新增行程</button>
         </div>
       </header>
 
-      <p id="cal-empty" class="cal-empty" hidden>還沒有任何行程。按左邊的「匯入行事曆」選一個 .ics 檔，或按「＋ 新增行程」自己加。</p>
+      <p id="cal-empty" class="cal-empty" hidden>還沒有行程。按「匯入行事曆」選擇 .ics 檔，或按「＋ 新增行程」。</p>
 
       <div class="week" id="week">
         <div class="week-days" id="week-days"></div>
@@ -103,7 +103,7 @@
         <label id="task-deadline-time-wrap">截止時間（可不填） <input id="task-deadline-time" type="time" /></label>
         <label>專注設定檔 <select id="task-profile"></select></label>
         <label>偏好時段 <select id="task-preferred"></select></label>
-        <p class="hint left">偏好時段只是參考，排不進去時會排到其他時段。</p>
+        <p class="hint left">偏好時段排不下時，會改排其他時段。</p>
         <section id="task-progress" class="task-progress" hidden>
           <h3>進度</h3>
           <p id="task-progress-text" class="progress-main"></p>
@@ -124,15 +124,15 @@
     <!-- Planning settings -->
     <dialog id="plan-dialog" class="settings plan-dialog">
       <h2>排程設定</h2>
-      <p class="hint left">「幫我排」只會在可安排的時段內安排任務，而且不會排滿。</p>
+      <p class="hint left">「幫我排」只在可安排時段內排讀書計畫，並預留你指定的自由時間。</p>
       <div class="plan-body">
         <section>
           <h3>可安排時段</h3>
           <div id="plan-weekday" class="plan-day"></div>
           <div id="plan-dayoff" class="plan-day"></div>
-          <p class="hint left">跨過午夜的時段算在開始的那一天，例如 22:00 到 01:00。行事曆裡的假日在這裡立即算假日。</p>
+          <p class="hint left">跨午夜的時段（如 22:00–01:00）算在開始當天。「幫我排」會立即採用行事曆的假日設定。</p>
           <h3>保留時間</h3>
-          <p class="hint left">在一段時間內至少留下一整段不排讀書，例如午餐。保留的分鐘數和範圍一樣長時，整段都不排。行程和它前後的緩衝不算留下的時間；讀書時段之間的間隔算。已經排好的時段不會移動。</p>
+          <p class="hint left">例如在 11:30–13:30 之間，連續留 40 分鐘吃午餐。填 120 分鐘就會保留整段。<br>讀書時段之間的間隔可計入，行程和前後緩衝不算。已排好的時段不會移動。</p>
           <ul id="plan-protected" class="plan-exceptions"></ul>
           <p id="plan-protected-empty" class="hint left">沒有保留時間。</p>
           <div id="plan-protected-buttons" class="dialog-actions wrap">
@@ -165,11 +165,11 @@
         <section>
           <h3>排程偏好</h3>
           <div id="plan-prefs" class="plan-prefs"></div>
-          <p class="hint left">自由時間是可安排時段裡不排任務的時間；行事曆上佔用時間的行程不算。排不下時會保留自由時間，並告訴你還差幾輪。</p>
-          <p class="hint left">「行程前後緩衝」只留在行事曆上佔用時間的行程前後，例如上課前後的移動時間；兩段讀書之間，包含和已經排好的時段之間，只看「讀書時段之間至少間隔」。</p>
-          <p class="hint left">「每段至少」算整段的長度，包含中間的短休息，太短的空檔就不排，避免把任務切成碎片。任務剩下的工作比這還短時照樣排；連續最多的輪數排滿也不到這麼久時，以排滿的長度為準。填 0 表示不限。</p>
+          <p class="hint left"><strong>「每天至少保留自由時間」</strong>指可安排時段中留給自己的時間，不含忙碌或考試行程。排不下的輪數會列在提案中。</p>
+          <p class="hint left"><strong>「行程前後緩衝」</strong>只適用於忙碌和考試行程。兩段讀書之間則保留你設定的間隔，已排好的時段也適用。</p>
+          <p class="hint left"><strong>「每段至少」</strong>包含短休息，填 0 就不設下限。太短的空檔會跳過，除非能排完剩下的輪數，或排到「連續最多」的輪數。</p>
           <h3>日期例外</h3>
-          <p class="hint left">某天臨時不能讀書，或時間和平常不同。</p>
+          <p class="hint left">只調整某一天的可安排時段，或指定那天不排讀書。</p>
           <ul id="plan-exceptions" class="plan-exceptions"></ul>
           <p id="plan-exceptions-empty" class="hint left">沒有例外。</p>
           <button id="plan-exception-new" class="small" type="button">＋ 新增例外</button>
@@ -194,18 +194,18 @@
     <!-- A schedule proposal (plan-propose-ui.ts) -->
     <dialog id="propose-dialog" class="settings propose-dialog">
       <h2>排程提案</h2>
-      <p class="hint left">這只是提案：勾選要的時段，按「接受勾選的」才會排入計畫。任務和行事曆都不會被改動。</p>
-      <p id="propose-empty" class="hint left" hidden>沒有需要排的任務：未完成的任務都已經排好了，或還沒有任務。</p>
+      <p class="hint left">勾選想要的時段，再按「排入計畫」。任務和行事曆都不會改動。</p>
+      <p id="propose-empty" class="hint left" hidden>目前沒有待排的任務。</p>
       <div id="propose-days" class="propose-days"></div>
       <section id="propose-short" class="propose-short" hidden>
         <h3>排不下的</h3>
         <ul id="propose-short-list"></ul>
-        <p class="hint left">每天的自由時間會保留，不會為了排滿而壓縮。可以到「排程設定」調整可安排時段或上限，或把截止日往後。</p>
+        <p class="hint left">每天的自由時間會保留。可到「排程設定」增加可安排時段或調高輪數上限，也可延後任務的截止日。</p>
       </section>
       <p id="propose-msg" class="hint warn left" role="alert"></p>
       <div class="dialog-actions">
-        <button id="propose-reject" class="ghost" type="button">全部拒絕</button>
-        <button id="propose-accept" class="primary" type="button">接受勾選的</button>
+        <button id="propose-reject" class="ghost" type="button">捨棄提案</button>
+        <button id="propose-accept" class="primary" type="button">排入計畫</button>
       </div>
     </dialog>
 
@@ -216,7 +216,7 @@
       <p id="info-where" class="info-line"></p>
       <p id="info-from" class="info-line"></p>
       <p id="info-cat" class="info-line"></p>
-      <p class="hint left">匯入的行程不能在這裡修改。分類可以用「分類規則」調整；內容請在原本的行事曆改好後重新匯入。</p>
+      <p class="hint left">要改分類，請調整「分類規則」。要改內容，請先修改原本的行事曆，再按「更新」匯入新檔。</p>
       <div class="dialog-actions">
         <button id="info-rules" class="ghost" type="button">分類規則</button>
         <button id="info-close" class="primary" type="button">關閉</button>
@@ -303,7 +303,7 @@
     <dialog id="rules-dialog" class="settings rules-dialog">
       <h2>分類規則</h2>
       <p class="hint left">
-        依標題分類匯入的行程：標題含有關鍵字就歸到那一類，不分大小寫，由上往下比對，第一條符合的生效。沒有符合的：有時間的算「忙碌」，全天的算「其他」。全天的「假日」會讓那幾天的開放時段改用假日的設定；當天才設成假日的日子，要到隔天才算。自己新增的行程不受規則影響。
+        只分類匯入的行程。依序比對標題中的關鍵字，不分大小寫，採用第一條符合的規則。<br>都不符合時，有起訖時間的行程歸為「忙碌」，全天行程歸為「其他」。<br>全天「假日」會套用假日的開放時段。今天才新增的假日，最快從明天生效。
       </p>
       <div class="rules-body">
         <section>

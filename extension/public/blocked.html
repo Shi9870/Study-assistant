@@ -17,7 +17,7 @@
       <section id="unlock" class="panel" hidden>
         <p id="unlock-wait" class="wait"></p>
         <label id="unlock-reason-label" hidden>
-          為什麼現在需要開啟？
+          解鎖理由（只存在本機）
           <textarea id="unlock-reason" rows="2" maxlength="200"></textarea>
         </label>
         <p id="unlock-error" class="note" role="alert"></p>
@@ -28,10 +28,10 @@
       </section>
 
       <section id="early" class="panel" hidden>
-        <p class="muted">先等 5 分鐘冷靜一下。時間到後會出現一段字串，照著輸入就會結束這一輪，並記為「提前結束」。</p>
+        <p class="muted">請等 5 分鐘，再輸入畫面上的代碼，按「結束這一輪」。本輪將記為「提前結束」。</p>
         <p id="early-wait" class="wait"></p>
         <p id="early-code" class="code" hidden></p>
-        <input id="early-input" type="text" autocomplete="off" spellcheck="false" aria-label="輸入上面的字串" hidden />
+        <input id="early-input" type="text" autocomplete="off" spellcheck="false" aria-label="輸入上方代碼" hidden />
         <p id="early-error" class="note" role="alert"></p>
         <div class="actions">
           <button id="early-cancel" class="ghost" type="button">取消</button>
@@ -48,7 +48,7 @@
         <button id="early-start" type="button" hidden>提前結束這一輪…</button>
       </div>
 
-      <p id="offline" class="note" hidden>連不上 Study Assistant 桌面程式，或還沒在它的「隱私權限」打開擴充功能連線。</p>
+      <p id="offline" class="note" hidden>無法連線。請開啟 Study Assistant，在「設定 → 隱私權限」確認已開啟「Chrome 擴充功能連線」。</p>
     </main>
   </body>
 </html>

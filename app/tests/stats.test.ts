@@ -60,6 +60,6 @@ test("a day line names the day, its time and rounds", () => {
   );
   assert.equal(
     dayLine(day("2026-12-07", 20, { endedEarly: 1 }), 0),
-    "週一 12/7 · 20 分 · 完成 0 輪 · 提早結束 1 輪",
+    "週一 12/7 · 20 分 · 完成 0 輪 · 提前結束 1 輪",
   );
 });

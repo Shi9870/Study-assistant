@@ -164,16 +164,16 @@ async function finishUnlock() {
     $("unlock").hidden = true;
     await afterChange(`已解鎖到${when(a.untilMs)}。`);
   } else if (a.type === "unlockFailed" && a.failure.type === "tooSoon") {
-    err.textContent = "還沒等完。";
+    err.textContent = "請等倒數結束後再解鎖。";
     $<HTMLButtonElement>("unlock-go").disabled = true;
     stopUnlock = countdown($("unlock-wait"), a.failure.remainingMs ?? 0, () => {
       $("unlock-wait").textContent = "可以繼續了。";
       $<HTMLButtonElement>("unlock-go").disabled = false;
     });
   } else if (a.type === "unlockFailed" && a.failure.type === "reasonRequired") {
-    err.textContent = "請寫下理由。";
+    err.textContent = "請填寫解鎖理由。";
   } else if (a.type === "unlockFailed" && a.failure.type === "notStarted") {
-    err.textContent = "等待已失效，請重新按「仍要開啟」。";
+    err.textContent = "這次解鎖已失效，請再按一次「仍要開啟」。";
   } else {
     err.textContent = "解鎖失敗，請稍後再試。";
   }
@@ -200,7 +200,7 @@ function showEarly(s: Status) {
     });
     return;
   }
-  $("early-wait").textContent = "請輸入下面的字串：";
+  $("early-wait").textContent = "請輸入下方代碼。";
   $("early-code").textContent = s.code;
   $("early-code").hidden = false;
   $("early-input").hidden = false;
@@ -231,14 +231,14 @@ async function finishEarly() {
     $("early").hidden = true;
     await afterChange("這一輪已提前結束。");
   } else if (a.type === "focusEndFailed" && a.failure.type === "wrongCode") {
-    err.textContent = "字串不對，請再確認一次。";
+    err.textContent = "代碼不符，請核對後重新輸入。";
     $<HTMLInputElement>("early-input").select();
   } else if (a.type === "focusEndFailed" && a.failure.type === "notInFocus") {
     stopEarly();
     $("early").hidden = true;
     await afterChange("這一輪已經結束了。");
   } else {
-    err.textContent = "請重新開始。";
+    err.textContent = "請按「取消」，再按「提前結束這一輪」重試。";
   }
 }
 

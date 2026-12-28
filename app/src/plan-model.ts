@@ -81,9 +81,10 @@ export function taskPayload(f: TaskForm): { ok: TaskInput } | { error: string } 
   }
   const date = f.deadlineDate.trim();
   const time = f.deadlineTime.trim();
-  if (date && !parseIsoDate(date)) return { error: "截止日的日期不對" };
-  if (time && !date) return { error: "截止時間要搭配日期" };
-  if (time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return { error: "截止時間不對" };
+  if (date && !parseIsoDate(date)) return { error: "請輸入有效的截止日期" };
+  if (time && !date) return { error: "有填截止時間時，請一併填寫日期" };
+  if (time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(time))
+    return { error: "請輸入有效的截止時間（如 18:30）" };
   return {
     ok: {
       title,
@@ -307,13 +308,13 @@ export function planErrorText(err: unknown): string {
     case "invalidRounds":
       return `預估輪數請填 1 到 ${e.max}`;
     case "invalidDeadline":
-      return "截止日或截止時間不對";
+      return "請檢查截止日期和時間";
     case "unknownProfile":
       return "找不到這個專注設定檔，可能已經刪除";
     case "unknownTask":
       return "找不到這個任務，可能已經刪除";
     case "invalidWindows":
-      return "時段不對：開始和結束不能相同，同一天的時段也不能重疊";
+      return "開始和結束時間不能相同。同一天的時段不能重疊";
     case "tooManyWindows":
       return `一天最多 ${e.max} 個時段`;
     case "outOfRange":
@@ -321,7 +322,7 @@ export function planErrorText(err: unknown): string {
     case "tooManyProtected":
       return `保留時間最多 ${e.max} 條`;
     case "invalidProtected":
-      return `保留時間不對：結束要晚於開始，不能跨過午夜，至少留 ${e.minKeep} 分鐘，也不能比範圍長`;
+      return `保留時間不能跨午夜。結束須晚於開始，請在這段時間內至少留 ${e.minKeep} 分鐘`;
     case "protectedNameTooLong":
       return `保留時間的名稱最多 ${e.max} 字`;
     case "invalidDate":

@@ -47,7 +47,7 @@ function updateAccept() {
     return;
   }
   const n = boxes().filter((b) => b.checked).length;
-  accept.textContent = `接受勾選的（${n}）`;
+  accept.textContent = `排入計畫（${n}）`;
   accept.disabled = busy || n === 0;
 }
 
@@ -94,7 +94,7 @@ function render(v: ProposalView) {
     ...v.shortfalls.map((s) => el("li", "", shortfallText(s, title))),
   );
   $("propose-accept").hidden = !v.blocks.length;
-  $("propose-reject").textContent = v.blocks.length ? "全部拒絕" : "關閉";
+  $("propose-reject").textContent = v.blocks.length ? "捨棄提案" : "關閉";
   updateAccept();
 }
 
@@ -149,7 +149,7 @@ async function accept() {
     expire(
       type === "stale" || type === "noProposal"
         ? text
-        : `${text.replace(/。$/, "")}；這份提案已失效，請重新排一次。`,
+        : `${text.replace(/。$/, "")}。提案已失效，請按「重新排」。`,
     );
   } finally {
     busy = false;
@@ -157,13 +157,13 @@ async function accept() {
   }
 }
 
-/** 全部拒絕, 關閉 or Esc: nothing is accepted. */
+/** 捨棄提案, 關閉 or Esc: nothing is accepted. */
 async function reject() {
   const had = view !== null && view.blocks.length > 0;
   view = null;
   dialog().close();
   await invoke<boolean>("plan_reject").catch(() => false);
-  if (had) deps.toast("已全部拒絕，沒有排入任何時段");
+  if (had) deps.toast("已捨棄提案，計畫不變。");
 }
 
 export function mountPropose(d: ProposeDeps) {

@@ -212,7 +212,7 @@ async function deleteTask() {
   if (!editing) return;
   const sure = await deps.confirm(
     `刪除「${editing.title}」？`,
-    "刪除後無法復原。已排入計畫的時段與手動調整的進度紀錄會一起刪除；專注紀錄會保留，但不再屬於任何任務。",
+    "已排時段和手動調整紀錄會一併刪除，無法復原。專注紀錄會保留，但不再屬於任何任務。",
     "刪除",
   );
   if (!sure) return;

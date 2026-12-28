@@ -50,7 +50,7 @@ test("refusing the explanation changes nothing", async () => {
   const r = await switchOn(d);
   assert.deepEqual(calls, ["status", "consented", "ask"]);
   assert.equal(r.on, false);
-  assert.match(r.message, /沒有同意/);
+  assert.match(r.message, /尚未同意讀取計時狀態/);
 });
 
 test("with consent already given, it starts at once", async () => {
@@ -86,7 +86,7 @@ test("turning off asks it to quit; a failure keeps the switch on", async () => {
   const { d, calls } = fake();
   const r = await switchOff(d);
   assert.deepEqual(calls, ["set:false"]);
-  assert.deepEqual([r.on, r.message], [false, "已關閉桌面小精靈。"]);
+  assert.deepEqual([r.on, r.message], [false, "已停止跟隨番茄鐘。"]);
   const failing = fake({
     set: () => {
       throw "無法儲存設定";

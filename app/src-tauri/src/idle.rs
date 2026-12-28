@@ -3,7 +3,7 @@
 //! was typed or where the mouse went.
 //!
 //! - Running focus with no input for the set time: pause it and give the idle
-//!   time back (the timer does the arithmetic). "我剛剛其實在" undoes it,
+//!   time back (the timer does the arithmetic). "剛才也算專注" undoes it,
 //!   and the next pause then needs another full stretch without input.
 //! - Away, and input more than a minute after leaving: bring the window to
 //!   the front ("歡迎回來"), once per time away. The user still presses
@@ -54,7 +54,7 @@ pub enum Action {
 /// What the watcher remembers between checks.
 #[derive(Default)]
 pub struct Watch {
-    /// The last 「我剛剛其實在」: idle time is counted from here at the earliest.
+    /// The last 「剛才也算專注」: idle time is counted from here at the earliest.
     dismissed_at: AtomicI64,
     /// The time away (by its start) already welcomed.
     welcomed: AtomicI64,
