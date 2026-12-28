@@ -1,5 +1,5 @@
 use super::*;
-use crate::plan_settings::{Exception, Prefs};
+use crate::plan_settings::{Exception, Prefs, Protected, ProtectedDays};
 use crate::plan_tasks::{Priority, TaskInput};
 use crate::services::Window;
 
@@ -90,6 +90,27 @@ fn store_block(db: &Db, task_id: i64, start_ms: Millis, end_ms: Millis) {
         )?)
     })
     .unwrap();
+}
+
+/// Every day kept whole: nothing can be planned.
+fn whole_day() -> Protected {
+    Protected {
+        name: "休息".into(),
+        days: ProtectedDays::Every,
+        start_min: 0,
+        end_min: 24 * 60,
+        keep_min: 24 * 60,
+    }
+}
+
+#[test]
+fn the_planner_keeps_the_saved_protected_times() {
+    let (db, _, id) = setup(2);
+    assert!(!propose(&db, morning(), today()).unwrap().blocks.is_empty());
+    plan_settings::save_protected(&db, &[whole_day()]).unwrap();
+    let p = propose(&db, morning(), today()).unwrap();
+    assert!(p.blocks.is_empty(), "{p:?}");
+    assert_eq!(p.shortfalls[0].task_id, id);
 }
 
 #[test]
@@ -252,6 +273,9 @@ fn any_change_makes_the_proposal_stale() {
                 ..plan_settings::prefs(db).unwrap()
             };
             plan_settings::save_prefs(db, &p).unwrap();
+        }),
+        ("protected time", |db, _| {
+            plan_settings::save_protected(db, &[whole_day()]).unwrap();
         }),
         ("date exception", |db, _| {
             let e = Exception {

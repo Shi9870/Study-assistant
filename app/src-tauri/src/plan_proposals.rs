@@ -115,10 +115,11 @@ fn fingerprint(c: &Connection, today: NaiveDate, now: Millis) -> Result<u64, rus
         }
     }
     let mut stmt =
-        c.prepare("SELECT key, value FROM settings WHERE key IN (?1, ?2, ?3) ORDER BY key")?;
+        c.prepare("SELECT key, value FROM settings WHERE key IN (?1, ?2, ?3, ?4) ORDER BY key")?;
     let mut rows = stmt.query(params![
         plan_settings::AVAILABILITY_KEY,
         plan_settings::PREFS_KEY,
+        plan_settings::PROTECTED_KEY,
         ACTIVE_KEY
     ])?;
     while let Some(row) = rows.next()? {
@@ -255,6 +256,7 @@ pub fn propose(db: &Db, now: Millis, today: NaiveDate) -> Result<Proposal, Stora
     let to = today + Duration::days(plan_engine::HORIZON_DAYS + 1);
     let availability = plan_settings::availability(db)?;
     let prefs = plan_settings::prefs(db)?;
+    let protected = plan_settings::protected(db)?;
     let exceptions: BTreeMap<NaiveDate, _> = plan_settings::exceptions(db, today)?
         .into_iter()
         .filter_map(|e| {
@@ -294,6 +296,7 @@ pub fn propose(db: &Db, now: Millis, today: NaiveDate) -> Result<Proposal, Stora
             busy: &busy,
             planned: &planned,
             prefs,
+            protected: &protected,
             tasks: &tasks,
         },
         &local_instant,

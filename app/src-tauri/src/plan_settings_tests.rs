@@ -22,8 +22,10 @@ fn defaults_are_the_agreed_ones() {
         Prefs {
             daily_max_rounds: 8,
             gap_min: 10,
+            event_buffer_min: 15,
             block_max_rounds: 4,
             min_free_min: 60,
+            min_block_min: 45,
         }
     );
     assert!(check_availability(&a).is_ok());
@@ -69,10 +71,17 @@ fn every_preference_has_a_range_and_zero_free_time_is_allowed() {
     let ok = Prefs {
         daily_max_rounds: 24,
         gap_min: 0,
+        event_buffer_min: 0,
         block_max_rounds: 12,
         min_free_min: 0,
+        min_block_min: 0,
     };
     assert_eq!(check_prefs(&ok), Ok(ok));
+    let longest = Prefs {
+        min_block_min: 240,
+        ..Prefs::default()
+    };
+    assert_eq!(check_prefs(&longest), Ok(longest));
     let out = |p: Prefs, field: &str, min: u32, max: u32| {
         assert_eq!(
             check_prefs(&p),
@@ -96,6 +105,15 @@ fn every_preference_has_a_range_and_zero_free_time_is_allowed() {
     out(Prefs { gap_min: 121, ..d }, "gapMin", 0, 120);
     out(
         Prefs {
+            event_buffer_min: 121,
+            ..d
+        },
+        "eventBufferMin",
+        0,
+        120,
+    );
+    out(
+        Prefs {
             block_max_rounds: 13,
             ..d
         },
@@ -112,6 +130,65 @@ fn every_preference_has_a_range_and_zero_free_time_is_allowed() {
         0,
         720,
     );
+    out(
+        Prefs {
+            min_block_min: 241,
+            ..d
+        },
+        "minBlockMin",
+        0,
+        240,
+    );
+}
+
+#[test]
+fn settings_saved_before_the_newer_fields_keep_their_values() {
+    let db = Db::open_in_memory().unwrap();
+    db.set_setting(
+        PREFS_KEY,
+        r#"{"dailyMaxRounds":6,"gapMin":25,"blockMaxRounds":3,"minFreeMin":30}"#,
+    )
+    .unwrap();
+    assert_eq!(
+        prefs(&db).unwrap(),
+        Prefs {
+            daily_max_rounds: 6,
+            gap_min: 25,
+            // The gap, which kept events apart too, not the default 15.
+            event_buffer_min: 25,
+            block_max_rounds: 3,
+            min_free_min: 30,
+            min_block_min: 45,
+        }
+    );
+    // Once saved, they are written out with the rest.
+    let saved = save_prefs(&db, &prefs(&db).unwrap()).unwrap();
+    let stored = db.get_setting(PREFS_KEY).unwrap().unwrap();
+    assert!(stored.contains(r#""minBlockMin":45"#), "{stored}");
+    assert!(stored.contains(r#""eventBufferMin":25"#), "{stored}");
+    assert_eq!(prefs(&db).unwrap(), saved);
+}
+
+#[test]
+fn the_event_buffer_is_its_own_setting_once_saved() {
+    let db = Db::open_in_memory().unwrap();
+    let p = Prefs {
+        gap_min: 25,
+        event_buffer_min: 5,
+        ..Prefs::default()
+    };
+    save_prefs(&db, &p).unwrap();
+    assert_eq!(prefs(&db).unwrap(), p);
+    // Changing the gap later leaves the buffer as it is.
+    let p = Prefs { gap_min: 0, ..p };
+    save_prefs(&db, &p).unwrap();
+    assert_eq!(prefs(&db).unwrap().event_buffer_min, 5);
+    // Sent with the field, it is taken as sent, 0 included.
+    let sent: Prefs = serde_json::from_str(
+        r#"{"dailyMaxRounds":8,"gapMin":10,"eventBufferMin":0,"blockMaxRounds":4,"minFreeMin":60,"minBlockMin":45}"#,
+    )
+    .unwrap();
+    assert_eq!(sent.event_buffer_min, 0);
 }
 
 #[test]
@@ -245,4 +322,130 @@ fn past_exceptions_are_cleaned_up() {
         .with(|c| Ok(c.query_row("SELECT COUNT(*) FROM plan_exceptions", [], |r| r.get(0))?))
         .unwrap();
     assert_eq!(stored, 1);
+}
+
+// ---- protected time ------------------------------------------------------------
+
+fn lunch() -> Protected {
+    Protected {
+        name: "午餐".into(),
+        days: ProtectedDays::Every,
+        start_min: 11 * 60 + 30,
+        end_min: 13 * 60 + 30,
+        keep_min: 40,
+    }
+}
+
+#[test]
+fn there_is_no_protected_time_unless_the_user_adds_it() {
+    let db = Db::open_in_memory().unwrap();
+    assert_eq!(protected(&db).unwrap(), []);
+}
+
+#[test]
+fn protected_times_keep_their_order_and_names_are_cleaned() {
+    let db = Db::open_in_memory().unwrap();
+    let dinner = Protected {
+        name: " 晚餐\u{202E}\n".into(),
+        days: ProtectedDays::DayOff,
+        start_min: 17 * 60,
+        end_min: 19 * 60,
+        keep_min: 120,
+    };
+    let saved = save_protected(&db, &[dinner.clone(), lunch()]).unwrap();
+    assert_eq!(saved[0].name, "晚餐");
+    assert_eq!(saved[1], lunch());
+    assert_eq!(protected(&db).unwrap(), saved);
+    let stored = db.get_setting(PROTECTED_KEY).unwrap().unwrap();
+    assert!(
+        stored.contains(r#""days":"dayOff","startMin":1020"#),
+        "{stored}"
+    );
+    // No name is fine.
+    let unnamed = Protected {
+        name: "  ".into(),
+        ..lunch()
+    };
+    assert_eq!(check_protected(&[unnamed]).unwrap()[0].name, "");
+}
+
+#[test]
+fn broken_protected_times_are_refused() {
+    let invalid = Err(PlanSettingsError::InvalidProtected { min_keep: 5 });
+    let with = |start_min: u16, end_min: u16, keep_min: u16| {
+        check_protected(&[Protected {
+            start_min,
+            end_min,
+            keep_min,
+            ..lunch()
+        }])
+    };
+    assert_eq!(with(720, 720, 5), invalid); // ends where it starts
+    assert_eq!(with(780, 720, 5), invalid); // across midnight
+    assert_eq!(with(1380, 1441, 5), invalid); // past 24:00
+    assert_eq!(with(720, 780, 4), invalid); // too few minutes
+    assert_eq!(with(720, 780, 61), invalid); // more than the range
+    assert!(with(720, 780, 5).is_ok());
+    assert!(with(720, 780, 60).is_ok());
+    assert!(with(1380, 1440, 60).is_ok()); // up to 24:00
+
+    let name = |n: usize| {
+        check_protected(&[Protected {
+            name: "午".repeat(n),
+            ..lunch()
+        }])
+    };
+    assert!(name(20).is_ok());
+    assert_eq!(
+        name(21),
+        Err(PlanSettingsError::ProtectedNameTooLong { max: 20 })
+    );
+    assert!(check_protected(&vec![lunch(); 6]).is_ok());
+    assert_eq!(
+        check_protected(&vec![lunch(); 7]),
+        Err(PlanSettingsError::TooManyProtected { max: 6 })
+    );
+    let json = r#"[{"name":"","days":"every","startMin":0,"endMin":60,"keepMin":5,"x":1}]"#;
+    assert!(serde_json::from_str::<Vec<Protected>>(json).is_err());
+    let json = r#"[{"name":"","days":"holiday","startMin":0,"endMin":60,"keepMin":5}]"#;
+    assert!(serde_json::from_str::<Vec<Protected>>(json).is_err());
+}
+
+#[test]
+fn nothing_is_saved_if_a_protected_time_is_broken() {
+    let db = Db::open_in_memory().unwrap();
+    let a = Availability {
+        weekday: vec![w(9, 0, 18, 0)],
+        day_off: vec![],
+    };
+    let p = Prefs {
+        gap_min: 20,
+        ..Prefs::default()
+    };
+    let broken = Protected {
+        keep_min: 0,
+        ..lunch()
+    };
+    assert!(save_settings(&db, &a, &p, &[broken]).is_err());
+    assert_eq!(availability(&db).unwrap(), Availability::default());
+    assert_eq!(prefs(&db).unwrap(), Prefs::default());
+    assert_eq!(protected(&db).unwrap(), []);
+
+    let saved = save_settings(&db, &a, &p, &[lunch()]).unwrap();
+    assert_eq!(saved.protected, [lunch()]);
+    assert_eq!(protected(&db).unwrap(), [lunch()]);
+    assert_eq!(prefs(&db).unwrap(), p);
+}
+
+#[test]
+fn a_damaged_or_unclean_stored_protected_time_is_dropped() {
+    let db = Db::open_in_memory().unwrap();
+    db.set_setting(PROTECTED_KEY, "not json").unwrap();
+    assert_eq!(protected(&db).unwrap(), []);
+    let unclean = r#"[{"name":" 午餐","days":"every","startMin":690,"endMin":810,"keepMin":40}]"#;
+    db.set_setting(PROTECTED_KEY, unclean).unwrap();
+    assert_eq!(protected(&db).unwrap(), []);
+    let clean = r#"[{"name":"午餐","days":"every","startMin":690,"endMin":810,"keepMin":40}]"#;
+    db.set_setting(PROTECTED_KEY, clean).unwrap();
+    assert_eq!(protected(&db).unwrap(), [lunch()]);
 }
