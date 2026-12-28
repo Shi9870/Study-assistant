@@ -105,3 +105,18 @@ test("the SPEC quotes the question asked before a block is deleted", () => {
   assert.ok(spec.includes(`「${DELETE_BLOCK.title}${DELETE_BLOCK.text}」`));
   assert.ok(spec.includes("已經結束的時段只是紀錄，不能刪除"));
 });
+
+test("the licence is MIT everywhere it is stated", () => {
+  const licence = read("LICENSE");
+  assert.match(licence, /^MIT License\n\nCopyright \(c\) 2026 Study Assistant contributors\n/);
+  assert.match(licence, /THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND/);
+  for (const path of ["package.json", "app/package.json", "extension/package.json"]) {
+    assert.equal(JSON.parse(read(path)).license, "MIT", path);
+  }
+  const lock = JSON.parse(read("package-lock.json")).packages;
+  for (const key of ["", "app", "extension"])
+    assert.equal(lock[key].license, "MIT", `lock "${key}"`);
+  assert.match(read("app/src-tauri/Cargo.toml"), /^license = "MIT"$/m);
+  assert.match(read("README.md"), /以 \[MIT 授權\]\(LICENSE\) 發布/);
+  assert.doesNotMatch(read("README.md"), /尚未決定/);
+});
