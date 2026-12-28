@@ -4,7 +4,7 @@
 #
 # Everything lives under .tools/ inside the repo (git-ignored):
 #   .tools/node        portable Node.js (version from .node-version)
-#   .tools/bin         portable gitleaks and cargo-deny (SHA-256 verified by setup.ps1)
+#   .tools/bin         portable gitleaks, cargo-deny and cargo-about (SHA-256 verified by setup.ps1)
 #   .tools/npm-cache   npm download cache
 #   .tools/npm-global  target of any "npm install -g" (never touches the system)
 #   .tools/cargo       Cargo registry / git cache and "cargo install" binaries

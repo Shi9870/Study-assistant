@@ -50,12 +50,41 @@ jobs:
       - run: npm run ext:build
       # Tauri downloads NSIS onto the runner and checks its hash.
       - run: npm run tauri -w app -- build --bundles nsis
+      # Same version and hash as scripts/setup.ps1.
+      - name: Install cargo-about
+        env:
+          ABOUT_VERSION: 0.9.3
+          ABOUT_SHA256: 9e2942533ef1c592c4a70bdb384cae1550a3f5fc9ae40379b6662e3d2f16fe02
+        run: |
+          $name = "cargo-about-$env:ABOUT_VERSION-x86_64-pc-windows-msvc"
+          $archive = Join-Path $env:RUNNER_TEMP "$name.tar.gz"
+          Invoke-WebRequest "https://github.com/EmbarkStudios/cargo-about/releases/download/$env:ABOUT_VERSION/$name.tar.gz" -OutFile $archive
+          if ((Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant() -ne $env:ABOUT_SHA256) {
+            throw "SHA-256 mismatch for cargo-about."
+          }
+          $bin = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP "cargo-about")
+          tar -xzf $archive -C $bin.FullName
+          if ($LASTEXITCODE -ne 0) { throw "Could not unpack cargo-about." }
+          $exe = @(Get-ChildItem $bin.FullName -Recurse -Filter cargo-about.exe)
+          if ($exe.Count -ne 1) { throw "cargo-about.exe not found." }
+          $exe[0].DirectoryName >> $env:GITHUB_PATH
+      # The licence texts of everything built into the app: the Rust crates
+      # (cargo-about, offline: only the sources the build already fetched),
+      # then the npm packages in the frontend.
+      - name: Third-party licence texts
+        working-directory: app/src-tauri
+        run: |
+          cargo-about generate --locked --offline --fail about.hbs -o THIRD-PARTY-NOTICES.txt
+          if ($LASTEXITCODE -ne 0) { throw "cargo-about failed." }
+          node ../../scripts/npm-notices.mjs THIRD-PARTY-NOTICES.txt
+          if ($LASTEXITCODE -ne 0) { throw "npm-notices failed." }
       - name: Collect the files and their SHA-256
         run: |
           $out = New-Item -ItemType Directory -Path release
           $setup = @(Get-ChildItem app/src-tauri/target/release/bundle/nsis -Filter "*-setup.exe")
           if ($setup.Count -ne 1) { throw "Expected one installer, found $($setup.Count)." }
           Copy-Item $setup[0].FullName "release/Study-Assistant_${env:VERSION}_x64-setup.exe"
+          Copy-Item app/src-tauri/THIRD-PARTY-NOTICES.txt release/
           Compress-Archive -Path extension/build/* -DestinationPath "release/Study-Assistant-extension_${env:VERSION}.zip"
           $sums = Get-ChildItem release | Sort-Object Name | ForEach-Object {
             "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant())  $($_.Name)"

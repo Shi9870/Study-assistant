@@ -10,6 +10,8 @@ npm-debug.log*
 # Rust / Tauri
 target/
 app/src-tauri/gen/schemas/
+# Generated for each release (about.toml)
+app/src-tauri/THIRD-PARTY-NOTICES.txt
 
 # Extension build output
 extension/build/

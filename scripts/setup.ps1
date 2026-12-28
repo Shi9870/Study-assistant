@@ -94,6 +94,11 @@ Install-PortableTool -Name 'gitleaks' -Version '8.30.1' -Exe 'gitleaks.exe' `
 Install-PortableTool -Name 'cargo-deny' -Version '0.22.3' -Exe 'cargo-deny.exe' `
     -Url 'https://github.com/EmbarkStudios/cargo-deny/releases/download/0.22.3/cargo-deny-0.22.3-x86_64-pc-windows-msvc.tar.gz' `
     -Sha256 '244ce1116e926a0c16dec32fffcaac92f6580c14768c8609c3be6861291d724c'
+# Third-party licence texts for the release (about.toml). The release workflow
+# pins the same version.
+Install-PortableTool -Name 'cargo-about' -Version '0.9.3' -Exe 'cargo-about.exe' `
+    -Url 'https://github.com/EmbarkStudios/cargo-about/releases/download/0.9.3/cargo-about-0.9.3-x86_64-pc-windows-msvc.tar.gz' `
+    -Sha256 '9e2942533ef1c592c4a70bdb384cae1550a3f5fc9ae40379b6662e3d2f16fe02'
 
 . (Join-Path $PSScriptRoot 'activate.ps1')
 

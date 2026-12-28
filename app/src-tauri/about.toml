@@ -1,0 +1,24 @@
+# cargo-about: the licence texts of the Rust crates built into the app, for
+# THIRD-PARTY-NOTICES.txt in each release (.github/workflows/release.yml).
+# Run from app/src-tauri:
+#   cargo about generate --locked --offline --fail about.hbs -o THIRD-PARTY-NOTICES.txt
+
+# The same licences cargo-deny allows (deny.toml), in order of preference
+# when a crate offers a choice.
+accepted = [
+  "MIT",
+  "Apache-2.0",
+  "BSD-3-Clause",
+  "Zlib",
+  "Unicode-3.0",
+  "MPL-2.0",
+  "CDLA-Permissive-2.0",
+]
+
+# The app only ships for Windows.
+targets = ["x86_64-pc-windows-msvc"]
+
+# Only what is built into the program: build scripts and test-only crates
+# are not distributed.
+ignore-build-dependencies = true
+ignore-dev-dependencies = true

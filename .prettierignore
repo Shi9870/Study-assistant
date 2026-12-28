@@ -13,6 +13,9 @@ package-lock.json
 # Static pages: reflowing inline markup can change the whitespace the pages render
 *.html
 
+# The licence-notices template writes a plain-text file: its line breaks are the output
+app/src-tauri/about.hbs
+
 # Test cases written with \u escapes on purpose: prettier would turn the
 # invisible and bidirectional characters into raw ones
 app/tests/fixtures/clean-text.json
