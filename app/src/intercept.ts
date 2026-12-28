@@ -25,6 +25,8 @@ type InterceptView = {
   canStartFocus: boolean;
   /** A focus round is running or paused right now. */
   inFocus: boolean;
+  /** Today follows the 假日 open hours: a weekend, or a 假日 in the calendar. */
+  dayOff: boolean;
   /** Covers the screen while a program that could not be closed runs. */
   covering: boolean;
 };
@@ -106,10 +108,9 @@ function render(v: InterceptView) {
   $("denied").hidden = !v.accessDenied;
 
   const now = new Date();
-  const weekend = now.getDay() === 0 || now.getDay() === 6;
-  const today = v.openHours ? (weekend ? v.openHours.weekend : v.openHours.weekday) : null;
+  const today = v.openHours ? (v.dayOff ? v.openHours.weekend : v.openHours.weekday) : null;
   const facts: [string, string][] = [["現在", clock(now)]];
-  if (today) facts.push([weekend ? "假日開放時段" : "平日開放時段", describeDay(today)]);
+  if (today) facts.push([v.dayOff ? "假日開放時段" : "平日開放時段", describeDay(today)]);
   if (v.hours) {
     facts.push(["下次開放", v.nextOpenMs === null ? "目前的設定沒有開放時段" : when(v.nextOpenMs)]);
   }

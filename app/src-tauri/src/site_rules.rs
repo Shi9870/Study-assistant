@@ -89,7 +89,7 @@ pub fn blocks(rules: &[SiteRule], host: &str) -> bool {
 mod tests {
     use super::*;
     use crate::domains::is_blocked;
-    use crate::open_hours::{EarlyOpen, Unlock};
+    use crate::open_hours::{EarlyOpen, NO_HOLIDAYS, Unlock};
     use crate::services::{DayRule, OpenHours, ServiceKind, Window};
     use chrono::{NaiveDate, NaiveDateTime};
 
@@ -138,6 +138,7 @@ mod tests {
             unlocks,
             rounds_today: 0,
             early_open: EarlyOpen::default(),
+            holidays: &NO_HOLIDAYS,
         }
     }
 

@@ -1,0 +1,41 @@
+{
+  "about": "Cases for the shared text rule. Run by tests/text-model.test.ts (cleanText) and by calendar_store_tests.rs (clean_text). input is repeated `times` times (default 1). expect: the stored text, or null when over max. expectLength: its length in code points, for long inputs. Invisible and bidirectional characters are written as \\u escapes only (the file is kept out of prettier, which would write them raw).",
+  "cases": [
+    { "name": "plain", "input": "讀論文", "max": 10, "expect": "讀論文" },
+    { "name": "trimmed", "input": "  補記  ", "max": 10, "expect": "補記" },
+    { "name": "blank", "input": "   ", "max": 10, "expect": "" },
+    { "name": "line breaks and tabs", "input": "補\n記\t一\r輪", "max": 10, "expect": "補記一輪" },
+    { "name": "other controls", "input": "a\u0000b\u0007c\u007fd\u0085e\u009fz", "max": 10, "expect": "abcdez" },
+    { "name": "only controls", "input": "\n\t\r", "max": 10, "expect": "" },
+    {
+      "name": "bidirectional marks",
+      "input": "a\u202ab\u202bc\u202cd\u202de\u202ef\u2066g\u2067h\u2068i\u2069j",
+      "max": 10,
+      "expect": "abcdefghij"
+    },
+    { "name": "only bidirectional marks", "input": "\u202e\u2066", "max": 10, "expect": "" },
+    { "name": "neighbours of the marks stay", "input": "x\u2029\u202f\u2065\u206ay", "max": 10, "expect": "x\u2029\u202f\u2065\u206ay" },
+    { "name": "spoofed file name", "input": "exam \u202etxt.exe", "max": 20, "expect": "exam txt.exe" },
+    { "name": "ideographic space trimmed", "input": "\u3000期末考\u3000", "max": 10, "expect": "期末考" },
+    { "name": "BOM is not a space", "input": "\ufeffx\ufeff", "max": 10, "expect": "\ufeffx\ufeff" },
+    { "name": "a mark does not count", "input": "abcd\u202e", "max": 4, "expect": "abcd" },
+    {
+      "name": "mixed text kept",
+      "input": "期末考 Exam #2: 讀完 ch.3（重點）！ — “ok”… 🍅👩\u200d💻",
+      "max": 100,
+      "expect": "期末考 Exam #2: 讀完 ch.3（重點）！ — “ok”… 🍅👩\u200d💻"
+    },
+    {
+      "name": "markup kept as typed",
+      "input": "<script>alert(1)</script><img src=x onerror=\"alert(2)\"> & 'x'",
+      "max": 100,
+      "expect": "<script>alert(1)</script><img src=x onerror=\"alert(2)\"> & 'x'"
+    },
+    { "name": "200 tomatoes fit", "input": "🍅", "times": 200, "max": 200, "expectLength": 200 },
+    { "name": "201 tomatoes do not", "input": "🍅", "times": 201, "max": 200, "expect": null },
+    { "name": "skin tone counts as two", "input": "👍🏽", "times": 100, "max": 200, "expectLength": 200 },
+    { "name": "one more after 100 skin tones", "input": "👍🏽", "times": 101, "max": 201, "expect": null },
+    { "name": "200 han", "input": "字", "times": 200, "max": 200, "expectLength": 200 },
+    { "name": "201 han", "input": "字", "times": 201, "max": 200, "expect": null }
+  ]
+}

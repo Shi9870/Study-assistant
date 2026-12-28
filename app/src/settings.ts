@@ -10,6 +10,7 @@ import { loadAlerts, loadKeepAwake, saveAlerts, saveKeepAwake } from "./local-pr
 import { type Profile, type ProfileList, errorText } from "./profiles-ui";
 import { onConsentChanged, renderPrivacySwitches } from "./privacy";
 import { mountPhone, refreshPhone } from "./phone-ui";
+import { mountSprite, refreshSprite } from "./sprite-ui";
 import { cancelCapture, mountHotkeys, refreshHotkeys } from "./hotkeys-ui";
 import { loadPrefs, play, savePrefs, unlock } from "./sound";
 import {
@@ -170,6 +171,7 @@ function show(id: CategoryId) {
   say("");
   if (id === "hotkeys") void refreshHotkeys();
   if (id === "phone") void refreshPhone();
+  if (id === "sprite") void refreshSprite();
   if (id === "privacy") void renderPrivacySwitches($("privacy-switches"));
 }
 
@@ -191,6 +193,7 @@ function mountCategories() {
 window.addEventListener("DOMContentLoaded", async () => {
   mountCategories();
   mountPhone();
+  mountSprite();
   mountHotkeys();
   await load();
   show("timer");
@@ -235,5 +238,7 @@ window.addEventListener("DOMContentLoaded", async () => {
   onConsentChanged(() => {
     if (!$("page-privacy").hidden) void renderPrivacySwitches($("privacy-switches"));
     if (!$("page-phone").hidden) void refreshPhone();
+    // Withdrawing the plugin consent turns the sprite's switch off too.
+    if (!$("page-sprite").hidden) void refreshSprite();
   });
 });

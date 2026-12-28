@@ -1,0 +1,487 @@
+use super::*;
+
+/// Local time is UTC unless a test says otherwise.
+fn as_utc(dt: NaiveDateTime) -> Option<Millis> {
+    Some(dt.and_utc().timestamp_millis())
+}
+
+/// 2027-01-11 is a Monday; the 16th and 17th are the weekend.
+fn day(d: u32) -> NaiveDate {
+    NaiveDate::from_ymd_opt(2027, 1, d).unwrap()
+}
+
+fn at(d: u32, h: u32, m: u32) -> Millis {
+    day(d)
+        .and_hms_opt(h, m, 0)
+        .unwrap()
+        .and_utc()
+        .timestamp_millis()
+}
+
+fn w(sh: u16, sm: u16, eh: u16, em: u16) -> Window {
+    Window {
+        start_min: sh * 60 + sm,
+        end_min: eh * 60 + em,
+    }
+}
+
+/// 25-minute rounds with 5-minute breaks: 1 round 25, 2 rounds 55, 3 rounds
+/// 85, 4 rounds 115 minutes.
+fn task(id: i64, rounds: u32) -> EngineTask {
+    EngineTask {
+        id,
+        rounds_left: rounds,
+        priority: Priority::Medium,
+        deadline: None,
+        preferred: None,
+        created_ms: id,
+        focus_ms: 25 * MINUTE,
+        short_break_ms: 5 * MINUTE,
+    }
+}
+
+struct Setup {
+    availability: Availability,
+    exceptions: BTreeMap<NaiveDate, Vec<Window>>,
+    holidays: BTreeSet<NaiveDate>,
+    busy: Vec<(Millis, Millis)>,
+    planned: Vec<Planned>,
+    prefs: Prefs,
+}
+
+/// Weekdays 19:00-22:00; days off 09:00-12:00 and 14:00-18:00; the default
+/// limits (8 a day, 10-minute gaps, 4 in a block, 60 free minutes).
+fn setup() -> Setup {
+    Setup {
+        availability: Availability::default(),
+        exceptions: BTreeMap::new(),
+        holidays: BTreeSet::new(),
+        busy: vec![],
+        planned: vec![],
+        prefs: Prefs::default(),
+    }
+}
+
+impl Setup {
+    fn plan_with(
+        &self,
+        now: Millis,
+        today: NaiveDate,
+        tasks: &[EngineTask],
+        local: &impl Fn(NaiveDateTime) -> Option<Millis>,
+    ) -> Proposal {
+        plan(
+            &Input {
+                now,
+                today,
+                availability: &self.availability,
+                exceptions: &self.exceptions,
+                holidays: &self.holidays,
+                busy: &self.busy,
+                planned: &self.planned,
+                prefs: self.prefs,
+                tasks,
+            },
+            local,
+        )
+    }
+
+    /// Planned on Monday the 11th at 08:00 unless said otherwise.
+    fn plan(&self, tasks: &[EngineTask]) -> Proposal {
+        self.plan_with(at(11, 8, 0), day(11), tasks, &as_utc)
+    }
+}
+
+/// (task, start, end, rounds) of each block.
+fn spans(p: &Proposal) -> Vec<(i64, Millis, Millis, u32)> {
+    p.blocks
+        .iter()
+        .map(|b| (b.task_id, b.start_ms, b.end_ms, b.rounds))
+        .collect()
+}
+
+fn on(p: &Proposal, d: u32) -> Vec<(i64, Millis, Millis, u32)> {
+    spans(p)
+        .into_iter()
+        .filter(|s| s.1 >= at(d, 0, 0) && s.1 < at(d + 1, 0, 0))
+        .collect()
+}
+
+#[test]
+fn nothing_to_plan_gives_an_empty_proposal() {
+    assert_eq!(setup().plan(&[]), Proposal::default());
+    assert_eq!(setup().plan(&[task(1, 0)]), Proposal::default());
+}
+
+#[test]
+fn a_block_fills_the_daily_cap_and_keeps_the_free_time() {
+    // 180 available minutes - 60 free = 120: 4 rounds (115 minutes).
+    let p = setup().plan(&[task(1, 4)]);
+    assert_eq!(spans(&p), [(1, at(11, 19, 0), at(11, 20, 55), 4)]);
+    assert!(p.shortfalls.is_empty());
+}
+
+#[test]
+fn rounds_continue_on_the_following_days() {
+    let p = setup().plan(&[task(1, 10)]);
+    assert_eq!(
+        spans(&p),
+        [
+            (1, at(11, 19, 0), at(11, 20, 55), 4),
+            (1, at(12, 19, 0), at(12, 20, 55), 4),
+            (1, at(13, 19, 0), at(13, 19, 55), 2),
+        ]
+    );
+}
+
+#[test]
+fn today_starts_at_the_next_whole_five_minutes() {
+    let s = setup();
+    // 19:02: from 19:05; 175 - 60 = 115 minutes, exactly 4 rounds.
+    let p = s.plan_with(at(11, 19, 2), day(11), &[task(1, 4)], &as_utc);
+    assert_eq!(spans(&p), [(1, at(11, 19, 5), at(11, 21, 0), 4)]);
+    // On the minute: from then.
+    let p = s.plan_with(at(11, 19, 0), day(11), &[task(1, 1)], &as_utc);
+    assert_eq!(spans(&p), [(1, at(11, 19, 0), at(11, 19, 25), 1)]);
+    // Only what is left of today counts: at 21:00, 60 - 60 = nothing today.
+    let p = s.plan_with(at(11, 21, 0), day(11), &[task(1, 1)], &as_utc);
+    assert_eq!(spans(&p), [(1, at(12, 19, 0), at(12, 19, 25), 1)]);
+}
+
+#[test]
+fn the_free_time_is_one_total_for_the_day_not_one_per_window() {
+    let mut s = setup();
+    s.prefs = Prefs {
+        daily_max_rounds: 24,
+        gap_min: 0,
+        block_max_rounds: 12,
+        min_free_min: 60,
+    };
+    let hour = EngineTask {
+        focus_ms: 60 * MINUTE,
+        short_break_ms: 0,
+        ..task(1, 20)
+    };
+    // Saturday: 180 + 240 = 420 minutes, 360 may be planned.
+    let p = s.plan_with(at(16, 8, 0), day(16), &[hour], &as_utc);
+    assert_eq!(
+        on(&p, 16),
+        [
+            (1, at(16, 9, 0), at(16, 12, 0), 3),
+            (1, at(16, 14, 0), at(16, 17, 0), 3)
+        ]
+    );
+}
+
+#[test]
+fn busy_events_and_gaps_shape_the_free_time() {
+    let mut s = setup();
+    s.busy = vec![(at(11, 19, 30), at(11, 20, 0))];
+    let p = s.plan(&[task(1, 4)]);
+    // 19:00-19:20 is too short; from 20:10 the cap is 180 - 30 - 60 = 90:
+    // 3 rounds. The gap is not taken from the cap again.
+    assert_eq!(
+        spans(&p),
+        [
+            (1, at(11, 20, 10), at(11, 21, 35), 3),
+            (1, at(12, 19, 0), at(12, 19, 25), 1),
+        ]
+    );
+}
+
+#[test]
+fn blocks_of_one_task_keep_the_gap_between_them() {
+    let mut s = setup();
+    s.prefs.min_free_min = 0;
+    s.prefs.block_max_rounds = 2;
+    let p = s.plan(&[task(1, 4)]);
+    assert_eq!(
+        on(&p, 11),
+        [
+            (1, at(11, 19, 0), at(11, 19, 55), 2),
+            (1, at(11, 20, 5), at(11, 21, 0), 2)
+        ]
+    );
+}
+
+#[test]
+fn holidays_and_date_exceptions_choose_the_windows() {
+    let mut s = setup();
+    s.prefs.min_free_min = 0;
+    s.holidays.insert(day(13)); // Wednesday: day-off windows
+    s.exceptions.insert(day(14), vec![]); // Thursday: nothing
+    s.exceptions.insert(day(15), vec![w(6, 0, 7, 0)]); // Friday: early only
+    let p = s.plan_with(at(13, 8, 0), day(13), &[task(1, 30)], &as_utc);
+    assert_eq!(on(&p, 13)[0].1, at(13, 9, 0));
+    assert!(on(&p, 14).is_empty());
+    assert_eq!(on(&p, 15), [(1, at(15, 6, 0), at(15, 6, 55), 2)]);
+}
+
+#[test]
+fn a_preferred_time_comes_first_but_is_not_a_limit() {
+    let mut s = setup();
+    s.prefs.min_free_min = 0;
+    let afternoon = EngineTask {
+        preferred: Some(Preferred::Afternoon),
+        ..task(1, 2)
+    };
+    let p = s.plan_with(at(16, 8, 0), day(16), &[afternoon], &as_utc);
+    assert_eq!(spans(&p), [(1, at(16, 14, 0), at(16, 14, 55), 2)]);
+    assert!(p.blocks[0].reasons.contains(&Reason::Preferred {
+        preferred: Preferred::Afternoon
+    }));
+
+    // Days off have no evening time: it goes to the morning, and says so.
+    let evening = EngineTask {
+        preferred: Some(Preferred::Evening),
+        ..task(1, 2)
+    };
+    let p = s.plan_with(at(16, 8, 0), day(16), &[evening], &as_utc);
+    assert_eq!(spans(&p), [(1, at(16, 9, 0), at(16, 9, 55), 2)]);
+    assert!(p.blocks[0].reasons.contains(&Reason::PreferredFull {
+        preferred: Preferred::Evening
+    }));
+}
+
+#[test]
+fn a_whole_block_must_end_by_the_deadline() {
+    let due = EngineTask {
+        deadline: Some(at(11, 20, 0)),
+        ..task(1, 4)
+    };
+    let p = setup().plan(&[due]);
+    // 3 rounds would end at 20:25: only 2 fit.
+    assert_eq!(spans(&p), [(1, at(11, 19, 0), at(11, 19, 55), 2)]);
+    assert_eq!(
+        p.shortfalls,
+        [Shortfall {
+            task_id: 1,
+            placed: 2,
+            missing: 2,
+            by_deadline: true
+        }]
+    );
+    assert!(p.blocks[0].reasons.contains(&Reason::Deadline {
+        deadline_ms: at(11, 20, 0)
+    }));
+}
+
+#[test]
+fn higher_priority_goes_first_then_earlier_deadline_then_older() {
+    let low_old = EngineTask {
+        priority: Priority::Low,
+        ..task(1, 4)
+    };
+    let high_new = EngineTask {
+        priority: Priority::High,
+        ..task(2, 4)
+    };
+    let p = setup().plan(&[low_old, high_new]);
+    assert_eq!(on(&p, 11)[0].0, 2);
+    assert_eq!(on(&p, 12)[0].0, 1);
+
+    let later = EngineTask {
+        deadline: Some(at(20, 0, 0)),
+        ..task(3, 4)
+    };
+    let sooner = EngineTask {
+        deadline: Some(at(19, 0, 0)),
+        ..task(4, 4)
+    };
+    let none = task(5, 4);
+    let p = setup().plan(&[none, later, sooner]);
+    let firsts: Vec<i64> = (11..=13).map(|d| on(&p, d)[0].0).collect();
+    assert_eq!(firsts, [4, 3, 5]);
+}
+
+#[test]
+fn a_task_moves_ahead_to_meet_its_deadline() {
+    let a = EngineTask {
+        priority: Priority::High,
+        ..task(1, 4)
+    };
+    let b = EngineTask {
+        deadline: Some(at(11, 23, 59)),
+        ..task(2, 2)
+    };
+    let p = setup().plan(&[a, b]);
+    assert_eq!(
+        on(&p, 11),
+        [
+            (2, at(11, 19, 0), at(11, 19, 55), 2),
+            (1, at(11, 20, 5), at(11, 21, 0), 2)
+        ]
+    );
+    assert!(
+        p.blocks[0]
+            .reasons
+            .contains(&Reason::AheadForDeadline { passed: vec![1] })
+    );
+    // The task it passed keeps its own reasons and is planned later.
+    assert!(p.blocks.iter().filter(|b| b.task_id == 1).all(|b| {
+        !b.reasons
+            .iter()
+            .any(|r| matches!(r, Reason::AheadForDeadline { .. }))
+    }));
+    assert!(p.shortfalls.is_empty());
+}
+
+#[test]
+fn no_move_that_would_break_a_deadline_already_met() {
+    // A needs all of Monday and Tuesday to meet its own deadline.
+    let a = EngineTask {
+        priority: Priority::High,
+        deadline: Some(at(12, 23, 59)),
+        ..task(1, 8)
+    };
+    let b = EngineTask {
+        deadline: Some(at(11, 23, 59)),
+        ..task(2, 2)
+    };
+    let p = setup().plan(&[a, b]);
+    assert!(p.blocks.iter().all(|b| b.task_id == 1));
+    assert_eq!(
+        p.shortfalls,
+        [Shortfall {
+            task_id: 2,
+            placed: 0,
+            missing: 2,
+            by_deadline: true
+        }]
+    );
+}
+
+#[test]
+fn what_does_not_fit_in_fourteen_days_is_reported() {
+    let p = setup().plan(&[task(1, 100)]);
+    let placed: u32 = p.blocks.iter().map(|b| b.rounds).sum();
+    assert!(p.blocks.iter().all(|b| b.start_ms < at(25, 0, 0)));
+    assert_eq!(
+        p.shortfalls,
+        [Shortfall {
+            task_id: 1,
+            placed,
+            missing: 100 - placed,
+            by_deadline: false
+        }]
+    );
+}
+
+#[test]
+fn confirmed_blocks_take_room_and_count_against_the_limits() {
+    let mut s = setup();
+    s.planned = vec![Planned {
+        start: at(11, 19, 0),
+        end: at(11, 19, 55),
+        rounds: 2,
+    }];
+    // 180 - 55 - 60 = 65 minutes left: 2 rounds, after the gap.
+    let p = s.plan(&[task(1, 4)]);
+    assert_eq!(on(&p, 11), [(1, at(11, 20, 5), at(11, 21, 0), 2)]);
+    // A daily maximum of 3 leaves one round.
+    s.prefs.daily_max_rounds = 3;
+    let p = s.plan(&[task(1, 4)]);
+    assert_eq!(on(&p, 11), [(1, at(11, 20, 5), at(11, 20, 30), 1)]);
+}
+
+#[test]
+fn a_block_takes_its_own_tasks_lengths() {
+    let mut s = setup();
+    s.prefs.min_free_min = 0;
+    let long = EngineTask {
+        focus_ms: 50 * MINUTE,
+        short_break_ms: 10 * MINUTE,
+        ..task(1, 2)
+    };
+    let p = s.plan(&[long]);
+    assert_eq!(spans(&p), [(1, at(11, 19, 0), at(11, 20, 50), 2)]);
+}
+
+#[test]
+fn a_window_past_midnight_belongs_to_the_day_it_starts() {
+    let mut s = setup();
+    s.availability.weekday = vec![w(22, 0, 1, 0)];
+    s.prefs.daily_max_rounds = 4;
+    let p = s.plan(&[task(1, 8)]);
+    assert_eq!(
+        spans(&p),
+        [
+            (1, at(11, 22, 0), at(11, 23, 55), 4),
+            (1, at(12, 22, 0), at(12, 23, 55), 4)
+        ]
+    );
+}
+
+#[test]
+fn days_and_windows_follow_local_time() {
+    let s = setup();
+    // UTC+8.
+    let taipei = |dt: NaiveDateTime| Some((dt - Duration::hours(8)).and_utc().timestamp_millis());
+    // 12:00Z is 20:00 on Monday in Taipei: 120 - 60 minutes left today.
+    let p = s.plan_with(at(11, 12, 0), day(11), &[task(1, 2)], &taipei);
+    assert_eq!(spans(&p), [(1, at(11, 12, 0), at(11, 12, 55), 2)]);
+    // 17:00Z on Monday is already 01:00 on Tuesday there: Tuesday's 19:00.
+    let p = s.plan_with(at(11, 17, 0), day(12), &[task(1, 1)], &taipei);
+    assert_eq!(spans(&p), [(1, at(12, 11, 0), at(12, 11, 25), 1)]);
+}
+
+/// Clocks jump from 02:00 to 03:00 on Wednesday the 13th (UTC+0, then
+/// UTC+1).
+fn spring_forward(dt: NaiveDateTime) -> Option<Millis> {
+    let jump = day(13).and_hms_opt(2, 0, 0).unwrap();
+    let utc = |dt: NaiveDateTime| dt.and_utc().timestamp_millis();
+    if dt < jump {
+        Some(utc(dt))
+    } else if dt < jump + Duration::hours(1) {
+        None
+    } else {
+        Some(utc(dt - Duration::hours(1)))
+    }
+}
+
+#[test]
+fn a_daylight_saving_jump_shortens_the_window_to_real_time() {
+    let mut s = setup();
+    s.prefs.min_free_min = 0;
+    s.prefs.gap_min = 0;
+    let fifty = EngineTask {
+        focus_ms: 50 * MINUTE,
+        short_break_ms: 10 * MINUTE,
+        ..task(1, 3)
+    };
+    // 01:00-04:00 on the wall is two real hours: 2 rounds (110 minutes), not 3.
+    s.exceptions.insert(day(13), vec![w(1, 0, 4, 0)]);
+    let p = s.plan_with(
+        at(12, 23, 0),
+        day(13),
+        std::slice::from_ref(&fifty),
+        &spring_forward,
+    );
+    assert_eq!(on(&p, 13)[0], (1, at(13, 1, 0), at(13, 2, 50), 2));
+    // A window starting in the missing hour starts at the first real minute.
+    s.exceptions.insert(day(13), vec![w(2, 30, 4, 0)]);
+    let p = s.plan_with(at(12, 23, 0), day(13), &[fifty], &spring_forward);
+    assert_eq!(on(&p, 13)[0], (1, at(13, 2, 0), at(13, 2, 50), 1));
+}
+
+#[test]
+fn the_same_input_gives_the_same_proposal() {
+    let tasks = [
+        EngineTask {
+            preferred: Some(Preferred::Evening),
+            ..task(1, 5)
+        },
+        EngineTask {
+            deadline: Some(at(13, 12, 0)),
+            ..task(2, 3)
+        },
+        task(3, 7),
+    ];
+    let mut s = setup();
+    s.busy = vec![(at(12, 19, 15), at(12, 20, 0))];
+    assert_eq!(s.plan(&tasks), s.plan(&tasks));
+    // The order the tasks come in does not matter.
+    let mut reversed = tasks.to_vec();
+    reversed.reverse();
+    assert_eq!(s.plan(&tasks), s.plan(&reversed));
+}

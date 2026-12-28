@@ -17,6 +17,8 @@ type Info = {
   unlockLevel: UnlockLevel;
   canStartFocus: boolean;
   inFocus: boolean;
+  /** Today follows the 假日 open hours. Missing from an older app. */
+  dayOff?: boolean;
 };
 type Status = { remainingMs: number; code: string | null };
 type Answer =
@@ -76,10 +78,10 @@ function render(a: Answer) {
   $("reason").textContent = blocked ? reasonText(a.focus, a.hours) : "";
 
   const now = new Date();
-  const weekend = now.getDay() === 0 || now.getDay() === 6;
-  const today = a.openHours ? (weekend ? a.openHours.weekend : a.openHours.weekday) : null;
+  const dayOff = a.dayOff ?? (now.getDay() === 0 || now.getDay() === 6);
+  const today = a.openHours ? (dayOff ? a.openHours.weekend : a.openHours.weekday) : null;
   const facts: [string, string][] = [["現在", clock(now)]];
-  if (today) facts.push([weekend ? "假日開放時段" : "平日開放時段", describeDay(today)]);
+  if (today) facts.push([dayOff ? "假日開放時段" : "平日開放時段", describeDay(today)]);
   if (a.hours)
     facts.push(["下次開放", a.nextOpenMs === null ? "目前的設定沒有開放時段" : when(a.nextOpenMs)]);
   facts.push(["今天完成的專注", `${a.roundsToday} 輪`]);

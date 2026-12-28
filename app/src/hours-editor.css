@@ -1,0 +1,93 @@
+/* Time windows: a 24-hour bar, and wheel pickers per window (hours-editor.ts, wheel.ts).
+   Used by the open-hours editor and the planning settings. */
+.timeline {
+  display: grid;
+  gap: 2px;
+}
+.timeline-bar {
+  position: relative;
+  height: 12px;
+  border-radius: 6px;
+  background: var(--track);
+  overflow: hidden;
+}
+.timeline-open {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: var(--rest);
+}
+.timeline-scale {
+  position: relative;
+  height: 14px;
+  font-size: 11px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.timeline-scale span {
+  position: absolute;
+  transform: translateX(-50%);
+}
+.timeline-scale span:first-child {
+  transform: none;
+}
+.timeline-scale span:last-child {
+  transform: translateX(-100%);
+}
+.window-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.window-row {
+  display: grid;
+  gap: 2px;
+}
+.window-wheels {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.window-text {
+  font-size: 13px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.time-wheels {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-weight: 600;
+}
+.wheel {
+  width: 44px;
+  border: 1px solid var(--track);
+  border-radius: 8px;
+  background: var(--card);
+  cursor: ns-resize;
+  user-select: none;
+  touch-action: none;
+  overflow: hidden;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.wheel:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.wheel-row {
+  height: 28px;
+  line-height: 28px;
+  color: var(--muted);
+  opacity: 0.55;
+  font-weight: 400;
+}
+.wheel-row.chosen {
+  color: var(--fg);
+  opacity: 1;
+  font-weight: 600;
+  background: color-mix(in srgb, var(--rest) 18%, transparent);
+}
