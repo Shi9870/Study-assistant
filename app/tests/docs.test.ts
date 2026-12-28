@@ -7,6 +7,7 @@ import { DELETE_BLOCK } from "../src/proposal-model.ts";
 
 const root = new URL("../../", import.meta.url);
 const read = (path: string) => readFileSync(new URL(path, root), "utf8");
+const escapeRegExp = (value: string) => value.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&");
 
 test("the ADR index lists every ADR, and every row points at a file", () => {
   const files = readdirSync(new URL("docs/adr/", root)).filter(
@@ -137,10 +138,10 @@ test("the app's version is the same everywhere it is written, with its changelog
     cargo.indexOf("[package]"),
     cargo.indexOf("\n[", cargo.indexOf("[package]")),
   );
-  assert.match(pkg, new RegExp(`^version = "${version.replace(/\./g, "\\.")}"$`, "m"));
+  assert.match(pkg, new RegExp(`^version = "${escapeRegExp(version)}"$`, "m"));
   assert.match(
     read("app/src-tauri/Cargo.lock"),
-    new RegExp(`name = "study-assistant"\\r?\\nversion = "${version.replace(/\./g, "\\.")}"`),
+    new RegExp(`name = "study-assistant"\\r?\\nversion = "${escapeRegExp(version)}"`),
   );
   const heading = `## [${version}]`;
   const changelog = read("CHANGELOG.md");
