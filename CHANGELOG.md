@@ -2,11 +2,13 @@
 
 這個檔案記錄每個版本值得注意的變更。
 
-格式依照 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)，版本號依照 [語意化版本](https://semver.org/lang/zh-TW/)。第一個發布版本是 0.1.0；0.x 期間任何版本都可能有不相容的變更。
+格式依照 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)，版本號依照 [語意化版本](https://semver.org/lang/zh-TW/)。第一個發布的是測試版 0.1.0-beta.1；0.x 期間任何版本都可能有不相容的變更。
 
 ## [Unreleased]
 
-尚未發布。目前已完成的功能，會在第一個版本 0.1.0 一起發布：
+## [0.1.0-beta.1] - 尚未發布
+
+第一個測試版，只給自己和少數朋友試用。安裝檔沒有程式碼簽章，也沒有自動更新。以下是這個版本包含的所有功能與修正。
 
 ### 變更
 
