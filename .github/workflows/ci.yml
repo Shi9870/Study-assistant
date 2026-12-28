@@ -72,5 +72,8 @@ jobs:
           workspaces: app/src-tauri
       - run: npm ci
       - run: npm run ext:build
-      # No installer: bundling needs signing and is done in the release flow.
-      - run: npm run tauri -w app -- build --no-bundle
+      # Builds the unsigned NSIS installer so the installer hooks
+      # (app/src-tauri/windows/hooks.nsh) compile on every pull request.
+      # Tauri downloads NSIS onto the runner and checks its hash. The
+      # installer that is published comes from the release workflow.
+      - run: npm run tauri -w app -- build --bundles nsis
