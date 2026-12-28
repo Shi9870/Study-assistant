@@ -1,0 +1,73 @@
+# Builds a release when a version tag (v0.1.0-beta.1, v0.1.0, ...) is pushed:
+# the NSIS installer, the browser extension as a zip, and SHA256SUMS.txt,
+# attached to a draft release. Nothing is published here: the maintainer reads
+# the draft on GitHub and publishes it by hand.
+# The installer is not code-signed yet (docs/SPEC.md, the beta conditions).
+# Actions are pinned to full commit SHAs; the version is in the comment.
+# No build cache, so a release is built only from the tagged source.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Build and draft the release
+    runs-on: windows-latest
+    permissions:
+      contents: write # create the draft release and upload its files
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: The tag names the app's version and points at main
+        run: |
+          $version = (Get-Content app/src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+          if ("v$version" -cne $env:GITHUB_REF_NAME) {
+            throw "The tag $env:GITHUB_REF_NAME does not match the app's version $version."
+          }
+          git merge-base --is-ancestor $env:GITHUB_SHA origin/main
+          if ($LASTEXITCODE -ne 0) { throw "The tagged commit is not on main." }
+          "VERSION=$version" >> $env:GITHUB_ENV
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - name: Install the toolchain from rust-toolchain.toml
+        run: rustup toolchain install
+      - run: npm ci
+      - run: npm run ext:build
+      # Tauri downloads NSIS onto the runner and checks its hash.
+      - run: npm run tauri -w app -- build --bundles nsis
+      - name: Collect the files and their SHA-256
+        run: |
+          $out = New-Item -ItemType Directory -Path release
+          $setup = @(Get-ChildItem app/src-tauri/target/release/bundle/nsis -Filter "*-setup.exe")
+          if ($setup.Count -ne 1) { throw "Expected one installer, found $($setup.Count)." }
+          Copy-Item $setup[0].FullName "release/Study-Assistant_${env:VERSION}_x64-setup.exe"
+          Compress-Archive -Path extension/build/* -DestinationPath "release/Study-Assistant-extension_${env:VERSION}.zip"
+          $sums = Get-ChildItem release | Sort-Object Name | ForEach-Object {
+            "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant())  $($_.Name)"
+          }
+          [IO.File]::WriteAllText("$($out.FullName)/SHA256SUMS.txt", ($sums -join "`n") + "`n")
+          Get-Content release/SHA256SUMS.txt
+      - name: Draft the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $files = (Get-ChildItem release).FullName
+          $flags = @("--repo", $env:GITHUB_REPOSITORY, "--draft", "--verify-tag", "--title", "Study Assistant $env:VERSION", "--notes-file", ".github/release-notes.md")
+          if ($env:VERSION.Contains("-")) { $flags += "--prerelease" }
+          gh release create $env:GITHUB_REF_NAME @flags @files
+          if ($LASTEXITCODE -ne 0) { throw "gh release create failed." }
