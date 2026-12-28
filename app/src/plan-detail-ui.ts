@@ -1,30 +1,38 @@
 // A confirmed block's details in the calendar window: the task, when, how
 // long in focus and breaks, why it is there, and the task's progress. The
-// block opens it by click, Enter or Space. Titles and reasons are shown
-// with textContent.
+// block opens it by click, Enter or Space. A block that has not ended can
+// be deleted from here, after asking. Titles and reasons are shown with
+// textContent.
 //
 // `tasks:changed` and `timer:events` only make it read again from the app;
 // their payloads are never used.
 
 import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
+import { emit, listen } from "@tauri-apps/api/event";
+import { setBlocked } from "./blocked.ts";
 import { TASKS_CHANGED } from "./focus-task-model.ts";
 import { type Task, planErrorText } from "./plan-model.ts";
 import type { Progress } from "./progress-model.ts";
 import {
   type PlannedView,
   type TimedProfile,
+  DELETE_BLOCK,
   NO_REASONS,
   blockTime,
+  deleteRefusal,
   planDetail,
+  proposalErrorText,
 } from "./proposal-model.ts";
 
 type ProfileList = { profiles: TimedProfile[]; activeId: number | null };
 
 export type DetailDeps = {
   toast: (text: string) => void;
+  confirm: (title: string, text: string, yes: string) => Promise<boolean>;
   /** Opens the task's own dialog; false if the task is gone. */
   openTask: (taskId: number) => boolean;
+  /** The plan changed: show the week again. */
+  changed: () => void;
 };
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -99,9 +107,27 @@ async function fill() {
   }
 }
 
+async function remove() {
+  const b = shown;
+  if (!b) return;
+  const ok = await deps.confirm(DELETE_BLOCK.title, DELETE_BLOCK.text, DELETE_BLOCK.yes);
+  if (!ok || shown !== b) return;
+  try {
+    await invoke("plan_block_delete", { id: b.id });
+  } catch (e) {
+    deps.toast(proposalErrorText(e));
+    return;
+  }
+  dialog().close();
+  deps.toast("已刪除這個計畫時段");
+  deps.changed();
+  void emit(TASKS_CHANGED); // a nudge only: the other windows read again
+}
+
 export function openPlanDetail(b: PlannedView) {
   shown = b;
   sketch(b);
+  setBlocked($("plan-detail-delete"), deleteRefusal(b, Date.now()), deps.toast);
   dialog().showModal();
   $("plan-detail-close").focus();
   void fill();
@@ -113,6 +139,7 @@ export function mountPlanDetail(d: DetailDeps) {
     shown = null;
   });
   $("plan-detail-close").addEventListener("click", () => dialog().close());
+  $("plan-detail-delete").addEventListener("click", () => void remove());
   $("plan-detail-task").addEventListener("click", () => {
     const b = shown;
     if (!b) return;

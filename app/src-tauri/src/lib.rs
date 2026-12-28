@@ -499,6 +499,7 @@ pub fn run() {
             plan_proposals::plan_accept,
             plan_proposals::plan_reject,
             plan_proposals::plan_blocks_week,
+            plan_proposals::plan_block_delete,
             programs::store_apps_list,
             consent::consent_get,
             consent::consent_set,

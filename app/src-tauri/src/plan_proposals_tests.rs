@@ -658,3 +658,64 @@ fn every_reason_reads_back_as_it_was_written() {
     ];
     assert_eq!(stored_reasons(&serde_json::to_string(&all).unwrap()), all);
 }
+
+// ---- deleting a confirmed block --------------------------------------------------
+
+#[test]
+fn a_block_still_to_come_can_be_deleted_and_its_rounds_planned_again() {
+    let (db, pending, id) = setup(6);
+    let p = make(&db, &pending, morning(), today()).unwrap();
+    let all: Vec<usize> = (0..p.blocks.len()).collect();
+    accept(&db, &pending, &all, morning(), today()).unwrap();
+    let before = blocks(&db).unwrap();
+    assert!(before.len() >= 2);
+    assert_eq!(rounds_left(&db, &before, morning()), [(id, 0)]);
+
+    let gone = &before[0];
+    assert_eq!(delete_block(&db, gone.id, morning()), Ok(()));
+    let after = blocks(&db).unwrap();
+    assert_eq!(after, before[1..]);
+    // Its rounds are left to plan again; the task is untouched.
+    assert_eq!(rounds_left(&db, &after, morning()), [(id, gone.rounds)]);
+    assert_eq!(plan_tasks::list(&db).unwrap()[0].rounds, 6);
+    // Gone already.
+    assert_eq!(
+        delete_block(&db, gone.id, morning()),
+        Err(PlanError::UnknownBlock)
+    );
+}
+
+#[test]
+fn a_block_under_way_can_be_deleted_but_an_ended_one_stays() {
+    let (db, _, id) = setup(2);
+    let t = morning();
+    store_block(&db, id, t, t + 1_500_000);
+    store_block(&db, id, t + 3_600_000, t + 5_100_000);
+    let ids: Vec<i64> = blocks(&db).unwrap().iter().map(|b| b.id).collect();
+    // The first has ended at its end; the second is under way.
+    assert_eq!(
+        delete_block(&db, ids[0], t + 1_500_000),
+        Err(PlanError::BlockEnded)
+    );
+    assert_eq!(delete_block(&db, ids[1], t + 3_600_000 + 1), Ok(()));
+    let left: Vec<i64> = blocks(&db).unwrap().iter().map(|b| b.id).collect();
+    assert_eq!(left, [ids[0]]);
+    // One that has not begun can go, up to its last moment.
+    store_block(&db, id, t + 7_200_000, t + 8_700_000);
+    let third = blocks(&db).unwrap()[1].id;
+    assert_eq!(delete_block(&db, third, t + 8_700_000 - 1), Ok(()));
+}
+
+#[test]
+fn deleting_a_block_makes_a_waiting_proposal_stale() {
+    let (db, pending, id) = setup(2);
+    let t = morning();
+    store_block(&db, id, t + 3_600_000, t + 5_100_000);
+    let block = blocks(&db).unwrap()[0].id;
+    make(&db, &pending, t, today()).unwrap();
+    delete_block(&db, block, t).unwrap();
+    assert_eq!(
+        accept(&db, &pending, &[0], t, today()),
+        Err(PlanError::Stale)
+    );
+}

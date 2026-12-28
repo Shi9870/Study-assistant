@@ -9,6 +9,9 @@ import {
   plannedText,
   proposalErrorText,
   reasonTexts,
+  BLOCK_ENDED,
+  DELETE_BLOCK,
+  deleteRefusal,
   shortfallText,
   titleLookup,
 } from "../src/proposal-model.ts";
@@ -155,4 +158,18 @@ test("confirmed blocks share the week's lanes with events", () => {
       [true, 0, 1, 2],
     ],
   );
+});
+
+test("a confirmed block can be deleted until it ends", () => {
+  const b = { endMs: at(11, 20, 0) };
+  assert.equal(deleteRefusal(b, at(11, 19, 0)), null); // still to come or under way
+  assert.equal(deleteRefusal(b, at(11, 20, 0) - 1), null);
+  assert.equal(deleteRefusal(b, at(11, 20, 0)), BLOCK_ENDED);
+  assert.equal(BLOCK_ENDED, "已經結束的時段不能刪除。");
+  assert.equal(proposalErrorText({ type: "blockEnded" }), BLOCK_ENDED);
+  assert.equal(proposalErrorText({ type: "unknownBlock" }), "找不到這個時段，可能已經刪除。");
+  // The question says what stays and what happens to the rounds.
+  assert.equal(DELETE_BLOCK.title, "刪除這個計畫時段？");
+  assert.match(DELETE_BLOCK.text, /任務和進度不受影響/);
+  assert.match(DELETE_BLOCK.text, /回到待排的輪數/);
 });

@@ -125,10 +125,27 @@ export function proposalErrorText(err: unknown): string {
       return "這份提案已經失效，請重新排一次。";
     case "invalidSelection":
       return "請至少勾選一個時段。";
+    case "unknownBlock":
+      return "找不到這個時段，可能已經刪除。";
+    case "blockEnded":
+      return BLOCK_ENDED;
     default:
       return planErrorText(err);
   }
 }
+
+export const BLOCK_ENDED = "已經結束的時段不能刪除。";
+
+/** Why a confirmed block cannot be deleted at `nowMs`, or null if it can. */
+export function deleteRefusal(b: Pick<PlannedView, "endMs">, nowMs: number): string | null {
+  return b.endMs <= nowMs ? BLOCK_ENDED : null;
+}
+
+export const DELETE_BLOCK = {
+  title: "刪除這個計畫時段？",
+  text: "任務和進度不受影響，這段的輪數會回到待排的輪數，下次「幫我排」時重新安排。",
+  yes: "刪除",
+};
 
 // ---- the confirmed plan in the week view ----
 

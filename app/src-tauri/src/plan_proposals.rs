@@ -5,14 +5,15 @@
 //! everything it was made from, and accepting checks it again, checks the
 //! choice and writes the blocks in one transaction. Accepting or rejecting
 //! clears the proposal. Confirmed blocks are their own data, not calendar
-//! events, and the planner never changes them.
+//! events, and the planner never changes them; the user can delete one
+//! that has not ended.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Mutex;
 
 use chrono::{Duration, Local, NaiveDate, NaiveTime};
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
 use tauri::State;
 
@@ -52,6 +53,10 @@ pub enum PlanError {
     /// The choice names a block the proposal does not have, or none.
     InvalidSelection,
     InvalidDate,
+    /// No confirmed block has this id (perhaps already deleted).
+    UnknownBlock,
+    /// The block has ended: it stays as a record.
+    BlockEnded,
     Storage {
         message: String,
     },
@@ -397,9 +402,34 @@ pub fn reject(pending: &PendingProposal) -> bool {
     pending.take().is_some()
 }
 
+/// Deletes one confirmed block that has not ended by `now`: one still to
+/// come or under way. Its rounds are then left to plan again; the task, its
+/// progress and other blocks stay as they are. A waiting proposal goes
+/// stale, as the plan is part of its fingerprint.
+pub fn delete_block(db: &Db, id: i64, now: Millis) -> Result<(), PlanError> {
+    db.with(|c| {
+        let tx = c.transaction()?;
+        let end: Option<Millis> = tx
+            .query_row("SELECT end_ms FROM plan_blocks WHERE id = ?1", [id], |r| {
+                r.get(0)
+            })
+            .optional()?;
+        let result = match end {
+            None => Err(PlanError::UnknownBlock),
+            Some(end) if end <= now => Err(PlanError::BlockEnded),
+            Some(_) => {
+                tx.execute("DELETE FROM plan_blocks WHERE id = ?1", [id])?;
+                Ok(())
+            }
+        };
+        tx.commit()?;
+        Ok(result)
+    })?
+}
+
 // ---- the confirmed plan in the week view ---------------------------------------
 
-/// A confirmed block with its task, for showing; read-only for now.
+/// A confirmed block with its task, for showing.
 #[derive(Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PlannedView {
@@ -501,6 +531,11 @@ pub fn plan_accept(
 #[tauri::command]
 pub fn plan_reject(pending: State<PendingProposal>) -> bool {
     reject(&pending)
+}
+
+#[tauri::command]
+pub fn plan_block_delete(db: State<Db>, id: i64) -> Result<(), PlanError> {
+    delete_block(&db, id, now_ms())
 }
 
 /// The confirmed blocks of the local week starting on `start` (YYYY-MM-DD).

@@ -675,7 +675,12 @@ function mount() {
   mountTasks({ toast, confirm: confirmDialog, changed: () => void refresh() });
   mountPlanSettings({ toast, confirm: confirmDialog });
   mountPropose({ toast, changed: () => void refresh() });
-  mountPlanDetail({ toast, openTask: openTaskById });
+  mountPlanDetail({
+    toast,
+    confirm: confirmDialog,
+    openTask: openTaskById,
+    changed: () => void refresh(),
+  });
 
   // Back to this window after changes elsewhere: show the latest.
   window.addEventListener("focus", () => {
