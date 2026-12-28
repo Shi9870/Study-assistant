@@ -33,6 +33,12 @@ test("tauri.conf.json points the NSIS bundle at the hooks file", () => {
   assert.equal(conf.bundle.windows.nsis.installerHooks, "windows/hooks.nsh");
 });
 
+test("CI builds the NSIS installer, so the hooks compile on every pull request", () => {
+  const ci = read(".github/workflows/ci.yml");
+  assert.match(ci, /^\s*- run: npm run tauri -w app -- build --bundles nsis$/m);
+  assert.doesNotMatch(ci, /--no-bundle/);
+});
+
 test("uninstalling removes the browser extension link, and an upgrade keeps it", () => {
   const body = uninstallBody();
   const key = `${constant("browser_link.rs", "CHROME_KEY")}\\${constant("native.rs", "HOST_NAME")}`;
