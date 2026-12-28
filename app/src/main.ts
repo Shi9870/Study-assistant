@@ -7,6 +7,7 @@ import { makeToast } from "./toast";
 import { setBlocked } from "./blocked.ts";
 import { fmt, loadAlerts, loadKeepAwake, saveAlerts, saveKeepAwake } from "./local-prefs";
 import { mountStats } from "./stats-ui";
+import { mountFocusTask, refreshFocusTask, renderFocusTask } from "./focus-task-ui.ts";
 import { type Cue, play, unlock } from "./sound";
 import {
   type AwayReason,
@@ -35,7 +36,11 @@ type Snapshot = {
 type TimerEvent = { type: string; phase?: Phase };
 
 const RING = 2 * Math.PI * 90;
-const PHASE_LABEL: Record<Phase, string> = { focus: "專注中", shortBreak: "短休息", longBreak: "長休息" };
+const PHASE_LABEL: Record<Phase, string> = {
+  focus: "專注中",
+  shortBreak: "短休息",
+  longBreak: "長休息",
+};
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const root = document.querySelector<HTMLElement>(".timer")!;
@@ -107,17 +112,22 @@ function render(s: Snapshot) {
   const view = s.state === "paused" ? "paused" : s.state === "running" ? s.phase! : s.state;
   root.dataset.phase = view;
 
-  const label =
-    s.away ? awayLabel(s.away) :
-    s.state === "idle" ? "準備開始" :
-    s.state === "paused" ? "已暫停" :
-    s.state === "awaitingStart" ? "休息結束" : PHASE_LABEL[s.phase!];
+  const label = s.away
+    ? awayLabel(s.away)
+    : s.state === "idle"
+      ? "準備開始"
+      : s.state === "paused"
+        ? "已暫停"
+        : s.state === "awaitingStart"
+          ? "休息結束"
+          : PHASE_LABEL[s.phase!];
   $("phase-label").textContent = label;
   if (!s.away) welcomed = false;
   $("away-note").textContent = s.away
     ? [welcomed ? WELCOME_NOTE : "", returnNote(s.away.back, fmt)].filter(Boolean).join(" ")
     : "";
-  if (s.away && $<HTMLDialogElement>("away-dialog").open) $<HTMLDialogElement>("away-dialog").close();
+  if (s.away && $<HTMLDialogElement>("away-dialog").open)
+    $<HTMLDialogElement>("away-dialog").close();
 
   sync(s);
 
@@ -153,6 +163,7 @@ function render(s: Snapshot) {
   $("idle-overlay").hidden = !s.idlePaused;
   if (s.idlePaused) $("idle-text").textContent = idleText(idleMinutes);
   setPickerLocked(s.state !== "idle" && s.state !== "awaitingStart");
+  renderFocusTask(s);
 }
 
 /** A refusal shows for a moment and goes away by itself. */
@@ -172,7 +183,7 @@ async function call(cmd: string, args?: Record<string, unknown>): Promise<string
 
 // Stepping away: pick a reason (which sets the minutes) or type minutes.
 function awayIntro(s: Snapshot | null): string {
-  if (inFocus(s)) return "這一輪專注會先保留，按「我回來了」就接著剩下的時間繼續。離開期間封鎖照常。";
+  if (inFocus(s)) return "離開期間暫停倒數，封鎖照常。按「我回來了」繼續專注。";
   if (s?.state === "awaitingStart") return "回來後從下一輪專注開始。";
   return "時間到了會提醒你回來。";
 }
@@ -202,7 +213,7 @@ function mountAway() {
   );
   $("away-custom").addEventListener("click", () => {
     const minutes = parseMinutes($<HTMLInputElement>("away-minutes").value);
-    if (minutes === null) $("away-msg").textContent = "請輸入 1 到 180 的整數分鐘";
+    if (minutes === null) $("away-msg").textContent = "請輸入 1 到 180 分鐘，限整數。";
     else void leave("other", minutes);
   });
   $("away-cancel").addEventListener("click", () => $<HTMLDialogElement>("away-dialog").close());
@@ -224,6 +235,7 @@ window.addEventListener("DOMContentLoaded", async () => {
     set: (p) => {
       active = p;
       void emit("profile:changed"); // keeps an open settings window in step
+      void refreshFocusTask(); // the task's profile hint follows the active one
     },
     refresh: async () => render(await invoke<Snapshot>("timer_snapshot")),
     notify: (message) => toast(message),
@@ -236,7 +248,7 @@ window.addEventListener("DOMContentLoaded", async () => {
     if (snap) render(snap);
   });
   const storageError = await invoke<string | null>("storage_status");
-  if (storageError) $("error").textContent = "無法開啟本機資料庫，這次的變更不會被保存";
+  if (storageError) $("error").textContent = "無法開啟本機資料庫。這次的變更不會儲存。";
 
   $("btn-start").addEventListener("click", () => call("timer_start"));
   $("overlay-start").addEventListener("click", () => call("timer_start"));
@@ -246,10 +258,11 @@ window.addEventListener("DOMContentLoaded", async () => {
   $("btn-stop").addEventListener("click", stopTimer);
   mountAway();
   mountStats();
+  await mountFocusTask((message) => toast(message));
   await listenWindowKeys((next, pressed) => {
     if (next) return render(next as Snapshot);
     const resting = snap?.state === "running" && snap.phase !== "focus";
-    toast(resting ? `休息中，${pressed} 不動作` : "目前狀態不能這樣操作");
+    toast(resting ? `休息期間無法使用 ${pressed}` : "目前狀態不能這樣操作");
   });
   // Esc closes the dialog: treat it like 取消.
   $("early-end").addEventListener("cancel", () => {
@@ -257,6 +270,9 @@ window.addEventListener("DOMContentLoaded", async () => {
     closeEarlyEnd();
   });
   $("overlay-stop").addEventListener("click", () => call("timer_stop"));
+  $("btn-calendar").addEventListener("click", () => {
+    invoke("open_calendar_window").catch(() => toast("無法開啟行事曆視窗"));
+  });
   $("btn-settings").addEventListener("click", () => {
     invoke("open_settings_window").catch(() => toast("無法開啟設定視窗"));
   });
@@ -278,11 +294,17 @@ window.addEventListener("DOMContentLoaded", async () => {
     void refreshToday();
     for (const ev of e.payload) {
       const cue: Cue | null =
-        ev.type === "focusInterrupted" ? "interrupted" :
-        ev.type === "awayTimeUp" ? "breakEnd" :
-        ev.type === "idlePaused" ? "interrupted" :
-        ev.type !== "phaseCompleted" ? null :
-        ev.phase === "focus" ? "focusEnd" : "breakEnd";
+        ev.type === "focusInterrupted"
+          ? "interrupted"
+          : ev.type === "awayTimeUp"
+            ? "breakEnd"
+            : ev.type === "idlePaused"
+              ? "interrupted"
+              : ev.type !== "phaseCompleted"
+                ? null
+                : ev.phase === "focus"
+                  ? "focusEnd"
+                  : "breakEnd";
       if (cue) play(cue);
     }
   });

@@ -1,0 +1,7 @@
+# Findings that are not secrets. Each line is a gitleaks fingerprint.
+# Add an entry only with a comment explaining why it is safe.
+
+# extension/public/manifest.json "key": the extension's PUBLIC key, which
+# pins the extension ID that the desktop app accepts. The private key (.pem)
+# is git-ignored and has never been committed.
+1d85fdfec700cae0e80e029a5b7feb13932f3580744b2c43c5278bfefaedcf7c:extension/public/manifest.json:generic-api-key:7

@@ -3,11 +3,18 @@ pub mod block_log;
 mod blocking_prefs;
 mod blocking_window;
 mod browser_link;
+mod calendar_rules;
+mod calendar_store;
+mod calendar_window;
 mod consent;
 mod discord;
 pub mod domains;
 mod early_end;
+mod error_log;
+mod focus_task;
+mod holiday_eligibility;
 mod hotkeys;
+pub mod ics;
 mod idle;
 mod intercept;
 mod keep_awake;
@@ -15,8 +22,14 @@ mod link;
 mod loosening;
 mod monitor;
 pub mod native;
+mod observe;
 pub mod open_hours;
 mod phone;
+mod plan_engine;
+mod plan_progress;
+mod plan_proposals;
+mod plan_settings;
+mod plan_tasks;
 pub mod processes;
 mod profile_commands;
 pub mod profiles;
@@ -28,6 +41,7 @@ pub mod services;
 pub mod sessions;
 mod settings_window;
 mod site_rules;
+mod sprite;
 mod stats;
 pub mod storage;
 pub mod timer;
@@ -36,7 +50,7 @@ mod tray;
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use storage::Db;
+use storage::{Db, StorageError};
 use tauri::{AppHandle, Emitter, Manager, State};
 use timer::{Event, Millis, Snapshot, Timer, TimerConfig, TimerError};
 
@@ -50,10 +64,38 @@ pub(crate) fn now_ms() -> Millis {
         .unwrap_or(0)
 }
 
-/// Pushes the latest snapshot (and any events) to the UI.
+/// Writes the session rows of `events`, each focus row with the task its
+/// round was started for. Called with the timer lock held, right after the
+/// events were made, so rows are written in the order the events happened
+/// (`publish` may run out of order). Returns the failure to report once
+/// the lock is released.
+fn log_sessions(app: &AppHandle, events: &[Event]) -> Option<StorageError> {
+    focus_task::log_events(
+        &app.state::<focus_task::FocusTask>(),
+        &app.state::<Db>(),
+        events,
+    )
+    .err()
+}
+
+/// Session rows that could not be written: the timer goes on, but the loss
+/// is noted on stderr and in errors.log in the app's data folder.
+fn report_log_failure(app: &AppHandle, events: &[Event], e: &StorageError) {
+    let kinds: Vec<_> = sessions::records_from(events, &[])
+        .iter()
+        .map(|r| r.kind)
+        .collect();
+    let line = format!("{} session rows not written {kinds:?}: {e}\n", now_ms());
+    eprint!("{line}");
+    if let Ok(dir) = app.path().app_data_dir() {
+        let _ = error_log::append(&dir, &line);
+    }
+}
+
+/// Pushes the latest snapshot (and any events) to the UI. Session rows are
+/// already written (`log_sessions`).
 fn publish(app: &AppHandle, events: &[Event], snap: &Snapshot) {
     if !events.is_empty() {
-        let _ = sessions::record(&app.state::<Db>(), events);
         app.state::<early_end::EarlyEnd>().on_events(events);
         let _ = app.emit("timer:events", events);
         attention::on_events(app, events);
@@ -66,6 +108,7 @@ fn publish(app: &AppHandle, events: &[Event], snap: &Snapshot) {
         }
     }
     let _ = app.emit("timer:snapshot", snap);
+    observe::publish(app, snap);
     tray::update(app, snap);
     app.state::<keep_awake::KeepAwake>()
         .update(snap.away.is_some());
@@ -78,11 +121,15 @@ pub(crate) fn act(
 ) -> Result<Snapshot, TimerError> {
     let now = now_ms();
     let timer = app.state::<AppTimer>();
-    let (events, snap) = {
+    let (events, snap, failed) = {
         let mut t = timer.0.lock().unwrap_or_else(|e| e.into_inner());
         let events = f(&mut t, now)?;
-        (events, t.snapshot(now))
+        let failed = log_sessions(app, &events);
+        (events, t.snapshot(now), failed)
     };
+    if let Some(e) = failed {
+        report_log_failure(app, &events, &e);
+    }
     publish(app, &events, &snap);
     Ok(snap)
 }
@@ -214,7 +261,7 @@ pub(crate) fn pause_idle(app: &AppHandle, idle_since: Millis) -> Result<Snapshot
     act(app, |t, now| t.pause_idle(now, idle_since))
 }
 
-/// "我剛剛其實在": undo the idle pause; idle time counts from now again.
+/// "剛才也算專注": undo the idle pause; idle time counts from now again.
 #[tauri::command]
 fn idle_still_here(app: AppHandle) -> Result<Snapshot, TimerError> {
     let snap = act(&app, Timer::still_here)?;
@@ -304,10 +351,15 @@ fn spawn_tick_loop(app: AppHandle) {
             std::thread::sleep(Duration::from_millis(200));
             let timer = app.state::<AppTimer>();
             let now = now_ms();
-            let (events, snap) = {
+            let (events, snap, failed) = {
                 let mut t = timer.0.lock().unwrap_or_else(|e| e.into_inner());
-                (t.tick(now), t.snapshot(now))
+                let events = t.tick(now);
+                let failed = log_sessions(&app, &events);
+                (events, t.snapshot(now), failed)
             };
+            if let Some(e) = failed {
+                report_log_failure(&app, &events, &e);
+            }
             let second = snap.remaining_ms.map_or(-1, |ms| (ms + 999) / 1000);
             let shown = (
                 Snapshot {
@@ -343,13 +395,16 @@ pub fn run() {
         .manage(intercept::UnlockWaits::default())
         .manage(intercept::Covering::default())
         .manage(early_end::EarlyEnd::default())
+        .manage(plan_proposals::PendingProposal::default())
         .manage(keep_awake::KeepAwake::default())
         .manage(phone::LastFailure::default())
         .manage(idle::Watch::default())
         .manage(hotkeys::Failed::default())
+        .manage(observe::Observers::default())
         .setup(|app| {
             let (db, error) = open_db(app);
             let _ = profiles::seed_builtins(&db);
+            holiday_eligibility::sync_now(&db);
             let config = profile_commands::active(&db)
                 .map(|p| p.data.timer)
                 .unwrap_or_else(|_| TimerConfig::default());
@@ -358,6 +413,7 @@ pub fn run() {
                 .expect("default timer config is valid");
             app.manage(AppTimer(Mutex::new(timer)));
             app.manage(hotkeys::Bindings::load(&db));
+            app.manage(focus_task::FocusTask::load(&db));
             app.manage(db);
             app.manage(StorageStatus(error));
             tray::setup(app)?;
@@ -367,6 +423,8 @@ pub fn run() {
             hotkeys::apply(app.handle(), hotkeys::enabled(&app.state::<Db>()));
             consent::sync_browser_link(app.handle(), &app.state::<Db>());
             native::spawn_server(app.handle().clone());
+            observe::spawn_server(app.handle().clone());
+            sprite::launch_at_start(app.handle());
             Ok(())
         })
         // Closing the window hides it to the tray; the timer keeps running.
@@ -409,6 +467,39 @@ pub fn run() {
             settings_window::open_settings_window,
             blocking_window::service_preview,
             programs::pick_program,
+            calendar_store::calendar_list,
+            calendar_store::calendar_import,
+            calendar_store::calendar_delete,
+            calendar_store::calendar_rename,
+            calendar_window::open_calendar_window,
+            calendar_store::calendar_week,
+            calendar_store::calendar_own_add,
+            calendar_store::calendar_own_update,
+            calendar_store::calendar_own_delete,
+            calendar_rules::calendar_rules_get,
+            calendar_rules::calendar_rules_set,
+            calendar_rules::calendar_rules_preview,
+            plan_tasks::tasks_list,
+            plan_tasks::task_add,
+            plan_tasks::task_update,
+            plan_tasks::task_set_done,
+            plan_tasks::task_delete,
+            plan_settings::plan_settings_get,
+            plan_settings::plan_settings_set,
+            plan_settings::plan_exception_set,
+            plan_settings::plan_exception_delete,
+            focus_task::focus_task_get,
+            focus_task::focus_task_set,
+            focus_task::focus_last_session,
+            focus_task::focus_session_reassign,
+            plan_progress::progress_list,
+            plan_progress::progress_adjust,
+            plan_progress::progress_history,
+            plan_proposals::plan_propose,
+            plan_proposals::plan_accept,
+            plan_proposals::plan_reject,
+            plan_proposals::plan_blocks_week,
+            plan_proposals::plan_block_delete,
             programs::store_apps_list,
             consent::consent_get,
             consent::consent_set,
@@ -434,6 +525,9 @@ pub fn run() {
             intercept::unlock_begin,
             intercept::unlock_finish,
             attention::set_alert_prefs,
+            sprite::sprite_status,
+            sprite::sprite_set,
+            sprite::sprite_pick,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

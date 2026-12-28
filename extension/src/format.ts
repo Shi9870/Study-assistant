@@ -28,9 +28,9 @@ export function when(ms: number, now: Date = new Date()): string {
 }
 
 export function reasonText(focus: boolean, hours: boolean): string {
-  if (focus && hours) return "專注中，而且現在不在它的開放時段。";
-  if (focus) return "專注中，這個網站已封鎖。這一輪結束後就能開啟。";
-  if (hours) return "現在不在它的開放時段。";
+  if (focus && hours) return "目前正在專注，也不在開放時段。兩項限制都解除後才能開啟。";
+  if (focus) return "這個網站在專注時會封鎖。請在這一輪結束後再試。";
+  if (hours) return "目前不在開放時段。";
   return "現在可以開啟了。";
 }
 

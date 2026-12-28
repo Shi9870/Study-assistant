@@ -10,6 +10,7 @@ import { loadAlerts, loadKeepAwake, saveAlerts, saveKeepAwake } from "./local-pr
 import { type Profile, type ProfileList, errorText } from "./profiles-ui";
 import { onConsentChanged, renderPrivacySwitches } from "./privacy";
 import { mountPhone, refreshPhone } from "./phone-ui";
+import { mountSprite, refreshSprite } from "./sprite-ui";
 import { cancelCapture, mountHotkeys, refreshHotkeys } from "./hotkeys-ui";
 import { loadPrefs, play, savePrefs, unlock } from "./sound";
 import {
@@ -23,7 +24,8 @@ import {
 } from "./settings-model";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-const field = (name: keyof Values) => document.querySelector<HTMLInputElement>(`input[name="${name}"]`)!;
+const field = (name: keyof Values) =>
+  document.querySelector<HTMLInputElement>(`input[name="${name}"]`)!;
 
 /** The profile the 計時 page was filled from (its timer is what gets saved). */
 let profileId: number | null = null;
@@ -65,7 +67,7 @@ function say(text: string, problem = true) {
 
 const dirty = () => changedFields(saved, read()).length > 0;
 function updateButtons() {
-  setBlocked($("btn-apply"), dirty() ? null : "沒有要套用的變更", (r) => say(r, false));
+  setBlocked($("btn-apply"), dirty() ? null : "沒有待套用的變更", (r) => say(r, false));
 }
 
 async function activeProfile(): Promise<Profile | null> {
@@ -75,7 +77,7 @@ async function activeProfile(): Promise<Profile | null> {
 
 function showProfile(p: Profile) {
   profileId = p.id;
-  $("timer-profile").textContent = `這些時間屬於目前的設定檔「${p.name}」。`;
+  $("timer-profile").textContent = `這些時間只適用於「${p.name}」。`;
 }
 
 async function load() {
@@ -114,7 +116,7 @@ async function apply(): Promise<boolean> {
       const p = list.profiles.find((x) => x.id === profileId);
       if (!p) {
         show("timer");
-        say("這個設定檔已經不在了，請重新打開設定");
+        say("找不到這個設定檔，請重新開啟設定。");
         return false;
       }
       await invoke<Profile>("profile_save", { profile: { ...p, timer: ok.timer } });
@@ -169,6 +171,7 @@ function show(id: CategoryId) {
   say("");
   if (id === "hotkeys") void refreshHotkeys();
   if (id === "phone") void refreshPhone();
+  if (id === "sprite") void refreshSprite();
   if (id === "privacy") void renderPrivacySwitches($("privacy-switches"));
 }
 
@@ -190,6 +193,7 @@ function mountCategories() {
 window.addEventListener("DOMContentLoaded", async () => {
   mountCategories();
   mountPhone();
+  mountSprite();
   mountHotkeys();
   await load();
   show("timer");
@@ -221,7 +225,8 @@ window.addEventListener("DOMContentLoaded", async () => {
   // page, unless it holds changes not yet applied.
   await listen("profile:changed", async () => {
     const now = read();
-    if (changedFields(saved, now).some((k) => (TIMER_FIELDS as readonly string[]).includes(k))) return;
+    if (changedFields(saved, now).some((k) => (TIMER_FIELDS as readonly string[]).includes(k)))
+      return;
     const p = await activeProfile();
     if (!p) return;
     showProfile(p);
@@ -233,5 +238,7 @@ window.addEventListener("DOMContentLoaded", async () => {
   onConsentChanged(() => {
     if (!$("page-privacy").hidden) void renderPrivacySwitches($("privacy-switches"));
     if (!$("page-phone").hidden) void refreshPhone();
+    // Withdrawing the plugin consent turns the sprite's switch off too.
+    if (!$("page-sprite").hidden) void refreshSprite();
   });
 });

@@ -161,6 +161,7 @@ mod tests {
                     length_ms: 50 * MIN,
                 },
             ],
+            &[],
         )
         .unwrap();
         let w = week(&db, date("2026-12-07")).unwrap();

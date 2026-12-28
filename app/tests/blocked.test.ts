@@ -19,7 +19,10 @@ function fakeButton(title = "") {
   };
   const click = () => {
     let stopped = false;
-    const e = { preventDefault() {}, stopImmediatePropagation: () => (stopped = true) } as unknown as Event;
+    const e = {
+      preventDefault() {},
+      stopImmediatePropagation: () => (stopped = true),
+    } as unknown as Event;
     for (const fn of listeners) fn(e);
     if (!stopped) acted++; // the control's own action
   };

@@ -1,0 +1,332 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="stylesheet" href="/src/styles.css" />
+    <link rel="stylesheet" href="/src/hours-editor.css" />
+    <link rel="stylesheet" href="/src/calendar.css" />
+    <title>行事曆</title>
+    <script type="module" src="/src/calendar.ts"></script>
+  </head>
+  <body class="calendar">
+    <aside class="cal-side">
+      <h1>行事曆</h1>
+      <ul id="cal-list" class="cal-list"></ul>
+      <button id="cal-import" class="small" type="button">匯入行事曆（.ics）</button>
+      <button id="cal-rules" class="small ghost" type="button">分類規則</button>
+      <p class="hint left">只讀取你選的 .ics 檔，不會連網。按「更新」選擇新檔，會取代該行事曆的所有行程。</p>
+
+      <h2 class="side-h">任務</h2>
+      <ul id="task-list" class="task-list"></ul>
+      <p id="task-empty" class="hint left" hidden>還沒有任務。</p>
+      <button id="task-new" class="small" type="button">＋ 新增任務</button>
+      <details id="task-done" class="task-done" hidden>
+        <summary id="task-done-summary"></summary>
+        <ul id="task-done-list" class="task-list"></ul>
+      </details>
+      <button id="plan-settings" class="small ghost" type="button">排程設定</button>
+    </aside>
+
+    <main class="cal-main">
+      <header class="cal-head">
+        <div class="cal-nav">
+          <button id="week-prev" class="small ghost" type="button" aria-label="上一週" title="上一週">←</button>
+          <button id="week-today" class="small" type="button">本週</button>
+          <button id="week-next" class="small ghost" type="button" aria-label="下一週" title="下一週">→</button>
+          <h2 id="week-label"></h2>
+        </div>
+        <div class="cal-head-actions">
+          <button id="plan-propose" class="small" type="button" title="先預覽排程，確認後才排入計畫">幫我排</button>
+          <button id="own-new" class="small primary" type="button">＋ 新增行程</button>
+        </div>
+      </header>
+
+      <p id="cal-empty" class="cal-empty" hidden>還沒有行程。按「匯入行事曆」選擇 .ics 檔，或按「＋ 新增行程」。</p>
+
+      <div class="week" id="week">
+        <div class="week-days" id="week-days"></div>
+        <div class="week-allday" id="week-allday"></div>
+        <div class="week-scroll" id="week-scroll">
+          <div class="week-grid" id="week-grid">
+            <div class="week-hours" id="week-hours"></div>
+            <div class="week-cols" id="week-cols"></div>
+          </div>
+        </div>
+      </div>
+
+      <ul class="cal-legend" aria-label="分類">
+        <li><span class="swatch cat-busy"></span>忙碌</li>
+        <li><span class="swatch cat-exam"></span>考試</li>
+        <li><span class="swatch cat-deadline"></span>截止日</li>
+        <li><span class="swatch cat-holiday"></span>假日</li>
+        <li><span class="swatch cat-other"></span>其他</li>
+        <li><span class="swatch plan"></span>已確認的計畫</li>
+      </ul>
+    </main>
+
+    <!-- The user's own event -->
+    <dialog id="own-dialog" class="settings cal-dialog">
+      <form id="own-form" method="dialog">
+        <h2 id="own-heading">新增行程</h2>
+        <!-- maxlength counts UTF-16 units: twice the limit never stops a valid entry; the limit itself is checked in code points -->
+        <label>標題 <input id="own-title" type="text" maxlength="200" required /></label>
+        <label>地點（可不填） <input id="own-location" type="text" maxlength="200" /></label>
+        <label>分類 <select id="own-category"></select></label>
+        <label class="check"><input id="own-allday" type="checkbox" /> 全天</label>
+        <label>日期 <input id="own-date" type="date" /></label>
+        <div id="own-times" class="row-2">
+          <label>開始 <input id="own-start" type="time" /></label>
+          <label id="own-end-wrap">結束 <input id="own-end" type="time" /></label>
+        </div>
+        <label id="own-enddate-wrap" hidden>最後一天 <input id="own-enddate" type="date" /></label>
+        <p id="own-note" class="hint left"></p>
+        <p id="own-msg" class="hint warn left" role="alert"></p>
+        <div class="dialog-actions wrap">
+          <button id="own-delete" class="ghost danger" type="button">刪除</button>
+          <span class="spacer"></span>
+          <button id="own-cancel" class="ghost" type="button">取消</button>
+          <button id="own-save" class="primary" type="submit">儲存</button>
+        </div>
+      </form>
+    </dialog>
+
+    <!-- A task -->
+    <dialog id="task-dialog" class="settings cal-dialog">
+      <form id="task-form" method="dialog">
+        <h2 id="task-heading">新增任務</h2>
+        <!-- maxlength: twice the 100 code point limit (it counts UTF-16 units) -->
+        <label>標題 <input id="task-title" type="text" maxlength="200" required /></label>
+        <label>預估輪數 <input id="task-rounds" type="number" min="1" max="100" step="1" /></label>
+        <label>優先度 <select id="task-priority"></select></label>
+        <label>截止日（可不填） <input id="task-deadline-date" type="date" /></label>
+        <label id="task-deadline-time-wrap">截止時間（可不填） <input id="task-deadline-time" type="time" /></label>
+        <label>專注設定檔 <select id="task-profile"></select></label>
+        <label>偏好時段 <select id="task-preferred"></select></label>
+        <p class="hint left">偏好時段排不下時，會改排其他時段。</p>
+        <section id="task-progress" class="task-progress" hidden>
+          <h3>進度</h3>
+          <p id="task-progress-text" class="progress-main"></p>
+          <p id="task-progress-detail" class="hint left"></p>
+          <p id="task-progress-deficit" class="hint left" hidden></p>
+          <button id="task-progress-adjust" class="small" type="button">調整進度…</button>
+        </section>
+        <p id="task-msg" class="hint warn left" role="alert"></p>
+        <div class="dialog-actions wrap">
+          <button id="task-delete" class="ghost danger" type="button">刪除</button>
+          <span class="spacer"></span>
+          <button id="task-cancel" class="ghost" type="button">取消</button>
+          <button class="primary" type="submit">儲存</button>
+        </div>
+      </form>
+    </dialog>
+
+    <!-- Planning settings -->
+    <dialog id="plan-dialog" class="settings plan-dialog">
+      <h2>排程設定</h2>
+      <p class="hint left">「幫我排」只在可安排時段內排讀書計畫，並預留你指定的自由時間。</p>
+      <div class="plan-body">
+        <section>
+          <h3>可安排時段</h3>
+          <div id="plan-weekday" class="plan-day"></div>
+          <div id="plan-dayoff" class="plan-day"></div>
+          <p class="hint left">跨午夜的時段（如 22:00–01:00）算在開始當天。「幫我排」會立即採用行事曆的假日設定。</p>
+          <h3>保留時間</h3>
+          <p class="hint left">例如在 11:30–13:30 之間，連續留 40 分鐘吃午餐。填 120 分鐘就會保留整段。<br>讀書時段之間的間隔可計入，行程和前後緩衝不算。已排好的時段不會移動。</p>
+          <ul id="plan-protected" class="plan-exceptions"></ul>
+          <p id="plan-protected-empty" class="hint left">沒有保留時間。</p>
+          <div id="plan-protected-buttons" class="dialog-actions wrap">
+            <button id="plan-protected-new" class="small" type="button">＋ 新增保留時間</button>
+            <button id="plan-protected-lunch" class="small ghost" type="button">加入午餐範例（11:30–13:30 保留 40 分鐘）</button>
+          </div>
+          <div id="plan-protected-editor" class="plan-day" hidden>
+            <!-- maxlength: twice the 20 code point limit (it counts UTF-16 units); the limit itself is checked in code points -->
+            <label>名稱（可不填） <input id="plan-protected-name" type="text" maxlength="40" autocomplete="off" /></label>
+            <label
+              >適用
+              <select id="plan-protected-days"></select>
+            </label>
+            <div class="row-2">
+              <label>開始 <input id="plan-protected-start" type="time" /></label>
+              <label>結束 <input id="plan-protected-end" type="time" /></label>
+            </div>
+            <label class="pref-row"
+              ><span>至少留</span
+              ><span class="pref-input"><input id="plan-protected-keep" type="number" min="5" max="1440" step="1" /><span class="pref-unit">分鐘</span></span></label
+            >
+            <p class="hint left">結束填 00:00 表示到午夜。</p>
+            <p id="plan-protected-msg" class="hint warn left" role="alert"></p>
+            <div class="dialog-actions">
+              <button id="plan-protected-cancel" class="ghost small" type="button">取消</button>
+              <button id="plan-protected-add" class="small" type="button">加入</button>
+            </div>
+          </div>
+        </section>
+        <section>
+          <h3>排程偏好</h3>
+          <div id="plan-prefs" class="plan-prefs"></div>
+          <p class="hint left"><strong>「每天至少保留自由時間」</strong>指可安排時段中留給自己的時間，不含忙碌或考試行程。排不下的輪數會列在提案中。</p>
+          <p class="hint left"><strong>「行程前後緩衝」</strong>只適用於忙碌和考試行程。兩段讀書之間則保留你設定的間隔，已排好的時段也適用。</p>
+          <p class="hint left"><strong>「每段至少」</strong>包含短休息，填 0 就不設下限。太短的空檔會跳過，除非能排完剩下的輪數，或排到「連續最多」的輪數。</p>
+          <h3>日期例外</h3>
+          <p class="hint left">只調整某一天的可安排時段，或指定那天不排讀書。</p>
+          <ul id="plan-exceptions" class="plan-exceptions"></ul>
+          <p id="plan-exceptions-empty" class="hint left">沒有例外。</p>
+          <button id="plan-exception-new" class="small" type="button">＋ 新增例外</button>
+          <div id="plan-exception-editor" class="plan-day" hidden>
+            <label>日期 <input id="plan-exception-date" type="date" /></label>
+            <div id="plan-exception-day" class="plan-exception-day"></div>
+            <p id="plan-exception-msg" class="hint warn left" role="alert"></p>
+            <div class="dialog-actions">
+              <button id="plan-exception-cancel" class="ghost small" type="button">取消</button>
+              <button id="plan-exception-add" class="small" type="button">加入</button>
+            </div>
+          </div>
+        </section>
+      </div>
+      <p id="plan-msg" class="hint warn left" role="alert"></p>
+      <div class="dialog-actions">
+        <button id="plan-cancel" class="ghost" type="button">取消</button>
+        <button id="plan-save" class="primary" type="button">儲存</button>
+      </div>
+    </dialog>
+
+    <!-- A schedule proposal (plan-propose-ui.ts) -->
+    <dialog id="propose-dialog" class="settings propose-dialog">
+      <h2>排程提案</h2>
+      <p class="hint left">勾選想要的時段，再按「排入計畫」。任務和行事曆都不會改動。</p>
+      <p id="propose-empty" class="hint left" hidden>目前沒有待排的任務。</p>
+      <div id="propose-days" class="propose-days"></div>
+      <section id="propose-short" class="propose-short" hidden>
+        <h3>排不下的</h3>
+        <ul id="propose-short-list"></ul>
+        <p class="hint left">每天的自由時間會保留。可到「排程設定」增加可安排時段或調高輪數上限，也可延後任務的截止日。</p>
+      </section>
+      <p id="propose-msg" class="hint warn left" role="alert"></p>
+      <div class="dialog-actions">
+        <button id="propose-reject" class="ghost" type="button">捨棄提案</button>
+        <button id="propose-accept" class="primary" type="button">排入計畫</button>
+      </div>
+    </dialog>
+
+    <!-- An imported event: read-only -->
+    <dialog id="info-dialog" class="settings cal-dialog">
+      <h2 id="info-title"></h2>
+      <p id="info-when" class="info-line"></p>
+      <p id="info-where" class="info-line"></p>
+      <p id="info-from" class="info-line"></p>
+      <p id="info-cat" class="info-line"></p>
+      <p class="hint left">要改分類，請調整「分類規則」。要改內容，請先修改原本的行事曆，再按「更新」匯入新檔。</p>
+      <div class="dialog-actions">
+        <button id="info-rules" class="ghost" type="button">分類規則</button>
+        <button id="info-close" class="primary" type="button">關閉</button>
+      </div>
+    </dialog>
+
+    <!-- A confirmed block: what, when, how long and why -->
+    <dialog id="plan-detail-dialog" class="settings cal-dialog" aria-labelledby="plan-detail-title">
+      <h2 id="plan-detail-title"></h2>
+      <p id="plan-detail-status" class="info-line"></p>
+      <dl class="plan-detail">
+        <dt>時間</dt>
+        <dd id="plan-detail-when"></dd>
+        <dt>輪數</dt>
+        <dd id="plan-detail-rounds"></dd>
+        <dt>時間拆解</dt>
+        <dd id="plan-detail-breakdown"></dd>
+        <dt>設定檔</dt>
+        <dd id="plan-detail-profile"></dd>
+        <dt>進度</dt>
+        <dd id="plan-detail-progress"></dd>
+      </dl>
+      <h3 class="plan-detail-head">排程理由</h3>
+      <ul id="plan-detail-reasons" class="propose-reasons"></ul>
+      <p id="plan-detail-noreasons" class="hint left" hidden></p>
+      <div class="dialog-actions wrap">
+        <button id="plan-detail-delete" class="ghost danger" type="button">刪除這個時段</button>
+        <span class="spacer"></span>
+        <button id="plan-detail-task" class="ghost" type="button">查看任務</button>
+        <button id="plan-detail-close" class="primary" type="button">關閉</button>
+      </div>
+    </dialog>
+
+    <!-- Rename a calendar -->
+    <dialog id="rename-dialog" class="settings cal-dialog">
+      <form id="rename-form" method="dialog">
+        <h2>重新命名</h2>
+        <label>名稱 <input id="rename-input" type="text" maxlength="60" /></label>
+        <div class="dialog-actions">
+          <button id="rename-cancel" class="ghost" type="button">取消</button>
+          <button class="primary" type="submit">儲存</button>
+        </div>
+      </form>
+    </dialog>
+
+    <!-- A task's manual progress changes: added, never edited -->
+    <dialog id="progress-dialog" class="settings cal-dialog">
+      <form id="progress-form">
+        <h2 id="progress-heading">調整進度</h2>
+        <p id="progress-now" class="hint left"></p>
+        <p id="progress-deficit" class="hint left" hidden></p>
+        <fieldset class="progress-dir">
+          <legend>方向</legend>
+          <label class="check"><input id="progress-add" name="progress-dir" type="radio" value="add" checked /> 增加</label>
+          <label class="check"><input id="progress-remove" name="progress-dir" type="radio" value="remove" /> 減少</label>
+        </fieldset>
+        <label>輪數 <input id="progress-rounds" type="number" min="1" max="100" step="1" value="1" /></label>
+        <!-- maxlength: twice the 200 code point limit (it counts UTF-16 units); the count below is the real check -->
+        <label class="stack">原因（必填） <input id="progress-reason" type="text" maxlength="400" autocomplete="off" aria-describedby="progress-count" /></label>
+        <p id="progress-count" class="progress-count">0／200</p>
+        <p id="progress-preview" class="hint left" hidden></p>
+        <p id="progress-msg" class="hint warn left" role="alert"></p>
+        <div class="dialog-actions">
+          <button id="progress-close" class="ghost" type="button">關閉</button>
+          <button class="primary" type="submit">送出</button>
+        </div>
+        <h3>調整紀錄</h3>
+        <ul id="progress-history" class="progress-history"></ul>
+        <p id="progress-empty" class="hint left" hidden>還沒有手動調整。</p>
+      </form>
+    </dialog>
+
+    <!-- Confirm a deletion -->
+    <dialog id="confirm-dialog" class="settings cal-dialog">
+      <h2 id="confirm-title"></h2>
+      <p id="confirm-text" class="hint left"></p>
+      <div class="dialog-actions">
+        <button id="confirm-no" class="ghost" type="button">取消</button>
+        <button id="confirm-yes" class="primary" type="button">刪除</button>
+      </div>
+    </dialog>
+
+    <!-- Keyword rules -->
+    <dialog id="rules-dialog" class="settings rules-dialog">
+      <h2>分類規則</h2>
+      <p class="hint left">
+        只分類匯入的行程。依序比對標題中的關鍵字，不分大小寫，採用第一條符合的規則。<br>都不符合時，有起訖時間的行程歸為「忙碌」，全天行程歸為「其他」。<br>全天「假日」會套用假日的開放時段。今天才新增的假日，最快從明天生效。
+      </p>
+      <div class="rules-body">
+        <section>
+          <h3>規則</h3>
+          <ol id="rules-list" class="rules-list"></ol>
+          <button id="rules-add" class="small" type="button">＋ 新增規則</button>
+        </section>
+        <section>
+          <div class="rules-preview-head">
+            <h3>匯入的標題</h3>
+            <label class="check"><input id="rules-unmatched" type="checkbox" /> 只看沒有符合規則的</label>
+          </div>
+          <p id="rules-preview-empty" class="hint left" hidden>還沒有匯入的行程。</p>
+          <ul id="rules-preview" class="rules-preview"></ul>
+        </section>
+      </div>
+      <p id="rules-msg" class="hint warn left" role="alert"></p>
+      <div class="dialog-actions">
+        <button id="rules-cancel" class="ghost" type="button">取消</button>
+        <button id="rules-save" class="primary" type="button">儲存</button>
+      </div>
+    </dialog>
+
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  </body>
+</html>

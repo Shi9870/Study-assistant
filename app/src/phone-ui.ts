@@ -3,6 +3,7 @@
 // backend; the UI never gets it back, only whether one is stored.
 import { invoke } from "@tauri-apps/api/core";
 import { setBlocked } from "./blocked.ts";
+import { twoStep } from "./two-step.ts";
 
 export type Failure =
   | { type: "network" | "badToken" | "badUser" | "cannotDm" }
@@ -13,7 +14,12 @@ export type PhoneError =
   | { type: "notAgreed" | "noToken" | "noUser" | "invalidToken" | "invalidUser" | "storage" }
   | { type: "discord"; failure: Failure };
 
-type Status = { consent: boolean; hasToken: boolean; userId: string | null; lastFailure: Failure | null };
+type Status = {
+  consent: boolean;
+  hasToken: boolean;
+  userId: string | null;
+  lastFailure: Failure | null;
+};
 
 export function failureText(f: Failure): string {
   switch (f.type) {
@@ -24,7 +30,7 @@ export function failureText(f: Failure): string {
     case "badUser":
       return "找不到這個使用者 ID，請確認貼的是你自己的 ID。";
     case "cannotDm":
-      return "Bot 無法私訊你：請確認 Bot 已加入你所在的伺服器，而且你允許該伺服器的成員私訊你。";
+      return "Bot 無法私訊你。請確認你和 Bot 在同一個伺服器，且已允許成員私訊。";
     case "rateLimited":
       return `Discord 要求稍後再試（約 ${Math.ceil(f.retryMs / 1000)} 秒）。`;
     case "other":
@@ -36,15 +42,15 @@ export function phoneErrorText(e: unknown): string {
   const err = e as PhoneError | null;
   switch (err?.type) {
     case "notAgreed":
-      return "請先在左邊的「隱私權限」頁打開「手機提醒（Discord）」。";
+      return "請先在「隱私權限」開啟「手機提醒（Discord）」。";
     case "noToken":
       return "還沒有儲存 Bot 金鑰。";
     case "noUser":
       return "還沒有儲存你的使用者 ID。";
     case "invalidToken":
-      return "金鑰格式不對：不能有空白或換行。";
+      return "請移除金鑰中的空白或換行。";
     case "invalidUser":
-      return "使用者 ID 是 17 到 20 位數字。";
+      return "使用者 ID 請填 17 到 20 位數字。";
     case "storage":
       return "無法讀寫設定或認證管理員，請再試一次。";
     case "discord":
@@ -56,11 +62,11 @@ export function phoneErrorText(e: unknown): string {
 
 /** The line under the heading. */
 export function statusText(s: Status): string {
-  if (!s.consent) return "未啟用。在左邊的「隱私權限」頁打開「手機提醒（Discord）」後才能設定。";
+  if (!s.consent) return "未啟用。請先在「隱私權限」開啟「手機提醒（Discord）」。";
   const missing = [!s.hasToken && "Bot 金鑰", !s.userId && "使用者 ID"].filter(Boolean);
   if (missing.length) return `還差：${missing.join("、")}。`;
   if (s.lastFailure) return `上次提醒沒有送出：${failureText(s.lastFailure)}`;
-  return "已設定。離開一下的時間到了會私訊你。";
+  return "已設定。離開時間到時會收到 Discord 私訊。";
 }
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -76,8 +82,14 @@ export async function refreshPhone() {
   }
   $("phone-state").textContent = statusText(s);
   $<HTMLFieldSetElement>("phone-fields").disabled = !s.consent;
-  $("phone-token-state").textContent = s.hasToken ? "金鑰已存在 Windows 認證管理員。" : "尚未儲存金鑰。";
-  setBlocked($("phone-token-clear"), s.hasToken ? null : "還沒有儲存金鑰，沒有東西可以清除", (r) => ($("phone-msg").textContent = r));
+  $("phone-token-state").textContent = s.hasToken
+    ? "金鑰已存在 Windows 認證管理員。"
+    : "尚未儲存金鑰。";
+  setBlocked(
+    $("phone-token-clear"),
+    s.hasToken ? null : "尚未儲存金鑰",
+    (r) => ($("phone-msg").textContent = r),
+  );
   $<HTMLInputElement>("phone-user").value = s.userId ?? "";
 }
 
@@ -99,15 +111,21 @@ export function mountPhone() {
     await run("phone_set_token", { token: token.value }, "金鑰已存到 Windows 認證管理員。");
     token.value = "";
   };
-  const saveUser = () => run("phone_set_user", { userId: $<HTMLInputElement>("phone-user").value }, "已儲存。");
+  const saveUser = () =>
+    run("phone_set_user", { userId: $<HTMLInputElement>("phone-user").value }, "已儲存。");
   $("phone-token-save").addEventListener("click", () => void saveToken());
   $("phone-user-save").addEventListener("click", () => void saveUser());
-  $("phone-token-clear").addEventListener("click", () => void run("phone_clear_token", {}, "金鑰已從認證管理員移除。"));
+  // Clearing the key stops phone reminders until it is entered again.
+  twoStep(
+    $<HTMLButtonElement>("phone-token-clear"),
+    { idle: "清除金鑰", armed: "再按一次確認清除" },
+    () => run("phone_clear_token", {}, "金鑰已從認證管理員移除。"),
+  );
   $("phone-test").addEventListener("click", async () => {
     const b = $<HTMLButtonElement>("phone-test");
     b.disabled = true;
     $("phone-msg").textContent = "送出中…";
-    await run("phone_test", {}, "已送出，請看看手機。");
+    await run("phone_test", {}, "已送出測試訊息，請查看手機。");
     b.disabled = false;
   });
   for (const [input, save] of [

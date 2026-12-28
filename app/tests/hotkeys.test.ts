@@ -1,9 +1,23 @@
 // Runs with Node's built-in test runner (`npm test`); no extra packages.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type Status, keyName, keyNote, readCombo, windowHint, windowHotkey, windowKeys } from "../src/hotkeys-ui.ts";
+import {
+  type Status,
+  keyName,
+  keyNote,
+  readCombo,
+  windowHint,
+  windowHotkey,
+  windowKeys,
+} from "../src/hotkeys-ui.ts";
 
-type Mods = Partial<{ ctrlKey: boolean; altKey: boolean; shiftKey: boolean; metaKey: boolean; repeat: boolean }>;
+type Mods = Partial<{
+  ctrlKey: boolean;
+  altKey: boolean;
+  shiftKey: boolean;
+  metaKey: boolean;
+  repeat: boolean;
+}>;
 /** A press of the physical key `code`, which types `key`. */
 const press = (code: string, key: string, extra: Mods = {}) => ({
   code,
@@ -51,7 +65,10 @@ test("not while typing, with a dialog open, held down, or with a modifier", () =
   assert.equal(windowHotkey(press("KeyF", "f"), false, true, defaults), null);
   assert.equal(windowHotkey(press("KeyF", "f", { repeat: true }), false, false, defaults), null);
   // Ctrl+Alt+F is the global key, handled by the backend.
-  assert.equal(windowHotkey(press("KeyF", "f", { ctrlKey: true, altKey: true }), false, false, defaults), null);
+  assert.equal(
+    windowHotkey(press("KeyF", "f", { ctrlKey: true, altKey: true }), false, false, defaults),
+    null,
+  );
   assert.equal(windowHotkey(press("KeyA", "a", { metaKey: true }), false, false, defaults), null);
 });
 
@@ -67,8 +84,14 @@ test("pressing a new combination waits for the main key, and Esc cancels", () =>
     combo: "Alt+Shift+F5",
   });
   // Sent on so the backend can say why it is refused.
-  assert.deepEqual(readCombo(press("KeyJ", "j", { metaKey: true })), { kind: "combo", combo: "Win+J" });
-  assert.deepEqual(readCombo(press("Space", " ", { ctrlKey: true })), { kind: "combo", combo: "Ctrl+Space" });
+  assert.deepEqual(readCombo(press("KeyJ", "j", { metaKey: true })), {
+    kind: "combo",
+    combo: "Win+J",
+  });
+  assert.deepEqual(readCombo(press("Space", " ", { ctrlKey: true })), {
+    kind: "combo",
+    combo: "Ctrl+Space",
+  });
 });
 
 test("a key held by another program is called out only while hotkeys are on", () => {

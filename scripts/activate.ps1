@@ -4,6 +4,7 @@
 #
 # Everything lives under .tools/ inside the repo (git-ignored):
 #   .tools/node        portable Node.js (version from .node-version)
+#   .tools/bin         portable gitleaks and cargo-deny (SHA-256 verified by setup.ps1)
 #   .tools/npm-cache   npm download cache
 #   .tools/npm-global  target of any "npm install -g" (never touches the system)
 #   .tools/cargo       Cargo registry / git cache and "cargo install" binaries
@@ -37,6 +38,7 @@ $env:CARGO_HOME        = Join-Path $Tools 'cargo'
 $env:PATH = @(
     $NodeDir,
     $env:npm_config_prefix,
+    (Join-Path $Tools 'bin'),
     (Join-Path $env:CARGO_HOME 'bin'),
     (Join-Path $StudyRoot 'node_modules\.bin'),
     $env:PATH

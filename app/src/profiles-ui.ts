@@ -38,19 +38,32 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 export function errorText(err: unknown): string {
   const e = err as ProfileError;
   switch (e?.type) {
-    case "invalidName": return "名稱需要 1 到 30 個字";
-    case "invalidTimer": return "時間格式是 分:秒，範圍 0:05 到 240:00";
-    case "invalidDomain": return `「${e.value}」不是有效的網域`;
-    case "unknownService": return "勾選的服務已被刪除，請關閉後重新開啟編輯視窗";
-    case "nameTaken": return "已經有同名的設定檔";
-    case "builtinUndeletable": return "內建設定檔不能刪除";
-    case "locked": return "專注中或休息中不能切換或刪除設定檔";
-    case "notFound": return "找不到這個設定檔";
-    default: return "儲存失敗，請再試一次";
+    case "invalidName":
+      return "名稱需要 1 到 30 個字";
+    case "invalidTimer":
+      return "請用「分:秒」輸入時間，範圍為 0:05 到 240:00。";
+    case "invalidDomain":
+      return `「${e.value}」不是有效的網域`;
+    case "unknownService":
+      return "所選服務已刪除，請重新開啟編輯視窗";
+    case "nameTaken":
+      return "已經有同名的設定檔";
+    case "builtinUndeletable":
+      return "內建設定檔不能刪除";
+    case "locked":
+      return "專注中或休息中不能切換或刪除設定檔";
+    case "notFound":
+      return "找不到這個設定檔";
+    default:
+      return "儲存失敗，請再試一次";
   }
 }
 
-const lines = (text: string) => text.split("\n").map((s) => s.trim()).filter(Boolean);
+const lines = (text: string) =>
+  text
+    .split("\n")
+    .map((s) => s.trim())
+    .filter(Boolean);
 
 export const LOCK_REASON = "專注中或休息中不能切換設定檔";
 
@@ -58,7 +71,11 @@ export const LOCK_REASON = "專注中或休息中不能切換設定檔";
 export function pickState(p: Profile, activeId: number | null, locked: boolean) {
   const current = p.id === activeId;
   const blocked = locked && !current;
-  return { current, blocked, title: current ? "使用中" : blocked ? LOCK_REASON : `切換到「${p.name}」` };
+  return {
+    current,
+    blocked,
+    title: current ? "使用中" : blocked ? LOCK_REASON : `切換到「${p.name}」`,
+  };
 }
 
 // The side panel (a <dialog>, so Esc, focus and the window keys behave).
@@ -134,6 +151,10 @@ function checkedServices(): number[] {
   );
 }
 
+export function aiWarningText(sites: readonly string[]): string {
+  return sites.length ? `這份設定檔會封鎖等待 AI 回覆時要用的網站（${sites.join("、")}）。` : "";
+}
+
 /** Warns (without blocking the save) when the AI-wait sites would be blocked. */
 async function updateAiWarning() {
   const warn = $("profile-ai-warn");
@@ -143,7 +164,7 @@ async function updateAiWarning() {
       otherDomains: lines(form().otherDomains.value),
     });
     warn.hidden = sites.length === 0;
-    warn.textContent = `注意：這會擋到等 AI 時要用的網站（${sites.join("、")}）。`;
+    warn.textContent = aiWarningText(sites);
   } catch {
     warn.hidden = true;
   }

@@ -6,8 +6,7 @@ import { setBlocked } from "./blocked.ts";
 
 type Status = { remainingMs: number; code: string | null };
 type EarlyEndError =
-  | { type: "notInFocus" | "notStarted" | "wrongCode" }
-  | { type: "tooSoon"; remainingMs: number };
+  { type: "notInFocus" | "notStarted" | "wrongCode" } | { type: "tooSoon"; remainingMs: number };
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
@@ -31,7 +30,7 @@ export function mountEarlyEnd(
   const intro = el(
     "p",
     "early-intro",
-    "先等 5 分鐘冷靜一下。時間到後會出現一段字串，照著輸入就會結束這一輪，並記為「提前結束」。",
+    "請等 5 分鐘，再輸入畫面上的代碼，按「結束這一輪」。本輪將記為「提前結束」。",
   );
   const wait = el("p", "early-wait");
   const code = el("p", "early-code");
@@ -40,14 +39,14 @@ export function mountEarlyEnd(
   input.type = "text";
   input.autocomplete = "off";
   input.spellcheck = false;
-  input.setAttribute("aria-label", "輸入上面的字串");
+  input.setAttribute("aria-label", "輸入上方代碼");
   input.hidden = true;
   const error = el("p", "early-error");
   error.setAttribute("role", "alert");
   const end = el("button", "primary", "結束這一輪");
   end.type = "button";
   const sayError = (r: string) => (error.textContent = r);
-  setBlocked(end, "冷靜時間還沒到，倒數結束後才能結束這一輪。", sayError);
+  setBlocked(end, "倒數結束後，請輸入代碼。", sayError);
   const cancel = el("button", "ghost", "取消");
   cancel.type = "button";
   const actions = el("div", "early-actions");
@@ -69,7 +68,7 @@ export function mountEarlyEnd(
       return;
     }
     stop();
-    wait.textContent = "請輸入下面的字串：";
+    wait.textContent = "請輸入下方代碼。";
     code.textContent = s.code;
     code.hidden = false;
     input.hidden = false;
@@ -92,12 +91,12 @@ export function mountEarlyEnd(
       stop();
       onDone("這一輪已經結束了。");
     } else if (e.type === "wrongCode") {
-      error.textContent = "字串不對，請再確認一次。";
+      error.textContent = "代碼不符，請核對後重新輸入。";
       input.select();
     } else if (e.type === "tooSoon") {
       showStatus({ remainingMs: e.remainingMs, code: null });
     } else {
-      error.textContent = "請重新開始。";
+      error.textContent = "未能結束這一輪，正在重新確認倒數時間。";
       void begin();
     }
   };

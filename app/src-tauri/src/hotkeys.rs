@@ -101,7 +101,7 @@ impl Combo {
                 "ALT" => alt = true,
                 "SHIFT" => shift = true,
                 "WIN" | "SUPER" | "META" | "CMD" => {
-                    return Err("不能用 Windows 鍵，它的組合大多被 Windows 自己占用了");
+                    return Err("請改用 Ctrl 或 Alt，不能使用 Windows 鍵");
                 }
                 key => main = Some(main_key(key).ok_or("主要按鍵要是字母、數字或 F1–F12")?),
             }
@@ -111,7 +111,7 @@ impl Combo {
             return Err("要包含 Ctrl 或 Alt");
         }
         if ctrl && !alt && !shift && EDITING_KEYS.contains(&main.as_str()) {
-            return Err("這組是常用的編輯按鍵（例如複製、貼上），設成快捷鍵會讓其他程式不能用");
+            return Err("為避免影響複製、貼上等操作，請換一組快捷鍵");
         }
         if alt && !ctrl && main == "F4" {
             return Err("Alt+F4 是關閉視窗的按鍵，不能使用");
@@ -161,7 +161,7 @@ fn check_pair(key: Hotkey, combo: &Combo, other: &Combo) -> Result<(), String> {
     }
     if combo.main == other.main {
         return Err(format!(
-            "「{}」已經用了 {}，兩個動作的主要按鍵要不一樣，主視窗裡單按才分得出來",
+            "「{}」已使用 {}。兩個快捷鍵的主要按鍵要不一樣，才能在主視窗單按使用",
             key.other().name(),
             other.main
         ));
@@ -226,8 +226,8 @@ pub fn next_step(state: State) -> Option<Step> {
 /// Why a press did nothing, shown briefly in the window.
 fn refusal(key: Hotkey, step: Option<Step>) -> &'static str {
     match (key, step) {
-        (Hotkey::Next, None) => "休息中，快捷鍵不動作",
-        (Hotkey::Away, _) => "現在不能離開一下",
+        (Hotkey::Next, None) => "休息期間無法使用這個快捷鍵",
+        (Hotkey::Away, _) => "目前無法使用「離開一下」",
         (Hotkey::Next, Some(_)) => "目前狀態不能這樣操作",
     }
 }
@@ -494,8 +494,8 @@ mod tests {
         for phase in [Phase::ShortBreak, Phase::LongBreak] {
             assert_eq!(next_step(State::Running { phase, ends_at: 1 }), None);
         }
-        assert_eq!(refusal(Hotkey::Next, None), "休息中，快捷鍵不動作");
-        assert_eq!(refusal(Hotkey::Away, None), "現在不能離開一下");
+        assert_eq!(refusal(Hotkey::Next, None), "休息期間無法使用這個快捷鍵");
+        assert_eq!(refusal(Hotkey::Away, None), "目前無法使用「離開一下」");
     }
 
     #[test]

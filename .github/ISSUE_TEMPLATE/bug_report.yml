@@ -1,0 +1,47 @@
+name: 問題回報
+description: 程式出錯或行為跟說明不一樣
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        安全問題（例如能繞過封鎖、金鑰外洩）請不要在這裡回報，照 SECURITY.md 私下回報。
+        請不要貼上任何金鑰、Bot 金鑰或個人資料。
+  - type: input
+    id: version
+    attributes:
+      label: 版本
+      description: 版本號或 commit
+      placeholder: 0.1.0 或 1a2b3c4
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows 版本
+      placeholder: Windows 11 24H2
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 重現步驟
+      placeholder: |
+        1. 開始一輪專注
+        2. 按 Ctrl+Alt+F
+        3. ……
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 預期的結果
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: 實際的結果
+      description: 有錯誤訊息或截圖的話請附上
+    validations:
+      required: true

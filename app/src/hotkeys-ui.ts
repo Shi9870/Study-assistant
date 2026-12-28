@@ -54,7 +54,9 @@ export function windowKeys(s: Status): Record<string, Hotkey> {
  * waiting (only modifiers so far), cancel (Esc alone), or a combination for
  * the backend to check.
  */
-export function readCombo(e: KeyLike): { kind: "wait" } | { kind: "cancel" } | { kind: "combo"; combo: string } {
+export function readCombo(
+  e: KeyLike,
+): { kind: "wait" } | { kind: "cancel" } | { kind: "combo"; combo: string } {
   const mods = e.ctrlKey || e.altKey || e.shiftKey || e.metaKey;
   if (e.key === "Escape" && !mods) return { kind: "cancel" };
   if (["Control", "Alt", "Shift", "Meta", "AltGraph"].includes(e.key)) return { kind: "wait" };
@@ -69,7 +71,7 @@ export function readCombo(e: KeyLike): { kind: "wait" } | { kind: "cancel" } | {
 
 /** The text after the combination; a key another program holds says so. */
 export function keyNote(k: KeyStatus, enabled: boolean): string {
-  return k.taken && enabled ? "已被其他程式使用，無法啟用。請按「更換」換一組。" : ACTION[k.key];
+  return k.taken && enabled ? "已被其他程式使用，請按「更換」。" : ACTION[k.key];
 }
 
 export function windowHint(s: Status): string {
@@ -109,8 +111,10 @@ function show(s: Status) {
       change.className = "small";
       change.textContent = capturing === k.key ? "取消" : "更換";
       const busy = capturing !== null && capturing !== k.key;
-      setBlocked(change, busy ? "先完成或取消正在更換的那一個快捷鍵。" : null, (r) => say(r, true));
-      change.addEventListener("click", () => (capturing === k.key ? void cancelCapture() : void startCapture(k.key)));
+      setBlocked(change, busy ? "請先完成或取消目前的快捷鍵設定。" : null, (r) => say(r, true));
+      change.addEventListener("click", () =>
+        capturing === k.key ? void cancelCapture() : void startCapture(k.key),
+      );
       const text = document.createElement("div");
       text.append(combo, note);
       li.append(text, change);
@@ -191,7 +195,8 @@ export function mountHotkeys() {
 }
 
 const typingIn = (t: EventTarget | null) =>
-  t instanceof HTMLElement && (t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName));
+  t instanceof HTMLElement &&
+  (t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName));
 
 /**
  * The main key alone in the main window, following the settings.

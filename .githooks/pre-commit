@@ -1,0 +1,35 @@
+#!/bin/sh
+# pre-commit: formatting and leaked-secret checks on what is being committed.
+# Enabled by scripts/setup.ps1 (git config core.hooksPath .githooks).
+# Uses only the project-local tools in .tools/ and node_modules/.
+set -e
+
+root=$(git rev-parse --show-toplevel)
+# Git for Windows gives "D:/..."; the colon would split PATH, so use "/d/...".
+bin_root=$(cygpath -u "$root" 2>/dev/null || echo "$root")
+export PATH="$bin_root/.tools/bin:$bin_root/.tools/node:$bin_root/node_modules/.bin:$PATH"
+export CARGO_HOME="$root/.tools/cargo"
+
+fail() {
+  echo "pre-commit: $1" >&2
+  exit 1
+}
+
+command -v gitleaks >/dev/null 2>&1 || fail "gitleaks not found; run .\\scripts\\setup.ps1"
+command -v prettier >/dev/null 2>&1 || fail "prettier not found; run .\\scripts\\setup.ps1"
+
+# 1. Leaked secrets in the staged changes.
+gitleaks git --pre-commit --staged --redact --verbose --no-banner --log-level warn "$root" ||
+  fail "gitleaks found a possible secret (see above). Remove it, or if it is not a secret, add its fingerprint to .gitleaksignore with a reason."
+
+# 2. prettier on the staged files it handles (.prettierignore applies).
+#    It checks the files as they are on disk; stage your final version.
+git diff --cached --name-only -z --diff-filter=ACMR |
+  xargs -0 -r prettier --check --ignore-unknown --log-level warn ||
+  fail "prettier: run  npm run format  and stage the result."
+
+# 3. rustfmt when Rust files are staged.
+if git diff --cached --name-only --diff-filter=ACMR | grep -q '\.rs$'; then
+  cargo fmt --check --manifest-path "$root/app/src-tauri/Cargo.toml" ||
+    fail "rustfmt: run  cargo fmt  in app/src-tauri and stage the result."
+fi

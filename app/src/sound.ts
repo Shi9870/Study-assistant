@@ -8,8 +8,15 @@ const KEY = "sound-prefs";
 
 // [frequency Hz, start offset s, duration s]
 const CUES: Record<Cue, [number, number, number][]> = {
-  focusEnd: [[784, 0, 0.5], [523, 0.28, 0.8]], // G5 -> C5: time to rest
-  breakEnd: [[523, 0, 0.35], [659, 0.18, 0.35], [784, 0.36, 0.9]], // C5 E5 G5: back to work
+  focusEnd: [
+    [784, 0, 0.5],
+    [523, 0.28, 0.8],
+  ], // G5 -> C5: time to rest
+  breakEnd: [
+    [523, 0, 0.35],
+    [659, 0.18, 0.35],
+    [784, 0.36, 0.9],
+  ], // C5 E5 G5: back to work
   interrupted: [[330, 0, 0.7]],
 };
 

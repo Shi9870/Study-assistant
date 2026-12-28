@@ -1,0 +1,36 @@
+# cargo-deny: known vulnerabilities and licenses of the Rust dependencies.
+# Run from app/src-tauri:  cargo deny check advisories licenses
+
+[graph]
+# The app only ships for Windows; crates that only build on other targets
+# (GTK, WebKitGTK, Cocoa) are not checked.
+targets = ["x86_64-pc-windows-msvc"]
+all-features = false
+
+[advisories]
+# Every RustSec advisory fails the check, including "unmaintained" and
+# "unsound" notices, unless it is listed in ignore with a reason.
+unmaintained = "all"
+ignore = [
+  # chrono is unmaintained (no known vulnerability). It is only used for
+  # local dates and times; replacing it with jiff or time is a separate change.
+  { id = "RUSTSEC-2026-0543", reason = "unmaintained only, no vulnerability; replacement planned separately" },
+]
+
+[licenses]
+# Permissive licenses only, plus MPL-2.0 (file-level copyleft, compatible
+# with both MIT and GPL-3.0, the two licenses this project is choosing between).
+allow = [
+  "MIT",
+  "Apache-2.0",
+  "BSD-3-Clause",
+  "Zlib",
+  "Unicode-3.0",
+  "MPL-2.0",
+  # The Mozilla CA certificate list in webpki-root-certs (through ureq).
+  "CDLA-Permissive-2.0",
+]
+confidence-threshold = 0.9
+
+[licenses.private]
+ignore = true

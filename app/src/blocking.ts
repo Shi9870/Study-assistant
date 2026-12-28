@@ -3,6 +3,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { type DayRule, renderDay } from "./hours-editor";
 import { initPrefs } from "./prefs-ui";
+import { twoStep } from "./two-step";
 import { askConsent, getConsent, onConsentChanged, setConsent } from "./privacy";
 
 type AppMatcher =
@@ -24,13 +25,24 @@ export type Service = {
 type Pending = { from: string; service: Service | null };
 type Entry = Service & { pending: Pending | null };
 type Outcome = { type: "applied"; service: Service | null } | { type: "scheduled"; from: string };
-type ServiceError = { type: string; value?: string; reason?: string; domain?: string; exe?: string };
+type ServiceError = {
+  type: string;
+  value?: string;
+  reason?: string;
+  domain?: string;
+  exe?: string;
+};
 type PickedProgram = { matcher: AppMatcher; requiresAdmin: boolean; protected: boolean };
 type StoreApp = { name: string; matcher: AppMatcher };
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-const form = () => $<HTMLFormElement>("svc-form").elements as unknown as Record<string, HTMLInputElement>;
-const lines = (text: string) => text.split("\n").map((s) => s.trim()).filter(Boolean);
+const form = () =>
+  $<HTMLFormElement>("svc-form").elements as unknown as Record<string, HTMLInputElement>;
+const lines = (text: string) =>
+  text
+    .split("\n")
+    .map((s) => s.trim())
+    .filter(Boolean);
 
 const DOMAIN_REASONS: Record<string, string> = {
   empty: "是空的",
@@ -44,17 +56,28 @@ const DOMAIN_REASONS: Record<string, string> = {
 function errorText(err: unknown): string {
   const e = err as ServiceError;
   switch (e?.type) {
-    case "invalidName": return "名稱需要 1 到 30 個字";
-    case "invalidDomain": return `「${e.value}」${DOMAIN_REASONS[e.reason ?? ""] ?? "不是有效的網域"}`;
-    case "blockedAndAllowed": return `${e.domain} 不能同時在封鎖與例外清單裡`;
-    case "invalidApp": return `程式「${e.exe}」的辨識資訊不完整`;
-    case "protectedApp": return `「${e.exe}」是系統程式或本程式，不能加入`;
-    case "invalidHours": return "開放時段的時間不正確";
-    case "nameTaken": return "已經有同名的服務";
-    case "notFound": return "找不到這個服務，可能已被刪除";
-    case "noTemplate": return "這個服務不是內建範本，沒有預設值可以還原";
-    case "locked": return "專注中或休息中不能修改服務";
-    default: return "儲存失敗，請再試一次";
+    case "invalidName":
+      return "名稱需要 1 到 30 個字";
+    case "invalidDomain":
+      return `「${e.value}」${DOMAIN_REASONS[e.reason ?? ""] ?? "不是有效的網域"}`;
+    case "blockedAndAllowed":
+      return `${e.domain} 不能同時在封鎖與例外清單裡`;
+    case "invalidApp":
+      return `程式「${e.exe}」的辨識資訊不完整`;
+    case "protectedApp":
+      return `「${e.exe}」是系統程式或本程式，不能加入`;
+    case "invalidHours":
+      return "開放時段的時間不正確";
+    case "nameTaken":
+      return "已經有同名的服務";
+    case "notFound":
+      return "找不到這個服務，可能已被刪除";
+    case "noTemplate":
+      return "這個服務不是內建範本，沒有預設值可以還原";
+    case "locked":
+      return "專注中或休息中不能修改服務";
+    default:
+      return "儲存失敗，請再試一次";
   }
 }
 
@@ -72,6 +95,9 @@ const emptyService = (): Service => ({
 let entries: Entry[] = [];
 /** The service being edited; `id: null` for a new one. */
 let draft: Service = emptyService();
+// Put the two-step buttons back to their first step (set in the mount).
+let resetDelete = () => {};
+let resetRestore = () => {};
 
 function current(): Entry | undefined {
   return entries.find((e) => e.id === draft.id);
@@ -145,9 +171,9 @@ async function pickExe() {
     if (!addApp(picked.matcher)) return;
     const unsigned = picked.matcher.publisher
       ? ""
-      : "它沒有數位簽章，只能用完整路徑辨識，程式更新後若換了位置需要重新加入。";
+      : "此程式沒有數位簽章，只能靠檔案位置辨識。位置變更後請重新加入。";
     const admin = picked.requiresAdmin
-      ? `「${exe}」需要系統管理員權限，本程式無法直接關閉它，只能用全螢幕提示攔截；建議同時加入它的啟動器。`
+      ? `「${exe}」需要系統管理員權限，只能顯示全螢幕提示，無法自動關閉。建議也加入它的啟動器。`
       : "";
     msg.textContent = `${admin}${unsigned}` || `已加入「${exe}」，記得按儲存。`;
   } catch {
@@ -227,8 +253,8 @@ function renderPending() {
   $("svc-pending").hidden = !p;
   if (p) {
     $("svc-pending-text").textContent = p.service
-      ? `下面顯示的是放寬後的版本，${p.from} 起生效；在那之前照原本的設定。`
-      : `這個服務將在 ${p.from} 起刪除；在那之前照原本的設定。`;
+      ? `以下是放寬後的設定，${p.from} 生效。在此之前沿用原設定。`
+      : `這個服務將於 ${p.from} 刪除。在此之前沿用原設定。`;
   }
 }
 
@@ -255,6 +281,9 @@ function fill(s: Service) {
   f.domains.value = s.domains.join("\n");
   f.exceptions.value = s.exceptions.join("\n");
   applyKind();
+  // A press meant for the service shown before must not carry over.
+  resetDelete();
+  resetRestore();
   $<HTMLButtonElement>("svc-delete").hidden = s.id === null;
   $<HTMLButtonElement>("svc-restore").hidden = s.templateKey === null;
   $("svc-msg").textContent = "";
@@ -267,12 +296,22 @@ function fill(s: Service) {
 }
 
 function renderHours() {
-  renderDay($("hours-weekday"), "平日（週一到週五）", () => draft.hours.weekday, (r) => {
-    draft.hours.weekday = r;
-  });
-  renderDay($("hours-weekend"), "假日（週六、週日）", () => draft.hours.weekend, (r) => {
-    draft.hours.weekend = r;
-  });
+  renderDay(
+    $("hours-weekday"),
+    "平日（週一到週五）",
+    () => draft.hours.weekday,
+    (r) => {
+      draft.hours.weekday = r;
+    },
+  );
+  renderDay(
+    $("hours-weekend"),
+    "假日（週六、週日，以及前一天就設定好的行事曆假日）",
+    () => draft.hours.weekend,
+    (r) => {
+      draft.hours.weekend = r;
+    },
+  );
 }
 
 /** Shows the pending version if there is one, so editing continues from it. */
@@ -293,7 +332,8 @@ function applyKind() {
   const lost: string[] = [];
   if (kind === "web" && draft.apps.length) lost.push("程式");
   const f = form();
-  if (kind === "app" && lines(f.domains.value + "\n" + f.exceptions.value).length) lost.push("網域");
+  if (kind === "app" && lines(f.domains.value + "\n" + f.exceptions.value).length)
+    lost.push("網域");
   const warn = $("svc-kind-warn");
   warn.hidden = lost.length === 0;
   warn.textContent = `儲存後會移除這個服務的${lost.join("和")}。`;
@@ -319,7 +359,7 @@ async function reload(selectId: number | null) {
 
 function report(out: Outcome, what: string) {
   $("svc-msg").textContent =
-    out.type === "scheduled" ? `這是放寬的修改，${out.from} 起生效。` : `已${what}。`;
+    out.type === "scheduled" ? `已排定於 ${out.from} 放寬限制。` : `已${what}。`;
 }
 
 // ---- consent to read the running-program list (default: not given) ----
@@ -381,38 +421,37 @@ async function init() {
     }
   });
 
-  // Two-step delete: the first click arms the button, the second deletes.
-  const del = $<HTMLButtonElement>("svc-delete");
-  del.addEventListener("click", async () => {
-    if (!del.dataset.armed) {
-      del.dataset.armed = "1";
-      del.textContent = "再按一次確認刪除";
-      return;
-    }
-    del.dataset.armed = "";
-    del.textContent = "刪除";
-    try {
-      const id = draft.id;
-      const out = await invoke<Outcome>("service_delete", { id });
-      await reload(out.type === "scheduled" ? id : null);
-      report(out, "刪除");
-    } catch (err) {
-      $("svc-msg").textContent = errorText(err);
-    }
-  });
+  // Delete and 還原預設 both ask for a second press (two-step.ts).
+  resetDelete = twoStep(
+    $<HTMLButtonElement>("svc-delete"),
+    { idle: "刪除", armed: "再按一次確認刪除" },
+    async () => {
+      try {
+        const id = draft.id;
+        const out = await invoke<Outcome>("service_delete", { id });
+        await reload(out.type === "scheduled" ? id : null);
+        report(out, "刪除");
+      } catch (err) {
+        $("svc-msg").textContent = errorText(err);
+      }
+    },
+  );
+  resetRestore = twoStep(
+    $<HTMLButtonElement>("svc-restore"),
+    { idle: "還原預設", armed: "再按一次確認還原" },
+    async () => {
+      try {
+        const out = await invoke<Outcome>("service_restore", { id: draft.id });
+        await reload(draft.id);
+        report(out, "還原預設");
+      } catch (err) {
+        $("svc-msg").textContent = errorText(err);
+      }
+    },
+  );
   $<HTMLFormElement>("svc-form").addEventListener("input", () => {
-    del.dataset.armed = "";
-    del.textContent = "刪除";
-  });
-
-  $("svc-restore").addEventListener("click", async () => {
-    try {
-      const out = await invoke<Outcome>("service_restore", { id: draft.id });
-      await reload(draft.id);
-      report(out, "還原預設");
-    } catch (err) {
-      $("svc-msg").textContent = errorText(err);
-    }
+    resetDelete();
+    resetRestore();
   });
 
   $("svc-pending-cancel").addEventListener("click", async () => {

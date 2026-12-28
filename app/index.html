@@ -12,9 +12,19 @@
       <div class="profile-bar">
         <button id="btn-profiles" class="profile-open" type="button" aria-haspopup="dialog" title="設定檔"><span aria-hidden="true">☰</span><span id="profile-name"></span></button>
       </div>
+      <button id="btn-calendar" class="icon icon-stats icon-calendar" type="button" aria-label="行事曆" title="行事曆"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M4 1.5a.75.75 0 0 1 1.5 0V3h5V1.5a.75.75 0 0 1 1.5 0V3h.5A1.5 1.5 0 0 1 14 4.5v9a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 13.5v-9A1.5 1.5 0 0 1 3.5 3H4V1.5ZM3.5 6.5v7h9v-7h-9Z" /><rect x="5" y="8" width="2" height="2" rx=".5" /><rect x="9" y="8" width="2" height="2" rx=".5" /></svg></button>
       <button id="btn-stats" class="icon icon-stats" type="button" aria-label="週統計" title="週統計"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="2" y="8" width="3" height="6" rx="1" /><rect x="6.5" y="4" width="3" height="10" rx="1" /><rect x="11" y="6" width="3" height="8" rx="1" /></svg></button>
       <button id="btn-settings" class="icon" type="button" aria-label="計時設定" title="計時設定">⚙</button>
       <p id="phase-label" class="phase-label">準備開始</p>
+      <div class="focus-task">
+        <div class="focus-task-row">
+          <label for="focus-task-select" id="focus-task-label">任務</label>
+          <select id="focus-task-select" aria-describedby="focus-task-lock focus-task-profile"></select>
+          <span id="focus-task-progress" hidden></span>
+        </div>
+        <p id="focus-task-lock" class="focus-task-note" hidden></p>
+        <p id="focus-task-profile" class="focus-task-note warn" hidden></p>
+      </div>
 
       <div class="ring">
         <svg viewBox="0 0 200 200" aria-hidden="true">
@@ -26,6 +36,11 @@
 
       <ol id="cycle" class="cycle" aria-label="長休息進度"></ol>
       <p id="today" class="today"></p>
+      <p id="last-round" class="last-round" hidden>
+        <span id="last-round-text"></span>
+        <span id="last-round-note" hidden></span>
+        <button id="last-round-fix" class="link" type="button">修改</button>
+      </p>
 
       <div class="actions">
         <button id="btn-start" class="primary" type="button">開始專注</button>
@@ -47,10 +62,24 @@
         <h2>離開一下</h2>
         <p id="away-intro" class="hint left"></p>
         <div id="away-presets" class="away-presets"></div>
-        <label>其他（分鐘）<span class="row"><input id="away-minutes" class="minutes" type="text" inputmode="numeric" placeholder="1–180" /><button id="away-custom" class="small" type="button">出發</button></span></label>
+        <label>自訂（分鐘）<span class="row"><input id="away-minutes" class="minutes" type="text" inputmode="numeric" placeholder="1–180" /><button id="away-custom" class="small" type="button">離開</button></span></label>
         <span id="away-msg" class="hint warn"></span>
         <div class="dialog-actions">
           <button id="away-cancel" class="ghost" type="button">取消</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="reassign-dialog" class="settings">
+      <form id="reassign-form">
+        <h2>修改上一輪的任務</h2>
+        <p id="reassign-what" class="hint left"></p>
+        <label>任務 <select id="reassign-select"></select></label>
+        <p class="hint left">只能修改最近一輪。下一輪結束後，就無法再改這筆紀錄。</p>
+        <p id="reassign-msg" class="hint warn" role="alert"></p>
+        <div class="dialog-actions">
+          <button id="reassign-cancel" class="ghost" type="button">取消</button>
+          <button class="primary" type="submit">儲存</button>
         </div>
       </form>
     </dialog>
@@ -94,7 +123,7 @@
           <div id="profile-services" class="check-grid"></div>
           <button id="profile-manage-services" class="small manage" type="button">管理服務與開放時段…</button>
         </fieldset>
-        <label class="stack">其他網域（一行一個，只作用在瀏覽器）
+        <label class="stack">其他封鎖網域（每行一個，僅限瀏覽器）
           <textarea name="otherDomains" rows="2" spellcheck="false" placeholder="twitch.tv"></textarea>
         </label>
         <p id="profile-ai-warn" class="hint warn" hidden></p>
@@ -105,7 +134,7 @@
             <option value="countdown">倒數畫面</option>
           </select>
         </label>
-        <p class="hint left">程式封鎖和網站封鎖都要先在設定的「隱私權限」同意才會生效；網站封鎖需要安裝本程式的瀏覽器擴充功能。</p>
+        <p class="hint left">在「設定 → 隱私權限」開啟需要的項目。封鎖程式請開啟「讀取執行中的程式清單」。封鎖網站請安裝 Study Assistant 的 Chrome 擴充功能，並開啟「Chrome 擴充功能連線」。</p>
         <span id="profile-msg" class="hint warn"></span>
         <div class="dialog-actions wrap">
           <button id="profile-delete" class="ghost danger" type="button">刪除</button>
@@ -119,10 +148,10 @@
 
     <div id="idle-overlay" class="overlay idle" hidden>
       <div class="overlay-card">
-        <h2>你好像離開了</h2>
+        <h2>已暫停專注</h2>
         <p id="idle-text"></p>
-        <button id="idle-resume" class="primary" type="button">繼續專注</button>
-        <button id="idle-here" type="button">我剛剛其實在</button>
+        <button id="idle-resume" class="primary" type="button">從暫停處繼續</button>
+        <button id="idle-here" type="button">剛才也算專注</button>
         <button id="idle-away" class="ghost" type="button">離開一下</button>
       </div>
     </div>

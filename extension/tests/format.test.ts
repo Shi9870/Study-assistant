@@ -6,7 +6,13 @@ test("days are described like the app's intercept window", () => {
   assert.equal(describeDay({ kind: "unrestricted" }), "不限時段");
   assert.equal(describeDay({ kind: "windows", windows: [] }), "整天不開放");
   assert.equal(
-    describeDay({ kind: "windows", windows: [{ startMin: 1080, endMin: 120 }, { startMin: 720, endMin: 1440 }] }),
+    describeDay({
+      kind: "windows",
+      windows: [
+        { startMin: 1080, endMin: 120 },
+        { startMin: 720, endMin: 1440 },
+      ],
+    }),
     "18:00–02:00（到隔天）、12:00–24:00",
   );
 });
@@ -19,7 +25,9 @@ test("next opening is relative to today", () => {
 });
 
 test("reasons and waits", () => {
-  assert.equal(reasonText(true, false), "專注中，這個網站已封鎖。這一輪結束後就能開啟。");
+  assert.equal(reasonText(true, false), "這個網站在專注時會封鎖。請在這一輪結束後再試。");
+  assert.equal(reasonText(true, true), "目前正在專注，也不在開放時段。兩項限制都解除後才能開啟。");
+  assert.equal(reasonText(false, true), "目前不在開放時段。");
   assert.equal(reasonText(false, false), "現在可以開啟了。");
   assert.equal(remaining(9_001), "10 秒");
   assert.equal(remaining(299_000), "4:59");

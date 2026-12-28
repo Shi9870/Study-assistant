@@ -40,9 +40,11 @@ pub fn time_up_message(ev: &Event) -> Option<(&'static str, &'static str)> {
             ..
         } => Some(("專注結束", "休息一下，起來走走吧。")),
         Event::PhaseCompleted { .. } => Some(("休息結束", "回來繼續吧。")),
-        Event::FocusInterrupted { .. } => Some(("專注中斷", "電腦睡著了，這一輪不計入完成。")),
-        Event::AwayTimeUp { .. } => Some(("離開時間到了", "回來後按「我回來了」，或再延長一下。")),
-        Event::IdlePaused { .. } => Some(("你好像離開了", "專注先暫停了，沒在的時間已經補回來")),
+        Event::FocusInterrupted { .. } => {
+            Some(("專注中斷", "電腦進入睡眠，這一輪不計入完成輪數。"))
+        }
+        Event::AwayTimeUp { .. } => Some(("離開時間到了", "請按「我回來了」結束離開狀態。")),
+        Event::IdlePaused { .. } => Some(("偵測到閒置", "已暫停專注，閒置時間已補回倒數。")),
         _ => None,
     }
 }
@@ -146,6 +148,6 @@ mod tests {
             idle_ms: 1,
             remaining_ms: 1,
         };
-        assert_eq!(time_up_message(&paused).map(|m| m.0), Some("你好像離開了"));
+        assert_eq!(time_up_message(&paused).map(|m| m.0), Some("偵測到閒置"));
     }
 }

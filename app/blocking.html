@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="stylesheet" href="/src/styles.css" />
     <link rel="stylesheet" href="/src/blocking.css" />
+    <link rel="stylesheet" href="/src/hours-editor.css" />
     <title>封鎖設定</title>
     <script type="module" src="/src/blocking.ts"></script>
   </head>
@@ -36,7 +37,7 @@
         <span id="consent-state"></span>
         <button id="consent-open" class="small" type="button"></button>
       </div>
-      <p class="hint left">程式封鎖和網站封鎖都要先同意才會生效；網站封鎖需要安裝本程式的瀏覽器擴充功能。</p>
+      <p class="hint left">程式和網站封鎖須分別同意。封鎖網站請安裝 Study Assistant 的 Chrome 擴充功能，再到「設定 → 隱私權限」開啟「Chrome 擴充功能連線」。</p>
       <div id="svc-pending" class="svc-pending" hidden>
         <span id="svc-pending-text"></span>
         <button id="svc-pending-cancel" class="small" type="button">取消這個修改</button>
@@ -82,13 +83,14 @@
             <div id="hours-weekday" class="svc-day"></div>
             <div id="hours-weekend" class="svc-day"></div>
           </div>
-          <p class="hint left">拖拉圓圈調整開始（空心）與結束（實心），拖拉色帶可以整段移動，每格 15 分鐘；選中圓圈後也可以用方向鍵微調（按住 Shift 一次一小時）。跨過午夜的時段算在開始的那一天，例如 18:00 到 02:00。開放時段外啟動會被攔截；專注中則一律照設定檔封鎖。</p>
+          <p class="hint left">開放時段外會攔截。即使在開放時段內，專注時仍依設定檔封鎖。跨午夜的時段（如 18:00–02:00）算在開始當天。</p>
+          <p id="hours-hint" class="hint left">用滾輪、拖曳、點選數字或方向鍵調整起訖時間。分鐘欄每格 5 分鐘，Page Up／Page Down 可一次跳多格。上方時間條顯示開放時段。</p>
         </section>
 
         <p id="svc-msg" class="hint warn" role="status"></p>
         <div class="dialog-actions">
           <button id="svc-delete" class="ghost danger" type="button">刪除</button>
-          <button id="svc-restore" class="ghost" type="button">還原預設</button>
+          <button id="svc-restore" class="ghost danger" type="button">還原預設</button>
           <span class="spacer"></span>
           <button class="primary" type="submit">儲存</button>
         </div>

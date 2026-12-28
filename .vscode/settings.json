@@ -3,7 +3,13 @@
   "terminal.integrated.profiles.windows": {
     "Study env (PowerShell)": {
       "source": "PowerShell",
-      "args": ["-NoExit", "-ExecutionPolicy", "Bypass", "-Command", ". '${workspaceFolder}\\scripts\\activate.ps1'"]
+      "args": [
+        "-NoExit",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-Command",
+        ". '${workspaceFolder}\\scripts\\activate.ps1'"
+      ]
     }
   },
   "terminal.integrated.defaultProfile.windows": "Study env (PowerShell)",

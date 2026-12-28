@@ -73,7 +73,9 @@ async function sendAwayOpenTabs(rules: SiteRule[]) {
     }
     const rule = ruleFor(rules, host);
     if (rule) {
-      await chrome.tabs.update(tab.id, { url: blockedUrl(chrome.runtime.getURL(""), rule, tab.url) });
+      await chrome.tabs.update(tab.id, {
+        url: blockedUrl(chrome.runtime.getURL(""), rule, tab.url),
+      });
     }
   }
 }

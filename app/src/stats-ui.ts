@@ -58,7 +58,7 @@ export function totals(days: DayStats[]) {
 export function dayLine(day: DayStats, index: number): string {
   const parts = [`週${WEEKDAYS[index]} ${shortDate(day.date)}`, formatDuration(day.focusMs)];
   parts.push(`完成 ${day.completed} 輪`);
-  if (day.endedEarly > 0) parts.push(`提早結束 ${day.endedEarly} 輪`);
+  if (day.endedEarly > 0) parts.push(`提前結束 ${day.endedEarly} 輪`);
   return parts.join(" · ");
 }
 
@@ -116,19 +116,21 @@ function renderTotals(week: Week) {
   const rows: [string, string][] = [
     ["專注時間", formatDuration(t.focusMs)],
     ["完成", `${t.completed} 輪`],
-    ["提早結束", `${t.endedEarly} 輪`],
+    ["提前結束", `${t.endedEarly} 輪`],
     ["攔下程式", `${t.interceptions} 次`],
     ["解鎖", `${t.unlocks} 次`],
   ];
   const list = el("stats-totals");
   list.replaceChildren(
-    ...rows.map(([name, value]) => {
-      const dt = document.createElement("dt");
-      dt.textContent = name;
-      const dd = document.createElement("dd");
-      dd.textContent = value;
-      return [dt, dd];
-    }).flat(),
+    ...rows
+      .map(([name, value]) => {
+        const dt = document.createElement("dt");
+        dt.textContent = name;
+        const dd = document.createElement("dd");
+        dd.textContent = value;
+        return [dt, dd];
+      })
+      .flat(),
   );
 }
 
@@ -137,14 +139,18 @@ let weeksAgo = 0;
 async function load() {
   const msg = el("stats-msg");
   msg.textContent = "";
-  setBlocked(el("stats-next"), weeksAgo === 0 ? "不能到未來><" : null, (r) => (msg.textContent = r));
+  setBlocked(
+    el("stats-next"),
+    weeksAgo === 0 ? "已經是本週了" : null,
+    (r) => (msg.textContent = r),
+  );
   try {
     const week = await invoke<Week>("stats_week", { weeksAgo });
     el("stats-title").textContent = weeksAgo === 0 ? `本週 ${weekTitle(week)}` : weekTitle(week);
     renderChart(week);
     renderTotals(week);
   } catch {
-    msg.textContent = "讀不到統計資料";
+    msg.textContent = "無法讀取統計資料，請再試一次。";
   }
 }
 

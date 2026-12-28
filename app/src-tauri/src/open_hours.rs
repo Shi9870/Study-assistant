@@ -8,18 +8,40 @@
 //! An unlock lifts only the hours rule, and lasts until the service's next
 //! open window starts.
 
+use std::collections::BTreeSet;
+
 use chrono::{Datelike, Duration, NaiveDate, NaiveDateTime, NaiveTime, Timelike, Weekday};
 use serde::{Deserialize, Serialize};
 
 use crate::services::{DayRule, OpenHours, Service, Window};
 
-/// Saturday and Sunday. Public holidays come later from calendar import.
+/// Saturday and Sunday.
 pub fn is_weekend(d: NaiveDate) -> bool {
     matches!(d.weekday(), Weekday::Sat | Weekday::Sun)
 }
 
-fn rule_for(hours: &OpenHours, d: NaiveDate) -> &DayRule {
-    if is_weekend(d) {
+/// Days off on top of Saturday and Sunday: the all-day 假日 events in the
+/// calendar. Callers load the days the rules look at (yesterday to a week
+/// ahead).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Holidays(BTreeSet<NaiveDate>);
+
+/// No holidays: weekends only.
+pub static NO_HOLIDAYS: Holidays = Holidays(BTreeSet::new());
+
+impl Holidays {
+    pub fn new(days: impl IntoIterator<Item = NaiveDate>) -> Self {
+        Self(days.into_iter().collect())
+    }
+}
+
+/// A day that follows the 假日 open hours: a weekend or a holiday.
+pub fn is_day_off(d: NaiveDate, holidays: &Holidays) -> bool {
+    is_weekend(d) || holidays.0.contains(&d)
+}
+
+fn rule_for<'a>(hours: &'a OpenHours, holidays: &Holidays, d: NaiveDate) -> &'a DayRule {
+    if is_day_off(d, holidays) {
         &hours.weekend
     } else {
         &hours.weekday
@@ -40,9 +62,9 @@ fn at_minute(d: NaiveDate, min: u16) -> NaiveDateTime {
 
 /// Open by the hours alone. A window that crosses midnight belongs to the
 /// day it starts on, so Friday 18:00–02:00 covers early Saturday.
-pub fn is_open(hours: &OpenHours, t: NaiveDateTime) -> bool {
+pub fn is_open(hours: &OpenHours, holidays: &Holidays, t: NaiveDateTime) -> bool {
     let m = minute_of_day(t);
-    let today = match rule_for(hours, t.date()) {
+    let today = match rule_for(hours, holidays, t.date()) {
         DayRule::Unrestricted => return true,
         DayRule::Windows(ws) => ws.iter().any(|w| {
             if crosses_midnight(w) {
@@ -55,7 +77,7 @@ pub fn is_open(hours: &OpenHours, t: NaiveDateTime) -> bool {
     let spill = t
         .date()
         .pred_opt()
-        .is_some_and(|y| match rule_for(hours, y) {
+        .is_some_and(|y| match rule_for(hours, holidays, y) {
             DayRule::Unrestricted => false,
             DayRule::Windows(ws) => ws.iter().any(|w| crosses_midnight(w) && m < w.end_min),
         });
@@ -64,10 +86,14 @@ pub fn is_open(hours: &OpenHours, t: NaiveDateTime) -> bool {
 
 /// When the next open window starts after `t`, looking a week ahead.
 /// `None` if the service never opens (every day closed).
-pub fn next_open_start(hours: &OpenHours, t: NaiveDateTime) -> Option<NaiveDateTime> {
+pub fn next_open_start(
+    hours: &OpenHours,
+    holidays: &Holidays,
+    t: NaiveDateTime,
+) -> Option<NaiveDateTime> {
     (0..=7).find_map(|i| {
         let d = t.date() + Duration::days(i);
-        let starts: Vec<u16> = match rule_for(hours, d) {
+        let starts: Vec<u16> = match rule_for(hours, holidays, d) {
             DayRule::Unrestricted => vec![0],
             DayRule::Windows(ws) => ws.iter().map(|w| w.start_min).collect(),
         };
@@ -79,7 +105,7 @@ pub fn next_open_start(hours: &OpenHours, t: NaiveDateTime) -> Option<NaiveDateT
     })
 }
 
-/// Optional: on weekends, open early once enough focus rounds are done today.
+/// Optional: on days off, open early once enough focus rounds are done today.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct EarlyOpen {
@@ -159,8 +185,9 @@ pub struct Unlock {
 
 /// An unlock lasts until the next open window starts; if the service never
 /// opens, until the end of the day.
-pub fn unlock_until(hours: &OpenHours, at: NaiveDateTime) -> NaiveDateTime {
-    next_open_start(hours, at).unwrap_or_else(|| at_minute(at.date() + Duration::days(1), 0))
+pub fn unlock_until(hours: &OpenHours, holidays: &Holidays, at: NaiveDateTime) -> NaiveDateTime {
+    next_open_start(hours, holidays, at)
+        .unwrap_or_else(|| at_minute(at.date() + Duration::days(1), 0))
 }
 
 pub fn is_unlocked(unlocks: &[Unlock], service_id: i64, t: NaiveDateTime) -> bool {
@@ -180,6 +207,7 @@ pub struct Context<'a> {
     pub unlocks: &'a [Unlock],
     pub rounds_today: u32,
     pub early_open: EarlyOpen,
+    pub holidays: &'a Holidays,
 }
 
 /// Which rules block a service right now. Both can be true at once.
@@ -198,9 +226,9 @@ impl Verdict {
 
 fn open_now(hours: &OpenHours, ctx: &Context) -> bool {
     let early = ctx.early_open.enabled
-        && is_weekend(ctx.now.date())
+        && is_day_off(ctx.now.date(), ctx.holidays)
         && ctx.rounds_today >= ctx.early_open.rounds;
-    early || is_open(hours, ctx.now)
+    early || is_open(hours, ctx.holidays, ctx.now)
 }
 
 pub fn verdict(service: &Service, ctx: &Context) -> Verdict {

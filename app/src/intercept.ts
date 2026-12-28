@@ -25,6 +25,8 @@ type InterceptView = {
   canStartFocus: boolean;
   /** A focus round is running or paused right now. */
   inFocus: boolean;
+  /** Today follows the 假日 open hours: a weekend, or a 假日 in the calendar. */
+  dayOff: boolean;
   /** Covers the screen while a program that could not be closed runs. */
   covering: boolean;
 };
@@ -48,9 +50,9 @@ function when(ms: number): string {
 }
 
 function reasonText(v: InterceptView): string {
-  if (v.focus && v.hours) return "專注中，而且現在不在它的開放時段。";
-  if (v.focus) return "專注中，這個程式已封鎖。這一輪結束後就能開啟。";
-  return "現在不在它的開放時段。";
+  if (v.focus && v.hours) return "目前正在專注，也不在開放時段。兩項限制都解除後才能開啟。";
+  if (v.focus) return "這個程式在專注時會封鎖。請在這一輪結束後再試。";
+  return "目前不在開放時段。";
 }
 
 let view: InterceptView | null = null;
@@ -77,7 +79,7 @@ function beginEarlyEnd() {
       box.hidden = true;
       const done = $("done");
       done.textContent = view?.hours
-        ? `${message}不過現在仍不在它的開放時段。`
+        ? `${message}目前仍不在開放時段。`
         : `${message}可以重新開啟程式了。`;
       done.hidden = false;
     },
@@ -99,15 +101,16 @@ function setCover(on: boolean) {
 function render(v: InterceptView) {
   view = v;
   stopCountdown();
-  $("title").textContent = v.accessDenied ? `無法關閉「${v.serviceName}」` : `已關閉「${v.serviceName}」`;
+  $("title").textContent = v.accessDenied
+    ? `無法關閉「${v.serviceName}」`
+    : `已關閉「${v.serviceName}」`;
   $("reason").textContent = reasonText(v);
   $("denied").hidden = !v.accessDenied;
 
   const now = new Date();
-  const weekend = now.getDay() === 0 || now.getDay() === 6;
-  const today = v.openHours ? (weekend ? v.openHours.weekend : v.openHours.weekday) : null;
+  const today = v.openHours ? (v.dayOff ? v.openHours.weekend : v.openHours.weekday) : null;
   const facts: [string, string][] = [["現在", clock(now)]];
-  if (today) facts.push([weekend ? "假日開放時段" : "平日開放時段", describeDay(today)]);
+  if (today) facts.push([v.dayOff ? "假日開放時段" : "平日開放時段", describeDay(today)]);
   if (v.hours) {
     facts.push(["下次開放", v.nextOpenMs === null ? "目前的設定沒有開放時段" : when(v.nextOpenMs)]);
   }
@@ -139,10 +142,12 @@ function tick() {
   const left = Math.max(0, deadline - Date.now());
   const s = Math.ceil(left / 1000);
   $("unlock-wait").textContent =
-    left > 0 ? `請等 ${s >= 60 ? `${Math.floor(s / 60)}:${pad(s % 60)}` : `${s} 秒`}後再繼續。` : "可以繼續了。";
+    left > 0
+      ? `請等 ${s >= 60 ? `${Math.floor(s / 60)}:${pad(s % 60)}` : `${s} 秒`}後再繼續。`
+      : "可以繼續了。";
   const needsReason = view?.unlockLevel === "strict";
   const reasonOk = !needsReason || $<HTMLTextAreaElement>("unlock-reason").value.trim() !== "";
-  const why = left > 0 ? "請等倒數結束後再繼續。" : !reasonOk ? "請先寫下為什麼現在需要開啟。" : null;
+  const why = left > 0 ? "請等倒數結束後再繼續。" : !reasonOk ? "請先填寫解鎖理由。" : null;
   setBlocked($("unlock-go"), why, (r) => ($("unlock-error").textContent = r));
   if (!why) $("unlock-error").textContent = "";
   if (left <= 0) stopCountdown();
@@ -184,12 +189,12 @@ async function finishUnlock() {
     const f = e as UnlockFailure;
     const err = $("unlock-error");
     if (f.type === "tooSoon") {
-      err.textContent = "還沒等完。";
+      err.textContent = "請等倒數結束後再解鎖。";
       startCountdown(f.remainingMs);
     } else if (f.type === "reasonRequired") {
-      err.textContent = "請寫下理由。";
+      err.textContent = "請填寫解鎖理由。";
     } else if (f.type === "notStarted") {
-      err.textContent = "等待已失效，請重新按「仍要開啟」。";
+      err.textContent = "這次解鎖已失效，請再按一次「仍要開啟」。";
       $("unlock").hidden = true;
       $("unlock-start").hidden = false;
     } else {
