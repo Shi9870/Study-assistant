@@ -1,13 +1,26 @@
 # Study-assistant
 
-免費、開源、完全在本機運作的 Windows 專注工具：番茄鐘、專注時段封鎖程式與網站、等 AI 回應時接手注意力。
+免費、開源、完全在本機運作的 Windows 專注工具：番茄鐘、專注時段封鎖程式與網站、行事曆與讀書排程。
 完整規格見 [docs/SPEC.md](docs/SPEC.md)，重要的架構決策與理由見 [docs/adr/](docs/adr/)。
 
 ## 目前狀態
 
-**開發中，尚未發布（0.1.0 之前）。** 第一階段（MVP）的計時、專注設定檔、程式與網站封鎖、開放時段、快捷鍵、離開狀態與週統計已經可以使用，詳見 [CHANGELOG](CHANGELOG.md)。還沒有安裝檔，需要自己建置。
+**測試版（0.1.0-beta），給自己和少數朋友試用。** 已有的功能包括：
+- 計時與專注設定檔；
+- 程式與網站封鎖、開放時段；
+- 快捷鍵、離開狀態、週統計；
+- 行事曆、讀書排程。
+
+詳見 [CHANGELOG](CHANGELOG.md)。安裝檔沒有程式碼簽章，也沒有自動更新。
 
 只支援 Windows 10／11（x64）。
+
+## 下載與安裝
+
+到 [Releases](https://github.com/Shi9870/Study-assistant/releases) 下載安裝檔與擴充功能，核對 SHA-256 後再安裝。
+
+- [安裝與使用說明](docs/安裝與使用.md)：下載、核對、安裝、擴充功能、升級、解除安裝。
+- [隱私說明](docs/隱私說明.md)：資料存在哪裡、哪些功能要先同意、什麼時候會連網。
 
 ## 專案結構
 
@@ -65,8 +78,10 @@ deactivate                   # 離開環境
 
 ```powershell
 . .\scripts\activate.ps1
-npm run build                # 建置擴充功能與桌面程式（安裝檔在 app/src-tauri/target/release/bundle/）
+npm run build                # 建置擴充功能與桌面程式（不打包安裝檔，執行檔在 app/src-tauri/target/release/）
 ```
+
+安裝檔只在 GitHub Actions 建置：CI 的 Windows 建置和推送版本標籤時的發布流程（`.github/workflows/release.yml`）。Tauri 打包安裝檔時，會把 NSIS 下載到專案外的 `%LOCALAPPDATA%\tauri`，而且沒有設定能改這個位置，所以本機不打包。
 
 參與開發的流程與規則見 [CONTRIBUTING.md](CONTRIBUTING.md)。
 

@@ -1,5 +1,7 @@
 這是測試版，給自己和少數朋友試用。這個版本的所有功能與修正見 [CHANGELOG](https://github.com/Shi9870/Study-assistant/blob/main/CHANGELOG.md)。
 
+第一次使用請先看 [安裝與使用說明](https://github.com/Shi9870/Study-assistant/blob/main/docs/安裝與使用.md)；資料怎麼處理見 [隱私說明](https://github.com/Shi9870/Study-assistant/blob/main/docs/隱私說明.md)。
+
 ## 安裝前請先知道
 
 - **安裝檔沒有程式碼簽章。** Windows 的 SmartScreen 可能會擋下來，顯示「Windows 已保護您的電腦」。確認檔案是從這個頁面下載的，再按「其他資訊」→「仍要執行」。
