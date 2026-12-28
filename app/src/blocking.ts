@@ -3,6 +3,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { type DayRule, renderDay } from "./hours-editor";
 import { initPrefs } from "./prefs-ui";
+import { twoStep } from "./two-step";
 import { askConsent, getConsent, onConsentChanged, setConsent } from "./privacy";
 
 type AppMatcher =
@@ -94,6 +95,9 @@ const emptyService = (): Service => ({
 let entries: Entry[] = [];
 /** The service being edited; `id: null` for a new one. */
 let draft: Service = emptyService();
+// Put the two-step buttons back to their first step (set in the mount).
+let resetDelete = () => {};
+let resetRestore = () => {};
 
 function current(): Entry | undefined {
   return entries.find((e) => e.id === draft.id);
@@ -277,6 +281,9 @@ function fill(s: Service) {
   f.domains.value = s.domains.join("\n");
   f.exceptions.value = s.exceptions.join("\n");
   applyKind();
+  // A press meant for the service shown before must not carry over.
+  resetDelete();
+  resetRestore();
   $<HTMLButtonElement>("svc-delete").hidden = s.id === null;
   $<HTMLButtonElement>("svc-restore").hidden = s.templateKey === null;
   $("svc-msg").textContent = "";
@@ -414,38 +421,37 @@ async function init() {
     }
   });
 
-  // Two-step delete: the first click arms the button, the second deletes.
-  const del = $<HTMLButtonElement>("svc-delete");
-  del.addEventListener("click", async () => {
-    if (!del.dataset.armed) {
-      del.dataset.armed = "1";
-      del.textContent = "再按一次確認刪除";
-      return;
-    }
-    del.dataset.armed = "";
-    del.textContent = "刪除";
-    try {
-      const id = draft.id;
-      const out = await invoke<Outcome>("service_delete", { id });
-      await reload(out.type === "scheduled" ? id : null);
-      report(out, "刪除");
-    } catch (err) {
-      $("svc-msg").textContent = errorText(err);
-    }
-  });
+  // Delete and 還原預設 both ask for a second press (two-step.ts).
+  resetDelete = twoStep(
+    $<HTMLButtonElement>("svc-delete"),
+    { idle: "刪除", armed: "再按一次確認刪除" },
+    async () => {
+      try {
+        const id = draft.id;
+        const out = await invoke<Outcome>("service_delete", { id });
+        await reload(out.type === "scheduled" ? id : null);
+        report(out, "刪除");
+      } catch (err) {
+        $("svc-msg").textContent = errorText(err);
+      }
+    },
+  );
+  resetRestore = twoStep(
+    $<HTMLButtonElement>("svc-restore"),
+    { idle: "還原預設", armed: "再按一次確認還原" },
+    async () => {
+      try {
+        const out = await invoke<Outcome>("service_restore", { id: draft.id });
+        await reload(draft.id);
+        report(out, "還原預設");
+      } catch (err) {
+        $("svc-msg").textContent = errorText(err);
+      }
+    },
+  );
   $<HTMLFormElement>("svc-form").addEventListener("input", () => {
-    del.dataset.armed = "";
-    del.textContent = "刪除";
-  });
-
-  $("svc-restore").addEventListener("click", async () => {
-    try {
-      const out = await invoke<Outcome>("service_restore", { id: draft.id });
-      await reload(draft.id);
-      report(out, "還原預設");
-    } catch (err) {
-      $("svc-msg").textContent = errorText(err);
-    }
+    resetDelete();
+    resetRestore();
   });
 
   $("svc-pending-cancel").addEventListener("click", async () => {

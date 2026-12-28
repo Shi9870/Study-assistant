@@ -5,6 +5,8 @@ body.blocking {
   height: 100vh;
   font-size: 14px;
   --phase: var(--accent);
+  --phase-fill: var(--accent-fill);
+  --phase-text: var(--accent-text);
 }
 .svc-side {
   display: flex;
@@ -60,7 +62,7 @@ body.blocking {
   font: inherit;
   padding: 3px 6px;
   border-radius: 6px;
-  border: 1px solid var(--track);
+  border: 1px solid var(--border);
   background: var(--card);
   color: var(--fg);
 }
@@ -78,7 +80,7 @@ body.blocking {
 }
 .svc-badge {
   font-size: 11px;
-  color: var(--accent);
+  color: var(--accent-text);
   white-space: nowrap;
 }
 
@@ -116,7 +118,7 @@ body.blocking {
   font: inherit;
   padding: 4px 8px;
   border-radius: 6px;
-  border: 1px solid var(--track);
+  border: 1px solid var(--border);
   background: var(--card);
   color: var(--fg);
 }
@@ -236,7 +238,7 @@ body.blocking {
   font: inherit;
   padding: 5px 8px;
   border-radius: 6px;
-  border: 1px solid var(--track);
+  border: 1px solid var(--border);
   background: var(--bg);
   color: var(--fg);
 }

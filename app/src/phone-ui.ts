@@ -3,6 +3,7 @@
 // backend; the UI never gets it back, only whether one is stored.
 import { invoke } from "@tauri-apps/api/core";
 import { setBlocked } from "./blocked.ts";
+import { twoStep } from "./two-step.ts";
 
 export type Failure =
   | { type: "network" | "badToken" | "badUser" | "cannotDm" }
@@ -114,9 +115,11 @@ export function mountPhone() {
     run("phone_set_user", { userId: $<HTMLInputElement>("phone-user").value }, "已儲存。");
   $("phone-token-save").addEventListener("click", () => void saveToken());
   $("phone-user-save").addEventListener("click", () => void saveUser());
-  $("phone-token-clear").addEventListener(
-    "click",
-    () => void run("phone_clear_token", {}, "金鑰已從認證管理員移除。"),
+  // Clearing the key stops phone reminders until it is entered again.
+  twoStep(
+    $<HTMLButtonElement>("phone-token-clear"),
+    { idle: "清除金鑰", armed: "再按一次確認清除" },
+    () => run("phone_clear_token", {}, "金鑰已從認證管理員移除。"),
   );
   $("phone-test").addEventListener("click", async () => {
     const b = $<HTMLButtonElement>("phone-test");

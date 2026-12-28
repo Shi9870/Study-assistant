@@ -90,9 +90,8 @@ body.prefs-window {
   padding: 6px 20px;
 }
 .cat-actions .primary {
-  --phase: var(--accent);
-  background: var(--accent);
-  border-color: var(--accent);
+  background: var(--accent-fill);
+  border-color: var(--accent-fill);
 }
 
 /* 快捷鍵 page (hotkeys-ui.ts) */
@@ -124,16 +123,16 @@ body.prefs-window {
 }
 .hotkey-row kbd.waiting {
   font-weight: 400;
-  color: var(--accent);
+  color: var(--accent-text);
   border-color: var(--accent);
 }
 .hotkey-row.warn .hint {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 #hotkeys-msg {
   text-align: left;
   min-height: 1em;
 }
 #hotkeys-msg.warn {
-  color: var(--accent);
+  color: var(--accent-text);
 }
