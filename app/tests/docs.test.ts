@@ -120,3 +120,41 @@ test("the licence is MIT everywhere it is stated", () => {
   assert.match(read("README.md"), /以 \[MIT 授權\]\(LICENSE\) 發布/);
   assert.doesNotMatch(read("README.md"), /尚未決定/);
 });
+
+test("the app's version is the same everywhere it is written, with its changelog section", () => {
+  const version = JSON.parse(read("app/src-tauri/tauri.conf.json")).version as string;
+  // Semantic versioning, with an optional pre-release such as -beta.1.
+  assert.match(version, /^\d+\.\d+\.\d+(-[0-9A-Za-z]+(\.[0-9A-Za-z]+)*)?$/);
+  for (const path of ["package.json", "app/package.json", "extension/package.json"]) {
+    assert.equal(JSON.parse(read(path)).version, version, path);
+  }
+  const lock = JSON.parse(read("package-lock.json"));
+  assert.equal(lock.version, version, "lock top level");
+  for (const key of ["", "app", "extension"])
+    assert.equal(lock.packages[key].version, version, `lock "${key}"`);
+  const cargo = read("app/src-tauri/Cargo.toml");
+  const pkg = cargo.slice(
+    cargo.indexOf("[package]"),
+    cargo.indexOf("\n[", cargo.indexOf("[package]")),
+  );
+  assert.match(pkg, new RegExp(`^version = "${version.replace(/\./g, "\\.")}"$`, "m"));
+  assert.match(
+    read("app/src-tauri/Cargo.lock"),
+    new RegExp(`name = "study-assistant"\\r?\\nversion = "${version.replace(/\./g, "\\.")}"`),
+  );
+  const heading = `## [${version}]`;
+  const changelog = read("CHANGELOG.md");
+  assert.ok(changelog.includes(heading), heading);
+  assert.ok(changelog.indexOf("## [Unreleased]") < changelog.indexOf(heading));
+});
+
+test("the SPEC states the relaxed conditions for a beta", () => {
+  const version = JSON.parse(read("app/src-tauri/tauri.conf.json")).version as string;
+  if (!version.includes("-beta")) return;
+  const spec = read("docs/SPEC.md");
+  const at = spec.indexOf(`測試版 ${version} 採用放寬的條件`);
+  assert.ok(at > 0, "the beta paragraph names this version");
+  const section = spec.slice(at, spec.indexOf("## 不在範圍內", at));
+  for (const item of ["隱私說明", "解除安裝", "升級時保留資料", "Edge", "SHA-256", "SmartScreen"])
+    assert.ok(section.includes(item), item);
+});
