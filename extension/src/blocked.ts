@@ -252,21 +252,31 @@ function cancelEarly() {
 
 // ---- wiring ----
 
-$("go-back").addEventListener("click", () => original && location.replace(original));
-$("start-focus").addEventListener("click", async () => {
-  await ask({ type: "startFocus" });
-  void load();
-});
-$("unlock-start").addEventListener("click", () => void beginUnlock());
-$("unlock-go").addEventListener("click", () => void finishUnlock());
-$("unlock-cancel").addEventListener("click", cancelUnlock);
-$("early-start").addEventListener("click", () => void beginEarly());
-$("early-go").addEventListener("click", () => void finishEarly());
-$("early-cancel").addEventListener("click", cancelEarly);
-$("early-input").addEventListener("keydown", (e) => {
-  if (e.key === "Enter") $("early-go").click();
-});
+// Chrome sends only whole tabs here (the rules match main frames). Inside
+// another page's frame, that page could hide this one and trick a click on
+// its buttons, so a framed copy only explains and never asks the app.
+if (window.top !== window) {
+  $("reason").textContent = "這個頁面不能嵌在其他網站裡使用。";
+  for (const el of document.querySelectorAll<HTMLElement>("main > *")) {
+    el.hidden = el.id !== "title" && el.id !== "reason";
+  }
+} else {
+  $("go-back").addEventListener("click", () => original && location.replace(original));
+  $("start-focus").addEventListener("click", async () => {
+    await ask({ type: "startFocus" });
+    void load();
+  });
+  $("unlock-start").addEventListener("click", () => void beginUnlock());
+  $("unlock-go").addEventListener("click", () => void finishUnlock());
+  $("unlock-cancel").addEventListener("click", cancelUnlock);
+  $("early-start").addEventListener("click", () => void beginEarly());
+  $("early-go").addEventListener("click", () => void finishEarly());
+  $("early-cancel").addEventListener("click", cancelEarly);
+  $("early-input").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") $("early-go").click();
+  });
 
-void load();
-// Stay current: a round may end, or the open hours begin, while this is open.
-setInterval(() => void load(), 5_000);
+  void load();
+  // Stay current: a round may end, or the open hours begin, while this is open.
+  setInterval(() => void load(), 5_000);
+}

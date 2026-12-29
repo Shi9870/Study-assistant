@@ -330,23 +330,9 @@ pub fn pipe_name() -> String {
 #[cfg(windows)]
 mod server {
     use std::fs::File;
-    use std::os::windows::io::FromRawHandle;
     use std::sync::Arc;
 
     use tauri::{AppHandle, Manager};
-    use windows::Win32::Foundation::{
-        ERROR_PIPE_CONNECTED, HLOCAL, INVALID_HANDLE_VALUE, LocalFree,
-    };
-    use windows::Win32::Security::Authorization::{
-        ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1,
-    };
-    use windows::Win32::Security::{PSECURITY_DESCRIPTOR, SECURITY_ATTRIBUTES};
-    use windows::Win32::Storage::FileSystem::{FILE_FLAG_FIRST_PIPE_INSTANCE, PIPE_ACCESS_DUPLEX};
-    use windows::Win32::System::Pipes::{
-        ConnectNamedPipe, CreateNamedPipeW, PIPE_READMODE_BYTE, PIPE_REJECT_REMOTE_CLIENTS,
-        PIPE_TYPE_BYTE, PIPE_UNLIMITED_INSTANCES, PIPE_WAIT,
-    };
-    use windows::core::{HSTRING, w};
 
     use super::{Mailbox, Message, Observed, Observers, answer_hello, observe, read_hello};
     use crate::consent::{self, Capability};
@@ -359,49 +345,7 @@ mod server {
     /// "owner rights" and nobody else. `None` if the pipe could not be made
     /// (for example another program already holds the name).
     pub fn accept(name: &str, first: bool) -> Option<File> {
-        let mode = if first {
-            PIPE_ACCESS_DUPLEX | FILE_FLAG_FIRST_PIPE_INSTANCE
-        } else {
-            PIPE_ACCESS_DUPLEX
-        };
-        // SAFETY: plain Win32 calls. The security descriptor lives until
-        // LocalFree after CreateNamedPipeW; the pipe handle is checked
-        // before use and then owned by the returned File.
-        unsafe {
-            let mut sd = PSECURITY_DESCRIPTOR::default();
-            ConvertStringSecurityDescriptorToSecurityDescriptorW(
-                w!("D:P(A;;GA;;;OW)"),
-                SDDL_REVISION_1,
-                &mut sd,
-                None,
-            )
-            .ok()?;
-            let attrs = SECURITY_ATTRIBUTES {
-                nLength: std::mem::size_of::<SECURITY_ATTRIBUTES>() as u32,
-                lpSecurityDescriptor: sd.0,
-                bInheritHandle: false.into(),
-            };
-            let h = CreateNamedPipeW(
-                &HSTRING::from(name),
-                mode,
-                PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS,
-                PIPE_UNLIMITED_INSTANCES,
-                16 * 1024,
-                4 * 1024,
-                0,
-                Some(&attrs),
-            );
-            let _ = LocalFree(Some(HLOCAL(sd.0)));
-            if h == INVALID_HANDLE_VALUE || h.is_invalid() {
-                return None;
-            }
-            let file = File::from_raw_handle(h.0 as _);
-            match ConnectNamedPipe(h, None) {
-                Ok(()) => Some(file),
-                Err(e) if e.code() == ERROR_PIPE_CONNECTED.to_hresult() => Some(file),
-                Err(_) => None,
-            }
-        }
+        crate::native::pipes::accept(name, first, 16 * 1024, 4 * 1024)
     }
 
     /// One link: the hello, then the state each time it changes.
