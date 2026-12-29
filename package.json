@@ -14,6 +14,7 @@
   "scripts": {
     "dev": "npm run tauri dev -w app",
     "build": "npm run build -w extension && npm run tauri build -w app -- --no-bundle",
+    "build:installer": "npm run build -w extension && npm run tauri build -w app -- --bundles nsis",
     "ext:build": "npm run build -w extension",
     "ext:watch": "npm run watch -w extension",
     "typecheck": "npm run typecheck --workspaces --if-present",

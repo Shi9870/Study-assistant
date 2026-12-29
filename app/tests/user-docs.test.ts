@@ -98,10 +98,17 @@ test("README, the release notes and the build script point testers the right way
   const notes = read(".github/release-notes.md");
   assert.ok(notes.includes("/blob/main/docs/安裝與使用.md)"));
   assert.ok(notes.includes("/blob/main/docs/隱私說明.md)"));
-  // Installers are built only in GitHub Actions.
-  const build = JSON.parse(read("package.json")).scripts.build as string;
-  assert.match(build, /tauri build -w app -- --no-bundle$/);
-  assert.doesNotMatch(readme, /安裝檔在 app\/src-tauri\/target\/release\/bundle/);
+  // `build` makes no installer; `build:installer` makes one for testing at home.
+  const scripts = JSON.parse(read("package.json")).scripts as Record<string, string>;
+  assert.match(scripts.build, /tauri build -w app -- --no-bundle$/);
+  assert.match(scripts["build:installer"], /tauri build -w app -- --bundles nsis$/);
+  // Tauri keeps NSIS inside the project, not in %LOCALAPPDATA%\tauri.
+  const bundle = JSON.parse(read("app/src-tauri/tauri.conf.json")).bundle as {
+    useLocalToolsDir?: boolean;
+  };
+  assert.equal(bundle.useLocalToolsDir, true);
+  assert.ok(readme.includes("`app/src-tauri/target/.tauri/`"));
+  assert.doesNotMatch(readme, /沒有設定能改/);
   assert.doesNotMatch(readme, /還沒有安裝檔/);
 });
 

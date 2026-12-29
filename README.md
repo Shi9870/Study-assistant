@@ -79,9 +79,10 @@ deactivate                   # 離開環境
 ```powershell
 . .\scripts\activate.ps1
 npm run build                # 建置擴充功能與桌面程式（不打包安裝檔，執行檔在 app/src-tauri/target/release/）
+npm run build:installer      # 另外打包安裝檔，給自己測試用
 ```
 
-安裝檔只在 GitHub Actions 建置：CI 的 Windows 建置和推送版本標籤時的發布流程（`.github/workflows/release.yml`）。Tauri 打包安裝檔時，會把 NSIS 下載到專案外的 `%LOCALAPPDATA%\tauri`，而且沒有設定能改這個位置，所以本機不打包。
+本機打包的安裝檔在 `app/src-tauri/target/release/bundle/nsis/`，只給自己測試。打包用的 NSIS 會下載到 `app/src-tauri/target/.tauri/`，不放到專案外（`tauri.conf.json` 的 `bundle.useLocalToolsDir`）。要給別人的版本，由推送版本標籤時的發布流程（`.github/workflows/release.yml`）在 GitHub Actions 建置，`SHA256SUMS.txt` 也在那裡產生。
 
 參與開發的流程與規則見 [CONTRIBUTING.md](CONTRIBUTING.md)。
 
