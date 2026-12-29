@@ -121,5 +121,9 @@ test("the documents quote the uninstaller's checkbox in the installer's language
   for (const doc of [guide, privacy]) {
     assert.ok(doc.includes("「Delete the application data」"));
     assert.doesNotMatch(doc, /勾選「刪除應用程式資料」/);
+    // The bot key goes with that checkbox (ADR 0022), not with every uninstall.
+    assert.doesNotMatch(doc, /瀏覽器連線設定和 Discord 金鑰/);
   }
+  // Upgrading by hand shows the old uninstaller: the checkbox must stay off.
+  assert.ok(guide.includes("**不要勾選「Delete the application data」**"));
 });

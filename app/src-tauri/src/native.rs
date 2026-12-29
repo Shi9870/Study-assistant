@@ -61,6 +61,163 @@ pub(crate) fn pipe_name() -> String {
     format!(r"\\.\pipe\study-assistant-{user}")
 }
 
+/// The app's named pipes: every one is made here, so every one is open to
+/// the user running the app and to nobody else.
+#[cfg(windows)]
+pub(crate) mod pipes {
+    use std::fs::File;
+    use std::os::windows::io::FromRawHandle;
+
+    use windows::Win32::Foundation::{
+        ERROR_PIPE_CONNECTED, HANDLE, HLOCAL, INVALID_HANDLE_VALUE, LocalFree,
+    };
+    use windows::Win32::Security::Authorization::{
+        ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1,
+    };
+    use windows::Win32::Security::{PSECURITY_DESCRIPTOR, SECURITY_ATTRIBUTES};
+    use windows::Win32::Storage::FileSystem::{FILE_FLAG_FIRST_PIPE_INSTANCE, PIPE_ACCESS_DUPLEX};
+    use windows::Win32::System::Pipes::{
+        ConnectNamedPipe, CreateNamedPipeW, PIPE_READMODE_BYTE, PIPE_REJECT_REMOTE_CLIENTS,
+        PIPE_TYPE_BYTE, PIPE_UNLIMITED_INSTANCES, PIPE_WAIT,
+    };
+    use windows::core::HSTRING;
+
+    /// The access list: protected (nothing inherited), one entry, full
+    /// access for "owner rights", the user who made the pipe. Without it
+    /// Windows would also let every account on the computer read.
+    pub const OWNER_ONLY: &str = "D:P(A;;GA;;;OW)";
+
+    /// One instance of the pipe `name`, not yet connected. `first` makes it
+    /// fail if the name is already taken, so no other program can serve it
+    /// first. `None` if the pipe could not be made.
+    pub fn create(name: &str, first: bool, out_size: u32, in_size: u32) -> Option<File> {
+        let mode = if first {
+            PIPE_ACCESS_DUPLEX | FILE_FLAG_FIRST_PIPE_INSTANCE
+        } else {
+            PIPE_ACCESS_DUPLEX
+        };
+        // SAFETY: plain Win32 calls. The security descriptor lives until
+        // LocalFree after CreateNamedPipeW; the pipe handle is checked
+        // before use and then owned by the returned File.
+        unsafe {
+            let mut sd = PSECURITY_DESCRIPTOR::default();
+            ConvertStringSecurityDescriptorToSecurityDescriptorW(
+                &HSTRING::from(OWNER_ONLY),
+                SDDL_REVISION_1,
+                &mut sd,
+                None,
+            )
+            .ok()?;
+            let attrs = SECURITY_ATTRIBUTES {
+                nLength: std::mem::size_of::<SECURITY_ATTRIBUTES>() as u32,
+                lpSecurityDescriptor: sd.0,
+                bInheritHandle: false.into(),
+            };
+            let h = CreateNamedPipeW(
+                &HSTRING::from(name),
+                mode,
+                PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS,
+                PIPE_UNLIMITED_INSTANCES,
+                out_size,
+                in_size,
+                0,
+                Some(&attrs),
+            );
+            let _ = LocalFree(Some(HLOCAL(sd.0)));
+            if h == INVALID_HANDLE_VALUE || h.is_invalid() {
+                return None;
+            }
+            Some(File::from_raw_handle(h.0 as _))
+        }
+    }
+
+    /// Waits for a client on a pipe from `create`.
+    pub fn wait_for_client(pipe: File) -> Option<File> {
+        use std::os::windows::io::AsRawHandle;
+        let h = HANDLE(pipe.as_raw_handle() as _);
+        // SAFETY: `h` belongs to `pipe`, which outlives the call.
+        match unsafe { ConnectNamedPipe(h, None) } {
+            Ok(()) => Some(pipe),
+            Err(e) if e.code() == ERROR_PIPE_CONNECTED.to_hresult() => Some(pipe),
+            Err(_) => None,
+        }
+    }
+
+    /// One instance of the pipe `name`, connected to a client.
+    pub fn accept(name: &str, first: bool, out_size: u32, in_size: u32) -> Option<File> {
+        wait_for_client(create(name, first, out_size, in_size)?)
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use std::os::windows::io::AsRawHandle;
+
+        use windows::Win32::Foundation::{HANDLE, HLOCAL, LocalFree};
+        use windows::Win32::Security::Authorization::{
+            ConvertSecurityDescriptorToStringSecurityDescriptorW, GetSecurityInfo, SDDL_REVISION_1,
+            SE_KERNEL_OBJECT,
+        };
+        use windows::Win32::Security::{DACL_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR};
+        use windows::core::PWSTR;
+
+        /// The access list Windows keeps for `pipe`, in SDDL.
+        fn dacl(pipe: &std::fs::File) -> String {
+            let h = HANDLE(pipe.as_raw_handle() as _);
+            // SAFETY: plain Win32 calls on a handle we own; both buffers
+            // are freed with LocalFree once read.
+            unsafe {
+                let mut sd = PSECURITY_DESCRIPTOR::default();
+                GetSecurityInfo(
+                    h,
+                    SE_KERNEL_OBJECT,
+                    DACL_SECURITY_INFORMATION,
+                    None,
+                    None,
+                    None,
+                    None,
+                    Some(&mut sd),
+                )
+                .ok()
+                .expect("security info");
+                let mut text = PWSTR::null();
+                ConvertSecurityDescriptorToStringSecurityDescriptorW(
+                    sd,
+                    SDDL_REVISION_1,
+                    DACL_SECURITY_INFORMATION,
+                    &mut text,
+                    None,
+                )
+                .expect("sddl");
+                let out = text.to_string().unwrap();
+                let _ = LocalFree(Some(HLOCAL(text.0 as _)));
+                let _ = LocalFree(Some(HLOCAL(sd.0)));
+                out
+            }
+        }
+
+        #[test]
+        fn pipes_are_open_to_their_owner_only() {
+            let name = format!(
+                r"\\.\pipe\study-assistant-test-owner-{}",
+                std::process::id()
+            );
+            let pipe = super::create(&name, true, 1024, 1024).expect("pipe made");
+            let dacl = dacl(&pipe);
+            // Protected, and a single entry for "owner rights": no Everyone
+            // (WD), no anonymous (AN), no other account.
+            assert!(dacl.starts_with("D:P"), "{dacl}");
+            assert_eq!(dacl.matches("(A;").count(), 1, "{dacl}");
+            assert!(dacl.ends_with(";;;OW)"), "{dacl}");
+            // And the same user can still open it.
+            let client = std::fs::OpenOptions::new()
+                .read(true)
+                .write(true)
+                .open(&name);
+            assert!(client.is_ok());
+        }
+    }
+}
+
 /// True if this process was started by Chrome as the relay.
 pub fn started_by_browser() -> bool {
     std::env::args()
@@ -112,16 +269,8 @@ pub fn run_host() -> i32 {
 #[cfg(windows)]
 mod server {
     use std::fs::File;
-    use std::os::windows::io::FromRawHandle;
 
     use tauri::{AppHandle, Manager};
-    use windows::Win32::Foundation::{ERROR_PIPE_CONNECTED, INVALID_HANDLE_VALUE};
-    use windows::Win32::Storage::FileSystem::{FILE_FLAG_FIRST_PIPE_INSTANCE, PIPE_ACCESS_DUPLEX};
-    use windows::Win32::System::Pipes::{
-        ConnectNamedPipe, CreateNamedPipeW, PIPE_READMODE_BYTE, PIPE_REJECT_REMOTE_CLIENTS,
-        PIPE_TYPE_BYTE, PIPE_UNLIMITED_INSTANCES, PIPE_WAIT,
-    };
-    use windows::core::HSTRING;
 
     use super::{pipe_name, read_frame, write_frame};
     use crate::consent::{self, Capability};
@@ -135,37 +284,11 @@ mod server {
     use crate::timer::Millis;
     use crate::{AppTimer, now_ms, service_store, site_rules};
 
-    /// One pipe instance, connected to a client. `None` if the pipe could
-    /// not be made (for example another copy of the app already serves it).
+    /// One pipe instance, connected to a client. Only the user running the
+    /// app may open it. `None` if the pipe could not be made (for example
+    /// another copy of the app already serves it).
     fn accept(first: bool) -> Option<File> {
-        let mode = if first {
-            PIPE_ACCESS_DUPLEX | FILE_FLAG_FIRST_PIPE_INSTANCE
-        } else {
-            PIPE_ACCESS_DUPLEX
-        };
-        // SAFETY: plain Win32 call; the handle is checked before use and
-        // then owned by the returned File.
-        unsafe {
-            let h = CreateNamedPipeW(
-                &HSTRING::from(pipe_name()),
-                mode,
-                PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS,
-                PIPE_UNLIMITED_INSTANCES,
-                64 * 1024,
-                64 * 1024,
-                0,
-                None,
-            );
-            if h == INVALID_HANDLE_VALUE || h.is_invalid() {
-                return None;
-            }
-            let file = File::from_raw_handle(h.0 as _);
-            match ConnectNamedPipe(h, None) {
-                Ok(()) => Some(file),
-                Err(e) if e.code() == ERROR_PIPE_CONNECTED.to_hresult() => Some(file),
-                Err(_) => None,
-            }
-        }
+        super::pipes::accept(&pipe_name(), first, 64 * 1024, 64 * 1024)
     }
 
     /// The running app, as the extension's link sees it.
