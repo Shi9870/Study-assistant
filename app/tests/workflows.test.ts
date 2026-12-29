@@ -59,9 +59,15 @@ test("the release drafts a pre-release with the installer, the extension and the
     /cargo-about generate --locked --offline --fail about\.hbs -o THIRD-PARTY-NOTICES\.txt/,
   );
   assert.match(release, /node \.\.\/\.\.\/scripts\/npm-notices\.mjs THIRD-PARTY-NOTICES\.txt/);
-  // Built before the files are collected, after the app (whose build fetched the crates).
+  // Built before the files are collected, after the app. cargo-about runs
+  // offline but reads every crate in Cargo.lock, not only the Windows ones the
+  // build fetched, so all of them are fetched first in the same step.
   const at = (s: string) => release.indexOf(s);
   assert.ok(at("build --bundles nsis") < at("cargo-about generate"));
+  const step = release.slice(at("name: Third-party licence texts"), at("cargo-about generate"));
+  assert.match(step, /\n {10}cargo fetch --locked\n/);
+  assert.doesNotMatch(step, /cargo fetch[^\n]*--target/);
+  assert.match(step, /if \(\$LASTEXITCODE -ne 0\) \{ throw "cargo fetch failed\." \}/);
   assert.ok(at("cargo-about generate") < at("name: Collect the files"));
   assert.match(release, /Get-FileHash \$_\.FullName -Algorithm SHA256/);
   assert.match(release, /gh release create \$env:GITHUB_REF_NAME @flags @files/);

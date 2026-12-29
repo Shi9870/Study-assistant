@@ -653,7 +653,7 @@ stateDiagram-v2
     - Rust 套件由 cargo-about 產生，設定在 `app/src-tauri/about.toml`。
       - 接受的授權和 cargo-deny 允許的相同。
       - 只列實際編進程式的套件，不列建置腳本和測試用的套件。
-      - 以離線模式執行，只讀這次建置已經下載的原始碼。
+      - 以離線模式執行。cargo-about 會讀 `Cargo.lock` 裡所有套件的資料，包括其他平台用的，所以先用 `cargo fetch --locked` 從 crates.io 下載全部原始碼，並對照 `Cargo.lock` 的雜湊。
     - 前端打包的 npm 套件由 `scripts/npm-notices.mjs` 附加在後面，會用到的只有 `@tauri-apps/api`。
     - cargo-about 固定版本並核對 SHA-256，和 `scripts/setup.ps1` 用的是同一個。
   - 不使用建置快取，發布檔只從標籤當時的原始碼建出。

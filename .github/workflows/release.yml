@@ -69,11 +69,16 @@ jobs:
           if ($exe.Count -ne 1) { throw "cargo-about.exe not found." }
           $exe[0].DirectoryName >> $env:GITHUB_PATH
       # The licence texts of everything built into the app: the Rust crates
-      # (cargo-about, offline: only the sources the build already fetched),
-      # then the npm packages in the frontend.
+      # (cargo-about, offline), then the npm packages in the frontend.
+      # cargo-about reads `cargo metadata`, which needs every crate in
+      # Cargo.lock, other platforms' too, while the build fetched only the
+      # Windows ones. cargo fetch gets the rest from crates.io, checked
+      # against the hashes in Cargo.lock.
       - name: Third-party licence texts
         working-directory: app/src-tauri
         run: |
+          cargo fetch --locked
+          if ($LASTEXITCODE -ne 0) { throw "cargo fetch failed." }
           cargo-about generate --locked --offline --fail about.hbs -o THIRD-PARTY-NOTICES.txt
           if ($LASTEXITCODE -ne 0) { throw "cargo-about failed." }
           node ../../scripts/npm-notices.mjs THIRD-PARTY-NOTICES.txt
