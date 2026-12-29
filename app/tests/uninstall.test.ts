@@ -39,18 +39,38 @@ test("CI builds the NSIS installer, so the hooks compile on every pull request",
   assert.doesNotMatch(ci, /--no-bundle/);
 });
 
-test("uninstalling removes the browser extension link, and an upgrade keeps it", () => {
+/**
+ * The part that runs only when "Delete the application data" is ticked, and
+ * the rest of the uninstall body. Upgrading by hand runs the old uninstaller
+ * without /UPDATE, so only the checkbox keeps user data through an upgrade.
+ */
+function checkboxParts(): { ticked: string; always: string } {
   const body = uninstallBody();
+  const m = /\n(\s*)\$\{If\} \$DeleteAppDataCheckboxState = 1\n([\s\S]*?)\n\1\$\{EndIf\}/.exec(
+    body,
+  );
+  assert.ok(m, "a block for the checkbox");
+  return { ticked: m[2], always: body.replace(m[0], "") };
+}
+
+test("uninstalling removes the browser extension link, ticked or not", () => {
+  const { ticked, always } = checkboxParts();
   const key = `${constant("browser_link.rs", "CHROME_KEY")}\\${constant("native.rs", "HOST_NAME")}`;
-  assert.ok(body.includes(`DeleteRegKey HKCU "${key}"`), key);
+  assert.ok(always.includes(`DeleteRegKey HKCU "${key}"`), key);
   // The manifest the key points at, in the app's data folder.
   const identifier = JSON.parse(read("app/src-tauri/tauri.conf.json")).identifier as string;
   assert.ok(rust("browser_link.rs").includes(`data_dir.join("native-host.json")`));
-  assert.ok(body.includes(`Delete "$APPDATA\\${identifier}\\native-host.json"`));
+  assert.ok(always.includes(`Delete "$APPDATA\\${identifier}\\native-host.json"`));
+  assert.doesNotMatch(ticked, /DeleteRegKey|native-host\.json/);
+  // The app registers the link again on its next start, if the user consents.
+  assert.match(rust("consent.rs"), /pub fn sync_browser_link\(/);
+  assert.match(rust("lib.rs"), /consent::sync_browser_link\(/);
 });
 
-test("uninstalling removes every secret the app keeps in Credential Manager", () => {
-  const body = uninstallBody();
+test("the bot key goes only with the app data checkbox, so upgrading by hand keeps it", () => {
+  const { ticked, always } = checkboxParts();
+  assert.doesNotMatch(always, /CredDeleteW/);
+  const body = ticked;
   const secrets = rust("secrets.rs");
   // Every target outside #[cfg(test)], from Secret::target().
   const fn = /fn target\(self\) -> &'static str \{([\s\S]*?)\n {4}\}/.exec(secrets);
