@@ -757,7 +757,7 @@ F11 音樂控制併入階段 2；F12 鏡頭分心偵測是階段 3 之後的實�
 - [ ] 第一版支援哪些瀏覽器：Chrome 與 Edge 同為 Chromium，可共用一份擴充功能；Firefox 需另外處理。
 - [x] 授權採用 MIT，著作權人寫 Study Assistant contributors，不寫個人名字（使用者決定，2026-12-26）。
 - [x] 解除安裝時，刪除擴充功能連線的登記（`HKCU\Software\Google\Chrome\NativeMessagingHosts\dev.shi9870.studyassistant` 與它指向的 `native-host.json`），每次解除安裝都刪，程式下次啟動會依同意狀態重新登記。認證管理員裡的 Discord Bot 金鑰和資料庫、設定一樣，勾選「Delete the application data」（刪除應用程式資料）才刪。手動升級時，新版安裝檔會先執行舊版的解除安裝程式，但不帶 `/UPDATE`，所以只有勾選框能讓金鑰在升級時保留（使用者決定，2026-12-28；2026-12-29 修訂金鑰的部分，見 [ADR 0022](adr/0022-uninstall-cleanup.md)）。
-- [x] 安裝檔只在 GitHub Actions 建置：Tauri 建置安裝檔時會把 NSIS 下載到專案外面（`%LOCALAPPDATA%\tauri`），而且沒有設定能改位置。本機只建不打包的版本（`--no-bundle`）（使用者決定，2026-12-28）。
+- [x] 要給別人的安裝檔只由 GitHub Actions 的發布流程建置。本機可另外打包安裝檔給自己測試（`npm run build:installer`）：`bundle.useLocalToolsDir` 讓 Tauri 把 NSIS 放在 `app/src-tauri/target/.tauri/`，不下載到專案外（使用者決定，2026-12-28；2026-12-29 修正：先前誤以為沒有設定能改 NSIS 的位置，因此曾完全禁止本機打包）。
 - [x] 技術堆疊的最終選擇（見系統架構）：已採用 Tauri 2，見 `app/`。
 - [ ] 專案名稱。
 - [x] F17：專注到一半離開，按「我回來了」直接接著剩下的時間倒數，封鎖不解除；休息中不能離開。

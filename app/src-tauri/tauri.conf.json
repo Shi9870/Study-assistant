@@ -29,6 +29,7 @@
   "bundle": {
     "active": true,
     "targets": ["nsis"],
+    "useLocalToolsDir": true,
     "windows": {
       "nsis": {
         "installerHooks": "windows/hooks.nsh"
