@@ -21,7 +21,8 @@
 | --- | --- |
 | `Study-Assistant_<版本>_x64-setup.exe` | Windows 10／11（x64）的安裝檔 |
 | `Study-Assistant-extension_<版本>.zip` | Chrome／Edge 擴充功能，用來封鎖網站。解壓縮後，在擴充功能頁面開啟開發人員模式，按「載入未封裝項目」選這個資料夾 |
-| `SHA256SUMS.txt` | 上面兩個檔案的 SHA-256 |
+| `THIRD-PARTY-NOTICES.txt` | 程式內含的開放原始碼元件，以及它們的授權全文 |
+| `SHA256SUMS.txt` | 上面三個檔案的 SHA-256 |
 
 ## 解除安裝
 

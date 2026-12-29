@@ -7,7 +7,7 @@
 所有依賴都裝在專案內，不裝到系統。步驟見 [README](README.md#開發環境專案內虛擬環境)：
 
 ```powershell
-.\scripts\setup.ps1          # 第一次：下載 Node.js 與 gitleaks（驗證 SHA-256）、安裝 npm 依賴、啟用 git hook
+.\scripts\setup.ps1          # 第一次：下載 Node.js、gitleaks、cargo-deny 與 cargo-about（驗證 SHA-256）、安裝 npm 依賴、啟用 git hook
 . .\scripts\activate.ps1     # 每次開新終端機
 ```
 

@@ -58,7 +58,7 @@ scripts/            專案內虛擬環境（setup / activate）
 ### 第一次設定
 
 ```powershell
-.\scripts\setup.ps1          # 下載 Node.js 與 gitleaks（驗證 SHA-256）、安裝 npm 依賴、啟用 git hook
+.\scripts\setup.ps1          # 下載 Node.js、gitleaks、cargo-deny 與 cargo-about（驗證 SHA-256）、安裝 npm 依賴、啟用 git hook
 ```
 
 ### 每次開發

@@ -1,0 +1,24 @@
+Study Assistant: third-party software notices
+==============================================
+
+Study Assistant is released under the MIT License (see LICENSE in the source
+repository). It is built with the open source software listed below. Each
+licence is followed by the components it covers, then its full text.
+
+Overview:
+{{#each overview}}
+  - {{{name}}}: {{count}}
+{{/each}}
+
+{{#each licenses}}
+--------------------------------------------------------------------------------
+{{{name}}} ({{{id}}})
+
+Used by:
+{{#each used_by}}
+  - {{{crate.name}}} {{{crate.version}}}{{#if crate.repository}} ({{{crate.repository}}}){{/if}}
+{{/each}}
+
+{{{text}}}
+
+{{/each}}

@@ -49,9 +49,20 @@ test("the release drafts a pre-release with the installer, the extension and the
   for (const name of [
     "Study-Assistant_${env:VERSION}_x64-setup.exe",
     "Study-Assistant-extension_${env:VERSION}.zip",
+    "Copy-Item app/src-tauri/THIRD-PARTY-NOTICES.txt release/",
     "SHA256SUMS.txt",
   ])
     assert.ok(release.includes(name), name);
+  // The licence texts come from the tagged source, offline, and fail loudly.
+  assert.match(
+    release,
+    /cargo-about generate --locked --offline --fail about\.hbs -o THIRD-PARTY-NOTICES\.txt/,
+  );
+  assert.match(release, /node \.\.\/\.\.\/scripts\/npm-notices\.mjs THIRD-PARTY-NOTICES\.txt/);
+  // Built before the files are collected, after the app (whose build fetched the crates).
+  const at = (s: string) => release.indexOf(s);
+  assert.ok(at("build --bundles nsis") < at("cargo-about generate"));
+  assert.ok(at("cargo-about generate") < at("name: Collect the files"));
   assert.match(release, /Get-FileHash \$_\.FullName -Algorithm SHA256/);
   assert.match(release, /gh release create \$env:GITHUB_REF_NAME @flags @files/);
   assert.match(release, /"--draft", "--verify-tag"/);
@@ -75,4 +86,5 @@ test("the release notes say what a beta tester has to know", () => {
   // The file names in the notes are the ones the workflow uploads.
   assert.ok(notes.includes("Study-Assistant_<版本>_x64-setup.exe"));
   assert.ok(notes.includes("Study-Assistant-extension_<版本>.zip"));
+  assert.ok(notes.includes("THIRD-PARTY-NOTICES.txt"));
 });

@@ -648,7 +648,14 @@ stateDiagram-v2
 - 發布流程（`.github/workflows/release.yml`）：
   - 推送版本標籤（例如 `v0.1.0-beta.1`）時才會執行。
   - 執行前先確認兩件事：標籤要和程式的版本號相同，標籤指向的 commit 要在 main 上，兩者有一項不符就停止。
-  - 只建立草稿。產出三個檔案：NSIS 安裝檔、擴充功能的 zip，以及這兩個檔案的 `SHA256SUMS.txt`。版本號帶 `-` 的會標成預發行版。由維護者在 GitHub 看過草稿後，手動按發布。
+  - 只建立草稿。產出四個檔案：NSIS 安裝檔、擴充功能的 zip、第三方授權全文 `THIRD-PARTY-NOTICES.txt`，以及前三個檔案的 `SHA256SUMS.txt`。版本號帶 `-` 的會標成預發行版。由維護者在 GitHub 看過草稿後，手動按發布。
+  - 第三方授權全文：
+    - Rust 套件由 cargo-about 產生，設定在 `app/src-tauri/about.toml`。
+      - 接受的授權和 cargo-deny 允許的相同。
+      - 只列實際編進程式的套件，不列建置腳本和測試用的套件。
+      - 以離線模式執行，只讀這次建置已經下載的原始碼。
+    - 前端打包的 npm 套件由 `scripts/npm-notices.mjs` 附加在後面，會用到的只有 `@tauri-apps/api`。
+    - cargo-about 固定版本並核對 SHA-256，和 `scripts/setup.ps1` 用的是同一個。
   - 不使用建置快取，發布檔只從標籤當時的原始碼建出。
   - 只拿到建立 Release 所需的 `contents: write` 權限。
   - 發布說明來自 `.github/release-notes.md`。
