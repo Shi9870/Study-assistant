@@ -68,3 +68,25 @@ test("the links into the install guide land on real headings", () => {
   // SPEC's beta conditions point here.
   assert.ok(read("docs/SPEC.md").includes("[docs/發布前測試.md](發布前測試.md)"));
 });
+
+test("each row of the results table is complete and uses the agreed words", () => {
+  const lines = doc.split(/\r?\n/);
+  const head = lines.findIndex((l) => l.startsWith("| 日期 | 版本 |"));
+  assert.ok(head > 0, "the results table");
+  const columns = lines[head].split("|").length;
+  const rows = lines.slice(head + 2).filter((l) => l.startsWith("|"));
+  assert.ok(rows.length > 0, "at least one run");
+  for (const row of rows) {
+    const cells = row
+      .split("|")
+      .slice(1, -1)
+      .map((c) => c.trim());
+    assert.equal(row.split("|").length, columns, row);
+    assert.match(cells[0], /^\d{4}-\d{2}-\d{2}$/, "date");
+    assert.match(cells[1], /^\d+\.\d+\.\d+(-[\w.]+)?$/, "version");
+    // From 全新安裝 to 正式檔案.
+    for (const result of cells.slice(3, 11)) {
+      assert.ok(["通過", "失敗", "待測"].includes(result), `${result} in ${row}`);
+    }
+  }
+});
