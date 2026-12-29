@@ -90,3 +90,28 @@ test("each row of the results table is complete and uses the agreed words", () =
     }
   }
 });
+
+test("a version gets a release date only after it passed the tests on this list", () => {
+  const lines = doc.split(/\r?\n/);
+  const head = lines.findIndex((l) => l.startsWith("| 日期 | 版本 |"));
+  const rows = lines
+    .slice(head + 2)
+    .filter((l) => l.startsWith("|"))
+    .map((l) =>
+      l
+        .split("|")
+        .slice(1, -1)
+        .map((c) => c.trim()),
+    );
+  const headings = [...read("CHANGELOG.md").matchAll(/^## \[(\d[^\]]*)\] - (.+?)\r?$/gm)];
+  assert.ok(headings.length > 0, "a version heading");
+  for (const [, version, date] of headings) {
+    if (date === "尚未發布") continue;
+    assert.match(date, /^\d{4}-\d{2}-\d{2}$/, `${version} date`);
+    // 正式檔案 is tested on the draft, which the tag builds after this date is set.
+    const passed = rows.filter(
+      (r) => r[1] === version && r[0] <= date && r.slice(3, 10).every((c) => c === "通過"),
+    );
+    assert.ok(passed.length > 0, `no passing test run of ${version} on or before ${date}`);
+  }
+});
