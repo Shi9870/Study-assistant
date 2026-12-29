@@ -10,6 +10,7 @@ const root = new URL("../../", import.meta.url);
 const read = (path: string) => readFileSync(new URL(path, root), "utf8");
 const guide = read("docs/安裝與使用.md");
 const privacy = read("docs/隱私說明.md");
+const privacyLines = privacy.split(/\r?\n/);
 const rust = (file: string) => read(`app/src-tauri/src/${file}`);
 
 /** Every file under `dir` (relative to the repo) with one of `exts`. */
@@ -34,10 +35,14 @@ test("both documents name every consent switch the app shows", () => {
   assert.equal(labels.length, 5);
   for (const label of labels) {
     assert.ok(guide.includes(`| ${label} |`), `guide: ${label}`);
-    assert.ok(privacy.includes(`| ${label} |`), `privacy: ${label}`);
+    // The privacy note gives each one a heading or quotes it in the text.
+    assert.ok(
+      privacyLines.includes(`### ${label}`) || privacy.includes(`「${label}」`),
+      `privacy: ${label}`,
+    );
   }
   for (const doc of [guide, privacy]) {
-    assert.ok(doc.includes("⚙ 設定 → 隱私權限"));
+    assert.ok(doc.includes("設定 → 隱私權限"));
     assert.ok(doc.includes("同意並啟用"));
   }
 });
@@ -45,14 +50,17 @@ test("both documents name every consent switch the app shows", () => {
 test("the privacy note puts the data where the app keeps it", () => {
   const identifier = JSON.parse(read("app/src-tauri/tauri.conf.json")).identifier as string;
   assert.ok(rust("lib.rs").includes(`dir.join("study-assistant.db")`));
-  assert.ok(privacy.includes(`%APPDATA%\\${identifier}\\study-assistant.db`));
-  assert.ok(privacy.includes(`%LOCALAPPDATA%\\${identifier}`));
+  assert.ok(privacy.includes(`| \`%APPDATA%\\${identifier}\` |`));
+  assert.ok(privacy.includes("`study-assistant.db`"));
+  assert.ok(privacy.includes(`| \`%LOCALAPPDATA%\\${identifier}\` |`));
   // errors.log, and its size limit.
   const log = rust("error_log.rs");
   assert.match(log, /pub const FILE_NAME: &str = "errors\.log";/);
   assert.match(log, /pub const MAX_BYTES: u64 = 1024 \* 1024;/);
-  assert.ok(privacy.includes("`errors.log`，最多 1 MB"));
-  assert.ok(guide.includes(`%APPDATA%\\${identifier}\\errors.log`));
+  assert.match(privacy, /`errors\.log` 是錯誤紀錄，最多 1 MB/);
+  // The guide sends testers to the privacy note for the log's place.
+  assert.ok(privacy.includes("## 資料存在哪裡"));
+  assert.ok(guide.includes("](隱私說明.md#資料存在哪裡)"));
   // The bot key's name in Credential Manager.
   const target = /Self::DiscordBot => "([^"]+)"/.exec(rust("secrets.rs"));
   assert.ok(target);
@@ -77,8 +85,8 @@ test("only the phone reminder goes online, and only to discord.com", () => {
   // The windows may only talk to the app itself.
   const csp = JSON.parse(read("app/src-tauri/tauri.conf.json")).app.security.csp as string;
   assert.match(csp, /connect-src ipc: http:\/\/ipc\.localhost;/);
-  assert.ok(privacy.includes("`discord.com`"));
-  assert.ok(privacy.includes("程式預設完全不連網"));
+  assert.ok(privacy.includes("主程式預設不連網"));
+  assert.ok(privacy.includes("連到 Discord 傳送私訊"));
 });
 
 test("README, the release notes and the build script point testers the right way", () => {
@@ -95,4 +103,16 @@ test("README, the release notes and the build script point testers the right way
   assert.match(build, /tauri build -w app -- --no-bundle$/);
   assert.doesNotMatch(readme, /安裝檔在 app\/src-tauri\/target\/release\/bundle/);
   assert.doesNotMatch(readme, /還沒有安裝檔/);
+});
+
+test("the documents quote the uninstaller's checkbox in the installer's language", () => {
+  // No languages set: Tauri builds the installer and uninstaller in English.
+  const nsis = JSON.parse(read("app/src-tauri/tauri.conf.json")).bundle.windows.nsis as {
+    languages?: string[];
+  };
+  assert.equal(nsis.languages, undefined, "installer language changed: update both documents");
+  for (const doc of [guide, privacy]) {
+    assert.ok(doc.includes("「Delete the application data」"));
+    assert.doesNotMatch(doc, /勾選「刪除應用程式資料」/);
+  }
 });
