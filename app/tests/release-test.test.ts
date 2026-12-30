@@ -113,5 +113,8 @@ test("a version gets a release date only after it passed the tests on this list"
       (r) => r[1] === version && r[0] <= date && r.slice(3, 10).every((c) => c === "通過"),
     );
     assert.ok(passed.length > 0, `no passing test run of ${version} on or before ${date}`);
+    // The released files themselves must not have failed.
+    for (const r of rows.filter((r) => r[1] === version))
+      assert.notEqual(r[10], "失敗", `the released files of ${version} failed`);
   }
 });
